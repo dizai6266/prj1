@@ -1,5 +1,17 @@
 import { HeroId } from '../config/schema';
+import { UltimateMemeId } from '../core/economy/MetaProgression';
 import { PixelAtlasManifest } from '../../tools/build-pixel-atlas';
+
+export type BgmTrack =
+  | 'none'
+  | 'lobby'
+  | 'codex'
+  | 'armory'
+  | 'battle_early'
+  | 'battle_mid'
+  | 'battle_late'
+  | 'trials'
+  | 'boss';
 
 export interface RectBox {
   top: number;
@@ -37,6 +49,15 @@ export type SfxKind =
   | 'coin'
   | 'upgrade'
   | 'boss_warn'
+  | 'boss_entrance_regular'
+  | 'boss_entrance_dark'
+  | 'purify_win'
+  | 'stage_start'
+  | 'level_up'
+  | 'tab_switch'
+  | 'modal_open'
+  | 'armory_merge'
+  | 'armory_disassemble'
   | 'victory'
   | 'defeat'
   | 'click';
@@ -63,6 +84,8 @@ export interface IPlatformAdapter {
   loadStorage(key: string): string | null;
   saveStorage(key: string, value: string): void;
   playSfx(kind: SfxKind, heroId?: HeroId, pitchVal?: number): void;
+  setBgm(track: BgmTrack): void;
+  playMemeUltAudio(memeId: UltimateMemeId): void;
   setMuted(muted: boolean): void;
   vibrate(intensity: 'light' | 'medium' | 'heavy'): void;
   requestRewardedAd(placement: AdPlacement): Promise<boolean>;

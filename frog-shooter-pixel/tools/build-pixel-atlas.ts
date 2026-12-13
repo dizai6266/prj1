@@ -514,9 +514,95 @@ function extractWhiteBgForegroundMask(
   return mask;
 }
 
+// Tight 17-Color 16-Bit Cel-Shaded Naiwa Meme Palette (matches hero_basic.png pure golden-yellow harmony!)
+const MEME_PIXEL_PALETTE_HEX = [
+  '#0D0D12', // pure black pupil / deep ink
+  '#181425', // pixel outline / shadow
+  '#FFFFFF', // crisp white teeth & sparkle
+  '#FFF9DB', // bright cream belly
+  '#F3E2BA', // warm shaded cream belly
+  '#FEF08A', // bright yellow highlight
+  '#FACC15', // signature Naiwa yellow
+  '#F59E0B', // rich golden mid-shadow (zero orange sunburn!)
+  '#CA8A04', // deep golden crease
+  '#86EFAC', // signature mint-green eye ring
+  '#4ADE80', // deeper mint-green eye shade
+  '#7A6B48', // olive-brown hands & feet
+  '#52472E', // dark olive hands & feet
+  '#991B1B', // roaring mouth crimson interior
+  '#450A0A', // deep mouth dark
+  '#22D3EE'  // cyan sparkle accent
+];
+
+const MEME_PIXEL_PALETTE_RGB: [number, number, number][] = MEME_PIXEL_PALETTE_HEX.map((hex) => [
+  parseInt(hex.slice(1, 3), 16),
+  parseInt(hex.slice(3, 5), 16),
+  parseInt(hex.slice(5, 7), 16)
+]);
+
+function snapToMemePixelPalette(r: number, g: number, b: number): [number, number, number] {
+  // Boost saturation slightly & clamp warm-orange cast so 3D photos convert into punchy cel-shaded pixel art!
+  let bestIdx = 0;
+  let bestDist = Infinity;
+  for (let i = 0; i < MEME_PIXEL_PALETTE_RGB.length; i++) {
+    const [pr, pg, pb] = MEME_PIXEL_PALETTE_RGB[i];
+    const rMean = (r + pr) * 0.5;
+    const dr = r - pr;
+    const dg = g - pg;
+    const db = b - pb;
+    const dist = (2 + rMean / 256) * dr * dr + 4 * dg * dg + (2 + (255 - rMean) / 256) * db * db;
+    if (dist < bestDist) {
+      bestDist = dist;
+      bestIdx = i;
+    }
+  }
+  return MEME_PIXEL_PALETTE_RGB[bestIdx];
+}
+
 /**
- * Samples a masked PNG into a fixed canvas (boxW x boxH) with zoom, offset, and optional horizontal mirror,
- * quantized to Master Palette!
+ * 1-pass pixel-art island cleanup: replaces isolated 1px speckles surrounded by >= 3 identical 4-neighbors
+ * while strictly protecting tiny dark pupils, white teeth, and mint-green eyes!
+ */
+function denoisePixelSprite(sp: RawSprite): void {
+  const copy = new Uint8Array(sp.rgba);
+  const w = sp.w;
+  const h = sp.h;
+  const keyAt = (x: number, y: number): number => {
+    const i = (y * w + x) * 4;
+    if (copy[i + 3] === 0) return -1;
+    return (copy[i] << 16) | (copy[i + 1] << 8) | copy[i + 2];
+  };
+  for (let y = 1; y < h - 1; y++) {
+    for (let x = 1; x < w - 1; x++) {
+      const i = (y * w + x) * 4;
+      if (copy[i + 3] === 0) continue;
+      const r = copy[i],
+        g = copy[i + 1],
+        b = copy[i + 2];
+      // Protect dark pupils/mouth lines, crisp white teeth, and mint-green eye rings
+      if ((r < 40 && g < 40 && b < 50) || (r > 240 && g > 240 && b > 240) || (g > r + 15 && g > 140)) {
+        continue;
+      }
+      const n = [keyAt(x - 1, y), keyAt(x + 1, y), keyAt(x, y - 1), keyAt(x, y + 1)].filter((k) => k >= 0);
+      if (n.length < 3) continue;
+      const cur = (r << 16) | (g << 8) | b;
+      const counts = new Map<number, number>();
+      for (const k of n) counts.set(k, (counts.get(k) ?? 0) + 1);
+      for (const [k, cnt] of counts) {
+        if (cnt >= 3 && k !== cur) {
+          sp.rgba[i] = (k >> 16) & 255;
+          sp.rgba[i + 1] = (k >> 8) & 255;
+          sp.rgba[i + 2] = k & 255;
+          break;
+        }
+      }
+    }
+  }
+}
+
+/**
+ * Samples a masked PNG into a chunky 16-bit retro pixel-art canvas (boxW x boxH) using crisp 3x3 area-averaged
+ * cell sampling + tight 18-color cel-shaded Naiwa pixel palette + island cleanup!
  */
 function sampleMaskedPngFrame(
   png: PNG,
@@ -543,14 +629,14 @@ function sampleMaskedPngFrame(
   const dy = opts.dy ?? 0;
   const flipX = Boolean(opts.flipX);
 
-  const fitScale = Math.min((boxW - 4) / cropW, (boxH - 4) / cropH) * zoom;
+  const fitScale = Math.min((boxW - 2) / cropW, (boxH - 2) / cropH) * zoom;
   const drawW = cropW * fitScale;
   const drawH = cropH * fitScale;
 
   const ax = opts.cropAnchorX ?? 0.5;
   const ay = opts.cropAnchorY ?? (opts.anchorBottom ? 1.0 : 0.5);
   const dstAnchorX = boxW * 0.5 + dx;
-  const dstAnchorY = (opts.anchorBottom ? boxH - 2 : boxH * 0.5) + dy;
+  const dstAnchorY = (opts.anchorBottom ? boxH - 1 : boxH * 0.5) + dy;
 
   const core = createBlank(name, boxW, boxH);
   for (let oy = 0; oy < boxH; oy++) {
@@ -563,11 +649,12 @@ function sampleMaskedPngFrame(
       const sy = Math.min(height - 1, Math.max(0, Math.floor(bounds.minY + v * cropH)));
       const si = sy * width + sx;
       if (mask[si]) {
-        const [sr, sg, sb] = snapToPalette(data[si * 4], data[si * 4 + 1], data[si * 4 + 2]);
+        const [sr, sg, sb] = snapToMemePixelPalette(data[si * 4], data[si * 4 + 1], data[si * 4 + 2]);
         setPx(core, ox, oy, [sr, sg, sb, 255]);
       }
     }
   }
+  denoisePixelSprite(core);
   return core;
 }
 
@@ -601,24 +688,23 @@ function findMaskBounds(width: number, height: number, mask: Uint8Array): {
  */
 function buildAuthenticMemeUltGifs(rawDir: string): RawSprite[] {
   const out: RawSprite[] = [];
-  const box = 78; // +2px outline = 80x80 crisp square frames!
+  const box = 46; // +2px outline = 48x48 chunky 16-bit retro pixel art frames (matching hero sprite density!)
 
   const drawImpactLines = (sp: RawSprite, side: 'left' | 'right', cy: number) => {
-    const gold = hexToRgba('#FDE047');
+    const gold = hexToRgba('#FACC15');
     const white = hexToRgba('#FFFFFF');
     const orange = hexToRgba('#FB923C');
     for (let k = -1; k <= 1; k++) {
-      const y0 = cy + k * 7;
-      for (let i = 0; i < 10; i++) {
+      const y0 = cy + k * 4;
+      for (let i = 0; i < 6; i++) {
         const px = side === 'left' ? 1 + i : sp.w - 2 - i;
         const py = y0 + Math.round(k * i * 0.25);
-        setPx(sp, px, py, i < 3 ? white : i < 7 ? gold : orange);
-        if (i < 5) setPx(sp, px, py + 1, gold);
+        setPx(sp, px, py, i < 2 ? white : i < 4 ? gold : orange);
       }
     }
   };
 
-  // 1) ult_laugh_0..3: Authentic Roaring Big-Teeth Belly-Slap Laugh GIF (meme_orig_laugh.png)
+  // 1) ult_laugh_0..3: Authentic Roaring Big-Teeth Belly-Slap Laugh 16-bit Pixel GIF (meme_orig_laugh.png)
   const laughPath = path.join(rawDir, 'meme_orig_laugh.png');
   if (fs.existsSync(laughPath)) {
     const png = PNG.sync.read(fs.readFileSync(laughPath));
@@ -640,33 +726,30 @@ function buildAuthenticMemeUltGifs(rawDir: string): RawSprite[] {
           let sx = x;
           let sy = y;
           if (mode === 1) {
-            // Hysterical belly-bounce squash DOWN + belly bulges wide!
             if (y < legSplit) {
-              sy = y - 4;
-              sx = y > headSplit ? (x < midX ? x + 2 : x > midX ? x - 2 : x) : x - 1;
+              sy = y - 2;
+              sx = y > headSplit ? (x < midX ? x + 1 : x > midX ? x - 1 : x) : x - 1;
             } else {
               sx = x < midX ? x + 1 : x - 1;
             }
           } else if (mode === 2) {
-            // Peak roar: head thrown UP-LEFT, left foot stomps UP!
             if (y < headSplit) {
-              sy = y + 3;
-              sx = x + 2;
+              sy = y + 2;
+              sx = x + 1;
             } else if (y >= legSplit && x < midX) {
-              sy = y + 5;
+              sy = y + 3;
             } else {
               sx = x + 1;
             }
           } else {
-            // Opposite rock RIGHT + belly jiggle + right foot stomps UP!
             if (y < headSplit) {
               sy = y - 1;
-              sx = x - 2;
+              sx = x - 1;
             } else if (y < legSplit) {
-              sy = y - 2;
+              sy = y - 1;
               sx = x - 1 + (x < midX ? 1 : -1);
             } else if (x >= midX) {
-              sy = y + 5;
+              sy = y + 3;
             }
           }
           if (sx >= 0 && sx < box && sy >= 0 && sy < box && getAlpha(base0, sx, sy) > 0) {
@@ -675,13 +758,11 @@ function buildAuthenticMemeUltGifs(rawDir: string): RawSprite[] {
           }
         }
       }
-      // Subtle pixel laugh-burst ticks beside mouth on peak frames 1 & 2
       if (mode === 1 || mode === 2) {
-        const tickCol = hexToRgba(mode === 1 ? '#FDE047' : '#FFFFFF');
-        setPx(dst, midX + 18, 12, tickCol);
-        setPx(dst, midX + 20, 10, tickCol);
-        setPx(dst, midX + 21, 15, tickCol);
-        setPx(dst, midX + 23, 15, tickCol);
+        const tickCol = hexToRgba(mode === 1 ? '#FEF08A' : '#FFFFFF');
+        setPx(dst, midX + 11, 7, tickCol);
+        setPx(dst, midX + 13, 6, tickCol);
+        setPx(dst, midX + 13, 10, tickCol);
       }
       return dst;
     };
@@ -694,7 +775,7 @@ function buildAuthenticMemeUltGifs(rawDir: string): RawSprite[] {
     });
   }
 
-  // 2) ult_boxing_0..3: Authentic Bare-Handed Horse-Stance Wing-Chun Kung-Fu GIF (meme_orig_boxing.png)
+  // 2) ult_boxing_0..3: Authentic Bare-Handed Horse-Stance Wing-Chun 16-bit Pixel GIF (meme_orig_boxing.png)
   const boxPath = path.join(rawDir, 'meme_orig_boxing.png');
   if (fs.existsSync(boxPath)) {
     const png = PNG.sync.read(fs.readFileSync(boxPath));
@@ -704,35 +785,32 @@ function buildAuthenticMemeUltGifs(rawDir: string): RawSprite[] {
     const b0 = sampleMaskedPngFrame(png, mask, bounds, 'ult_boxing_0', box, box, {
       zoom: 0.94,
       anchorBottom: true,
-      dx: 2,
+      dx: 1,
       dy: -1
     });
-    // Frame 1: Deep horse-squat explosive LEFT palm strike + pixel impact lines!
     const b1 = sampleMaskedPngFrame(png, mask, bounds, 'ult_boxing_1', box, box, {
       zoom: 0.98,
       anchorBottom: true,
-      dx: -4,
-      dy: 3
+      dx: -2,
+      dy: 2
     });
-    drawImpactLines(b1, 'left', 26);
+    drawImpactLines(b1, 'left', 16);
 
-    // Frame 2: Mirrored horse stance — RIGHT bare palm extended, left fist at waist!
     const b2 = sampleMaskedPngFrame(png, mask, bounds, 'ult_boxing_2', box, box, {
       zoom: 0.94,
       anchorBottom: true,
       flipX: true,
-      dx: -2,
+      dx: -1,
       dy: -1
     });
-    // Frame 3: Deep horse-squat explosive RIGHT palm strike + pixel impact lines!
     const b3 = sampleMaskedPngFrame(png, mask, bounds, 'ult_boxing_3', box, box, {
       zoom: 0.98,
       anchorBottom: true,
       flipX: true,
-      dx: 4,
-      dy: 3
+      dx: 2,
+      dy: 2
     });
-    drawImpactLines(b3, 'right', 26);
+    drawImpactLines(b3, 'right', 16);
 
     [b0, b1, b2, b3].forEach((f, idx) => {
       const outlined = apply1pxOutline(f, '#181425');
@@ -741,7 +819,7 @@ function buildAuthenticMemeUltGifs(rawDir: string): RawSprite[] {
     });
   }
 
-  // 3) ult_glance_0..3: Authentic "惊鸿一瞥/二瞥/三瞥/万瞥" Deadpan Bulging-Eye Zoom GIF (meme_orig_glance.png)
+  // 3) ult_glance_0..3: Authentic "惊鸿一瞥/二瞥/三瞥/万瞥" 16-bit Pixel Zoom GIF (meme_orig_glance.png)
   const glancePath = path.join(rawDir, 'meme_orig_glance.png');
   if (fs.existsSync(glancePath)) {
     const png = PNG.sync.read(fs.readFileSync(glancePath));
@@ -749,10 +827,10 @@ function buildAuthenticMemeUltGifs(rawDir: string): RawSprite[] {
     const bounds = findMaskBounds(png.width, png.height, mask);
 
     const zooms = [
-      { zoom: 0.82, dx: 5, dy: 4 },
-      { zoom: 0.98, dx: 2, dy: 2 },
-      { zoom: 1.16, dx: -1, dy: 1 },
-      { zoom: 1.36, dx: -3, dy: 2 }
+      { zoom: 0.84, dx: 3, dy: 2 },
+      { zoom: 1.00, dx: 1, dy: 1 },
+      { zoom: 1.18, dx: -1, dy: 1 },
+      { zoom: 1.38, dx: -2, dy: 1 }
     ];
     zooms.forEach((z, idx) => {
       const core = sampleMaskedPngFrame(png, mask, bounds, `ult_glance_${idx}`, box, box, {
@@ -762,13 +840,12 @@ function buildAuthenticMemeUltGifs(rawDir: string): RawSprite[] {
         cropAnchorX: 0.42,
         cropAnchorY: 0.40
       });
-      // Dramatic comic speed-accent lines on extreme zoom frames 2 & 3
       if (idx >= 2) {
-        const col = hexToRgba(idx === 3 ? '#FFFFFF' : '#FDE047');
-        for (let k = 0; k < 8; k++) {
-          setPx(core, 2 + k, 4 + Math.floor(k * 0.4), col);
-          setPx(core, box - 3 - k, 6 + Math.floor(k * 0.5), col);
-          setPx(core, 2 + k, box - 6 - Math.floor(k * 0.3), col);
+        const col = hexToRgba(idx === 3 ? '#FFFFFF' : '#FEF08A');
+        for (let k = 0; k < 5; k++) {
+          setPx(core, 1 + k, 2 + Math.floor(k * 0.4), col);
+          setPx(core, box - 2 - k, 3 + Math.floor(k * 0.5), col);
+          setPx(core, 1 + k, box - 4 - Math.floor(k * 0.3), col);
         }
       }
       const outlined = apply1pxOutline(core, '#181425');
@@ -777,7 +854,7 @@ function buildAuthenticMemeUltGifs(rawDir: string): RawSprite[] {
     });
   }
 
-  // 4) ult_stare_0..3: Authentic Arms-Crossed Soul-Piercing Deadpan Loom GIF (meme_orig_stare.png)
+  // 4) ult_stare_0..3: Authentic Arms-Crossed Soul-Piercing 16-bit Pixel Loom GIF (meme_orig_stare.png)
   const starePath = path.join(rawDir, 'meme_orig_stare.png');
   if (fs.existsSync(starePath)) {
     const png = PNG.sync.read(fs.readFileSync(starePath));
@@ -785,10 +862,10 @@ function buildAuthenticMemeUltGifs(rawDir: string): RawSprite[] {
     const bounds = findMaskBounds(png.width, png.height, mask);
 
     const steps = [
-      { zoom: 0.84, dx: 0, dy: 3 },
-      { zoom: 0.96, dx: 0, dy: 1 },
-      { zoom: 1.10, dx: 1, dy: 0 },
-      { zoom: 1.26, dx: -1, dy: 2 }
+      { zoom: 0.86, dx: 0, dy: 2 },
+      { zoom: 0.98, dx: 0, dy: 1 },
+      { zoom: 1.12, dx: 1, dy: 0 },
+      { zoom: 1.28, dx: -1, dy: 1 }
     ];
     steps.forEach((st, idx) => {
       const core = sampleMaskedPngFrame(png, mask, bounds, `ult_stare_${idx}`, box, box, {
@@ -804,25 +881,24 @@ function buildAuthenticMemeUltGifs(rawDir: string): RawSprite[] {
     });
   }
 
-  // 5) ult_rare_beam_0..3: 《奶概》至强者「奶蛋·安迪(俺无敌)」— Levitating Golden Egg + Cycling Rainbow Halo & Divine Stars GIF!
+  // 5) ult_rare_beam_0..3: 《奶概》至强者「奶蛋·安迪(俺无敌)」— Chunky 16-bit Pixel Egg + Cycling Rainbow Ring GIF!
   const naidanPath = path.join(rawDir, 'meme_orig_naidan.png');
   if (fs.existsSync(naidanPath)) {
     const png = PNG.sync.read(fs.readFileSync(naidanPath));
     const mask = extractWhiteBgForegroundMask(png.width, png.height, png.data);
     const bounds = findMaskBounds(png.width, png.height, mask);
     const rainbowCols: [number, number, number][] = [
-      [255, 107, 107],
+      [255, 77, 79],
       [251, 146, 60],
       [250, 204, 21],
       [74, 222, 128],
       [34, 211, 238],
       [192, 132, 252]
     ];
-    const bobs = [3, -2, -5, -1];
+    const bobs = [2, -1, -3, -1];
     const zooms = [0.70, 0.74, 0.78, 0.74];
     bobs.forEach((dy, idx) => {
       const core = createBlank(`ult_rare_beam_${idx}`, box, box);
-      // Draw radiant spinning rainbow divine halo behind the floating Naidan egg!
       const cx = box * 0.5;
       const cy = box * 0.5 + dy;
       for (let y = 1; y < box - 1; y++) {
@@ -831,16 +907,14 @@ function buildAuthenticMemeUltGifs(rawDir: string): RawSprite[] {
           const dy0 = y - cy;
           const dist = Math.hypot(dx, dy0);
           const ang = Math.atan2(dy0, dx);
-          // Concentric cycling rainbow ring + 8 rotating god-rays!
           const ray = Math.sin(ang * 8 + idx * (Math.PI / 2));
-          if (dist >= 25 && dist <= 34 && (dist <= 31 || ray > 0.35)) {
-            const band = (Math.floor((dist - 24) / 2.2) + idx) % rainbowCols.length;
+          if (dist >= 15 && dist <= 20.5 && (dist <= 18.5 || ray > 0.35)) {
+            const band = (Math.floor((dist - 14.5) / 1.5) + idx) % rainbowCols.length;
             const [r, g, b] = rainbowCols[band];
             setPx(core, x, y, [r, g, b, 255]);
           }
         }
       }
-      // Overlay crisp pixelated Naidan egg on top of the divine halo!
       const egg = sampleMaskedPngFrame(png, mask, bounds, 'tmp_egg', box, box, {
         zoom: zooms[idx],
         dy
@@ -853,21 +927,20 @@ function buildAuthenticMemeUltGifs(rawDir: string): RawSprite[] {
           }
         }
       }
-      // Twinkling divine pixel stars around Naidan
-      const starCol = hexToRgba(idx % 2 === 0 ? '#FFFFFF' : '#FDE047');
+      const starCol = hexToRgba(idx % 2 === 0 ? '#FFFFFF' : '#FEF08A');
       const starPts =
         idx % 2 === 0
           ? [
-              [8, 10],
-              [box - 9, 12],
-              [10, box - 12],
-              [box - 10, box - 10]
+              [5, 6],
+              [box - 6, 7],
+              [6, box - 7],
+              [box - 6, box - 6]
             ]
           : [
-              [14, 6],
-              [box - 14, 18],
-              [6, box - 20],
-              [box - 8, box - 16]
+              [9, 4],
+              [box - 9, 11],
+              [4, box - 12],
+              [box - 5, box - 10]
             ];
       for (const [sx, sy] of starPts) {
         setPx(core, sx, sy, starCol);

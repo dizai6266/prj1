@@ -27,6 +27,10 @@ import {
   evalBountyResult,
   getHeroCost,
   getTechSpriteKey,
+  getUnlockedArmorySlots,
+  isArmorySlotUnlocked,
+  isTechUpgradeUnlocked,
+  isUltimateMemeUnlocked,
   MAX_HERO_LEVEL,
   MAX_LINEUP_SLOTS,
   migrateSaveWithReport,
@@ -415,10 +419,33 @@ describe('v4.0 100-Stage Campaign, Anti-Inflation Math, 20-Boss Variety & Max-Ga
     expect(save.armory.grid[3]).toBeNull();
     expect(disassembleArmoryGridItem(save.armory, 3)).toBeNull();
 
-    // 4. All 5 swappable meme ultimates execute distinct battle mechanics in CombatWorld
+    // 4. Progressive stage unlocks for Meme Ultimates, Tech Upgrades & Armory Slots + 5 viral MP3 audio clips
+    const freshSave = createInitialSave();
+    expect(isUltimateMemeUnlocked(freshSave, 'laugh')).toBe(true);
+    expect(isUltimateMemeUnlocked(freshSave, 'boxing')).toBe(false);
+    expect(selectUltimateMeme(freshSave, 'boxing')).toBe(false);
+    expect(isTechUpgradeUnlocked(freshSave, 'atk')).toBe(false);
+    expect(isTechUpgradeUnlocked(freshSave, 'rate')).toBe(false);
+    expect(isTechUpgradeUnlocked(freshSave, 'squad')).toBe(false);
+    expect(isArmorySlotUnlocked(freshSave, 'blaster')).toBe(true);
+    expect(isArmorySlotUnlocked(freshSave, 'ammo')).toBe(false);
+    expect(getUnlockedArmorySlots(freshSave)).toEqual(['blaster']);
+
+    save.unlockedStage = 21;
+    expect(isTechUpgradeUnlocked(save, 'atk')).toBe(true);
+    expect(isTechUpgradeUnlocked(save, 'rate')).toBe(true);
+    expect(isTechUpgradeUnlocked(save, 'squad')).toBe(true);
+    expect(getUnlockedArmorySlots(save).length).toBe(4);
+    for (const id of ULTIMATE_MEME_ORDER) {
+      expect(isUltimateMemeUnlocked(save, id)).toBe(true);
+      const mp3Path = path.resolve(process.cwd(), `public/assets/audio/ult_${id}.mp3`);
+      expect(fs.existsSync(mp3Path), `Missing meme audio clip ${mp3Path}`).toBe(true);
+    }
+
+    // 5. All 5 swappable meme ultimates play cut-in FIRST (0.72s freeze), THEN detonate distinct effects!
     const world = new CombatWorld();
     for (const memeId of ULTIMATE_MEME_ORDER) {
-      selectUltimateMeme(save, memeId);
+      expect(selectUltimateMeme(save, memeId)).toBe(true);
       expect(save.selectedUltimate).toBe(memeId);
       world.resetRun(1, save, 4343, false);
       world.ultCharge = 100;
@@ -439,7 +466,16 @@ describe('v4.0 100-Stage Campaign, Anti-Inflation Math, 20-Boss Variety & Max-Ga
       const fired = world.triggerUltimate();
       expect(fired).toBe(true);
       expect(world.activeUltimateId).toBe(memeId);
-      expect(world.memeUltCutinTimer).toBeGreaterThan(1.0);
+      expect(world.memeUltCutinTimer).toBeGreaterThan(1.2);
+      expect(world.memeUltPendingImpactTimer).toBeGreaterThan(0.6);
+      // Must NOT deal damage instantaneously before the cut-in buildup finishes!
+      expect(slot.hp).toBe(5000);
+      // Step through the 0.72s cut-in buildup to climax detonation!
+      for (let f = 0; f < 46; f++) {
+        world.step(FIXED_DT);
+        world.events.clear();
+      }
+      expect(world.memeUltPendingImpactTimer).toBe(0);
       if (memeId === 'laugh') {
         expect(world.shieldCharges).toBe(shieldsBefore + 1);
         expect(world.runCoins).toBeGreaterThan(coinsBefore);

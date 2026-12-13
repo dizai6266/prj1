@@ -1,8 +1,10 @@
 import { HeroId } from '../../config/schema';
+import { UltimateMemeId } from '../../core/economy/MetaProgression';
 import { PixelAtlasManifest } from '../../../tools/build-pixel-atlas';
 import { AudioSynth } from '../AudioSynth';
 import {
   AdPlacement,
+  BgmTrack,
   IPlatformAdapter,
   PointerSample,
   SfxKind,
@@ -46,6 +48,15 @@ interface MiniGameApi {
   vibrateShort?: (opts: { type: 'light' | 'medium' | 'heavy' }) => void;
   createWebAudioContext?: () => AudioContext;
   getAudioContext?: () => AudioContext;
+  createInnerAudioContext?: () => {
+    src: string;
+    volume: number;
+    play: () => void;
+    stop: () => void;
+    destroy: () => void;
+    onEnded?: (cb: () => void) => void;
+    onError?: (cb: () => void) => void;
+  };
   setInnerAudioOption?: (opts: { obeyMuteSwitch: boolean }) => void;
   createRewardedVideoAd?: (opts: { adUnitId: string }) => {
     load: () => Promise<void>;
@@ -169,6 +180,25 @@ export class MiniGameAdapter implements IPlatformAdapter {
 
   public playSfx(kind: SfxKind, heroId?: HeroId, pitchVal?: number): void {
     this.audio.play(kind, heroId, pitchVal);
+  }
+
+  public setBgm(track: BgmTrack): void {
+    this.audio.setBgm(track);
+  }
+
+  public playMemeUltAudio(memeId: UltimateMemeId): void {
+    this.audio.playMemeUltSting(memeId);
+    if (this.audio.isMuted() || !this.api.createInnerAudioContext) return;
+    try {
+      const inner = this.api.createInnerAudioContext();
+      inner.src = `assets/audio/ult_${memeId}.mp3`;
+      inner.volume = 0.92;
+      inner.onEnded?.(() => inner.destroy());
+      inner.onError?.(() => inner.destroy());
+      inner.play();
+    } catch {
+      // Fallback already played via AudioSynth sting
+    }
   }
 
   public setMuted(muted: boolean): void {

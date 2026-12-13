@@ -37,6 +37,7 @@ import {
 import { ROGUE_SKILL_DEFS, ROGUE_SKILL_ORDER, RogueSkillId } from '../core/combat/RogueSkills';
 import {
   ALL_HERO_IDS,
+  ARMORY_SLOT_UNLOCK_CLEAR_STAGE,
   autoSelectStrongestLineup,
   BOUNTY_RANK_TIERS,
   calcCombatPower,
@@ -50,10 +51,15 @@ import {
   getBountyTierThreshold,
   getHeroCost,
   getHeroDamageMult,
+  getStageMilestoneUnlockNotices,
   getTechSpriteKey,
   getTechTierLabel,
+  getUnlockedArmorySlots,
   getUpgradeCost,
   HERO_FACTION_MAP,
+  isArmorySlotUnlocked,
+  isTechUpgradeUnlocked,
+  isUltimateMemeUnlocked,
   MAX_HERO_LEVEL,
   MAX_LINEUP_SLOTS,
   migrateSaveWithReport,
@@ -63,13 +69,14 @@ import {
   SaveSnapshot,
   selectUltimateMeme,
   setLineupCaptain,
+  TECH_UNLOCK_CLEAR_STAGE,
   toggleHeroInLineup,
   ULTIMATE_MEME_DEFS,
   ULTIMATE_MEME_ORDER,
   UltimateMemeId
 } from '../core/economy/MetaProgression';
 import { formatCompactNum } from '../core/math/FormatCompact';
-import { AdPlacement, IPlatformAdapter, PointerSample } from '../platform/IPlatformAdapter';
+import { AdPlacement, BgmTrack, IPlatformAdapter, PointerSample } from '../platform/IPlatformAdapter';
 import { PixelBatcher } from '../view/webgl/PixelBatcher';
 
 const SAVE_STORAGE_KEY = 'naiwa_pixel_commercial_v2';
@@ -1089,7 +1096,7 @@ export class GameApp {
           const info = getItemSummary(mergedItem);
           this.save.tutorial.mergedFirstGear = true;
           const autoEquipped = tryAutoEquipBetter(this.save.armory, toIdx);
-          this.platform.playSfx('upgrade');
+          this.platform.playSfx('armory_merge');
           this.spawnPuff(rect.x + rect.w * 0.5, rect.y + rect.h * 0.5, 2.4);
           this.inspectedLine1 = `合成高阶【${info.title}】`;
           this.inspectedLine2 = autoEquipped ? `${info.effectText}（已自动穿戴！）` : info.effectText;
@@ -1172,7 +1179,7 @@ export class GameApp {
       this.persistSave();
     }
     const ultDef = this.getActiveUltimateDef();
-    this.platform.playSfx('boss_warn');
+    this.platform.playMemeUltAudio(ultDef.id);
     this.platform.vibrate('heavy');
     this.screenShake = ultDef.id === 'rare_beam' ? 15 : 12;
     this.showToast(ultDef.shout, 2.4);
@@ -1242,6 +1249,7 @@ export class GameApp {
     this.redGateSlowMoTimer = 0;
     this.redGateSpotlightUsed = false;
     this.screenMode = 'playing';
+    this.platform.playSfx('stage_start');
 
     for (const f of this.floatPool) f.active = false;
     for (const p of this.puffPool) p.active = false;
@@ -1367,7 +1375,7 @@ export class GameApp {
           }
           break;
         case 'LEVEL_UP_READY':
-          this.platform.playSfx('upgrade');
+          this.platform.playSfx('level_up');
           break;
         case 'GATE_STEP_UP':
           this.platform.playSfx('gate_tick', 'basic', ev.value);
@@ -1477,13 +1485,15 @@ export class GameApp {
           break;
         }
         case 'BOSS_WARNING': {
-          this.platform.playSfx('boss_warn');
           const bCfg = ConfigRegistry.bundle.bosses[this.world.boss.bossId];
           if (bCfg.bossTier === 'dark_hero' && bCfg.purifyHeroId) {
-            this.screenShake = 10;
+            this.platform.playSfx('boss_entrance_dark');
+            this.screenShake = 11;
             const hName = ConfigRegistry.bundle.heroes[bCfg.purifyHeroId].name;
             this.showToast(`黑化魔王降临！击败净化【${hName}】！`);
           } else {
+            this.platform.playSfx('boss_entrance_regular');
+            this.screenShake = 7;
             this.showToast(`变异头目现身：${this.world.boss.name}`);
           }
           break;
@@ -1644,11 +1654,50 @@ export class GameApp {
     this.lastSettleCoins = this.world.runCoins + bonus;
     this.save.coins += this.lastSettleCoins;
     this.persistSave();
+    if (triggerPurifyCutscene) {
+      this.platform.playSfx('purify_win');
+    } else if (victory && isFirstClear) {
+      const unlocks = getStageMilestoneUnlockNotices(stg.id);
+      if (unlocks.length > 0) {
+        this.showToast(`解锁新内容：${unlocks.join(' · ')}！`, 4.5);
+      }
+    }
     this.screenMode = triggerPurifyCutscene ? 'purifying' : 'result';
+  }
+
+  private syncSceneBgm(): void {
+    if (this.paused || this.adOverlay.active) {
+      this.platform.setBgm('none');
+      return;
+    }
+    let desired: BgmTrack = 'lobby';
+    if (this.screenMode === 'playing') {
+      if (this.isBattlePaused) {
+        desired = 'none';
+      } else if (this.isBountyRun || this.isGoldRushRun) {
+        desired = this.isBountyRun ? 'boss' : 'trials';
+      } else if (this.world.boss.active) {
+        desired = 'boss';
+      } else {
+        const ch = Math.ceil(this.world.stage.id / 10);
+        desired = ch <= 3 ? 'battle_early' : ch <= 6 ? 'battle_mid' : 'battle_late';
+      }
+    } else if (this.screenMode === 'lobby') {
+      if (this.showTrialsModal) desired = 'trials';
+      else if (this.lobbyTab === 'wardrobe') desired = 'codex';
+      else if (this.lobbyTab === 'armory' || this.lobbyTab === 'upgrades') desired = 'armory';
+      else desired = 'lobby';
+    } else if (this.screenMode === 'purifying') {
+      desired = 'codex';
+    } else {
+      desired = 'lobby';
+    }
+    this.platform.setBgm(desired);
   }
 
   private tick(ts: number): void {
     if (this.paused) return;
+    this.syncSceneBgm();
     if (!this.lastTs) this.lastTs = ts;
     const dt = Math.min(0.05, (ts - this.lastTs) / 1000);
     this.lastTs = ts;
@@ -3405,6 +3454,7 @@ export class GameApp {
 
     let techAffordable = 0;
     for (const uid of ConfigRegistry.bundle.upgradeOrder) {
+      if (!isTechUpgradeUnlocked(this.save, uid)) continue;
       const cfg = ConfigRegistry.bundle.upgrades[uid];
       const lv = this.save.upgrades[uid] || 1;
       if (lv < cfg.maxLv && this.save.coins >= getUpgradeCost(this.save, uid)) {
@@ -3436,6 +3486,9 @@ export class GameApp {
       this.registerButton(`nav_${tb.id}`, tx, drawY, tabW, drawH, () => {
         this.closeAllLobbyModals();
         if (tb.id !== 'armory') this.selectedArmoryIdx = -1;
+        if (this.lobbyTab !== tb.id) {
+          this.platform.playSfx('tab_switch');
+        }
         this.lobbyTab = tb.id;
       });
 
@@ -3851,20 +3904,26 @@ export class GameApp {
       const slot = EQUIP_SLOT_ORDER[i];
       const meta = SLOT_META[slot];
       const eq = arm.equipped[slot];
+      const slotUnlocked = isArmorySlotUnlocked(this.save, slot);
+      const reqStage = ARMORY_SLOT_UNLOCK_CLEAR_STAGE[slot];
       const ex = eqStartX + i * (eqW + eqGap);
       this.armoryEquipRects[slot] = { x: ex, y: eqY, w: eqW, h: eqH };
 
       const canReceiveDrag =
+        slotUnlocked &&
         draggedItem !== null &&
         draggedItem.slot === slot &&
         (!eq || (eq.level === draggedItem.level && eq.level < MAX_EQUIP_LEVEL) || eq.level < draggedItem.level);
 
-      const panelKey = canReceiveDrag ? 'ui_btn_green' : eq ? 'ui_panel_cyan' : 'ui_panel_card';
+      const panelKey = !slotUnlocked ? 'ui_panel_dark' : canReceiveDrag ? 'ui_btn_green' : eq ? 'ui_panel_cyan' : 'ui_panel_card';
       b.drawNineSlice(panelKey, ex, eqY, eqW, eqH, 6, 2);
 
-      b.drawLabel(meta.slotLabel, ex + eqW * 0.5, eqY + 16, 14, eq ? '#FFF9DB' : '#8B9BB4');
+      b.drawLabel(meta.slotLabel, ex + eqW * 0.5, eqY + 16, 14, !slotUnlocked ? '#64748B' : eq ? '#FFF9DB' : '#8B9BB4');
 
-      if (eq) {
+      if (!slotUnlocked) {
+        this.drawPixelIcon('ui_lock', ex + eqW * 0.5, eqY + 46, 28, 0.82, 0.84, 0.9, 0.85);
+        b.drawLabel(`第${reqStage}关解锁`, ex + eqW * 0.5, eqY + 75, 13, '#94A3B8');
+      } else if (eq) {
         const rar = getRarityVisual(eq.level);
         const eqSp = this.resolveSprite(getArmoryItemSpriteKey(eq.slot, eq.level), meta.spriteKey);
         b.drawSprite(eqSp, ex + eqW * 0.5, eqY + 46, 38, 38);
@@ -3880,7 +3939,11 @@ export class GameApp {
 
       this.registerButton(`inspect_eq_${slot}`, ex, eqY, eqW, eqH, () => {
         this.selectedArmoryIdx = -1;
-        if (eq) {
+        if (!slotUnlocked) {
+          this.inspectedLine1 = `【${meta.slotLabel}】槽位未解锁`;
+          this.inspectedLine2 = `通关第 ${reqStage} 关后解锁该装备槽与掉落`;
+          this.showToast(`通关第 ${reqStage} 关解锁【${meta.slotLabel}】！`);
+        } else if (eq) {
           const info = getItemSummary(eq);
           this.inspectedLine1 = `已穿戴【${info.title}】`;
           this.inspectedLine2 = info.effectText;
@@ -3954,7 +4017,7 @@ export class GameApp {
         const res = disassembleArmoryGridItem(arm, sIdx);
         if (res) {
           this.save.coins += res.coins;
-          this.platform.playSfx('coin');
+          this.platform.playSfx('armory_disassemble');
           const gr = this.armoryGridRects[sIdx];
           if (gr && gr.w > 0) {
             this.spawnPuff(gr.x + gr.w * 0.5, gr.y + gr.h * 0.5, 2.1);
@@ -4085,9 +4148,10 @@ export class GameApp {
 
     const pCraft = this.registerButton('btn_armory_craft', 18, actionY, 146, actionH, () => {
       const floorLv = getChapterMinDropLevel(this.save.unlockedStage);
+      const unlockedSlots = getUnlockedArmorySlots(this.save);
       if (arm.pendingCrates > 0) {
         arm.pendingCrates--;
-        const res = spawnArmoryItem(arm, (Date.now() ^ (arm.nextUid * 2654435761)) | 0, floorLv);
+        const res = spawnArmoryItem(arm, (Date.now() ^ (arm.nextUid * 2654435761)) | 0, floorLv, unlockedSlots);
         if (res) {
           const info = getItemSummary(res.item);
           const gr = this.armoryGridRects[res.gridIndex];
@@ -4102,7 +4166,7 @@ export class GameApp {
         }
       } else if (this.save.coins >= craftCost) {
         this.save.coins -= craftCost;
-        const res = spawnArmoryItem(arm, (Date.now() ^ (arm.nextUid * 2246822519)) | 0, floorLv);
+        const res = spawnArmoryItem(arm, (Date.now() ^ (arm.nextUid * 2246822519)) | 0, floorLv, unlockedSlots);
         if (res) {
           const info = getItemSummary(res.item);
           const gr = this.armoryGridRects[res.gridIndex];
@@ -4586,21 +4650,42 @@ export class GameApp {
       const lv = this.save.upgrades[uid] || 1;
       const cost = getUpgradeCost(this.save, uid);
       const isMax = lv >= cfg.maxLv;
-      const canBuy = !isMax && this.save.coins >= cost;
+      const techUnlocked = isTechUpgradeUnlocked(this.save, uid);
+      const reqStage = TECH_UNLOCK_CLEAR_STAGE[uid];
+      const canBuy = techUnlocked && !isMax && this.save.coins >= cost;
       const ry = listTop + i * (cardH + gap);
 
       const techSp = this.resolveSprite(getTechSpriteKey(uid, lv, cfg.maxLv), fallbackIcons[uid]);
       const tierLabel = getTechTierLabel(uid, lv, cfg.maxLv);
 
-      b.drawNineSlice('ui_panel_card', 16, ry, 418, cardH, 6, 2);
+      b.drawNineSlice(techUnlocked ? 'ui_panel_card' : 'ui_panel_dark', 16, ry, 418, cardH, 6, 2);
       b.drawNineSlice('ui_panel_dark', 24, ry + 26, 62, 62, 6, 1.5);
-      b.drawSprite(techSp, 55, ry + 57, 44, 44);
+      if (techUnlocked) {
+        b.drawSprite(techSp, 55, ry + 57, 44, 44);
+      } else {
+        b.drawSprite(techSp, 55, ry + 57, 44, 44, 0.5, 0.5, 0, 0.35, 0.38, 0.45, 0.65);
+        this.drawPixelIcon('ui_lock', 55, ry + 57, 26);
+      }
 
       // 18px Tech Title with Lv.X/Max
-      b.drawLabel(`${cfg.name} Lv.${lv}/${cfg.maxLv}`, 94, ry + 22, 18, '#FDE047', 'left');
+      b.drawLabel(
+        techUnlocked ? `${cfg.name} Lv.${lv}/${cfg.maxLv}` : `${cfg.name}（未解锁）`,
+        94,
+        ry + 22,
+        18,
+        techUnlocked ? '#FDE047' : '#94A3B8',
+        'left'
+      );
 
       // 13px Evolving Weapon/Gear Tier Silhouette Name
-      b.drawLabel(`当前形态: ${tierLabel}`, 94, ry + 45, 13, '#67E8F9', 'left');
+      b.drawLabel(
+        techUnlocked ? `当前形态: ${tierLabel}` : `通关第 ${reqStage} 关后解锁强化`,
+        94,
+        ry + 45,
+        13,
+        techUnlocked ? '#67E8F9' : '#CBD5E1',
+        'left'
+      );
 
       // 14px Current -> Next stat preview
       const curVal = evalUpgradeFormula(cfg, lv);
@@ -4611,13 +4696,13 @@ export class GameApp {
           : uid === 'squad'
             ? `开局编队 ${curVal}只 → ${isMax ? '已满级' : `${nextVal}只`}`
             : `连射攻速 +${Math.round((curVal - 1) * 100)}% → ${isMax ? '已满级' : `+${Math.round((nextVal - 1) * 100)}%`}`;
-      b.drawLabel(statLine, 94, ry + 68, 14, '#8FD18E', 'left');
+      b.drawLabel(statLine, 94, ry + 68, 14, techUnlocked ? '#8FD18E' : '#64748B', 'left');
 
       // Level Progress Bar
       const barW = 192;
       const pct = Math.min(1, lv / Math.max(1, cfg.maxLv));
       b.drawRect(94, ry + 90, barW, 10, 0.06, 0.09, 0.14, 0.92);
-      b.drawRect(95, ry + 91, Math.max(4, (barW - 2) * pct), 8, 0.22, 0.88, 0.55, 1);
+      b.drawRect(95, ry + 91, Math.max(4, (barW - 2) * pct), 8, techUnlocked ? 0.22 : 0.35, techUnlocked ? 0.88 : 0.4, techUnlocked ? 0.55 : 0.48, 1);
 
       // 124 x 58px Upgrade Button (17px font, formatCompactNum)
       const btnX = 298;
@@ -4625,6 +4710,10 @@ export class GameApp {
       const btnW = 124;
       const btnH = 58;
       this.registerButton(`buy_upg_${uid}`, btnX, btnY, btnW, btnH, () => {
+        if (!techUnlocked) {
+          this.showToast(`通关第 ${reqStage} 关解锁【${cfg.name}】！`);
+          return;
+        }
         if (isMax) return;
         if (this.save.coins < cost) {
           this.showToast(`金币不足（需 ${formatCompactNum(cost)} 币）`);
@@ -4636,7 +4725,10 @@ export class GameApp {
         this.platform.playSfx('upgrade');
       });
       b.drawNineSlice(canBuy ? 'ui_btn_green' : 'ui_btn_gray', btnX, btnY, btnW, btnH, 6, 2);
-      if (isMax) {
+      if (!techUnlocked) {
+        this.drawIconLabel('ui_lock', '未解锁', btnX + btnW * 0.5, btnY + 19, 15, '#CBD5E1');
+        b.drawLabel(`通第${reqStage}关`, btnX + btnW * 0.5, btnY + 41, 14, '#FDE047');
+      } else if (isMax) {
         b.drawLabel('已满级', btnX + btnW * 0.5, btnY + 29, 17, '#FFFFFF');
       } else {
         b.drawLabel('升级强化', btnX + btnW * 0.5, btnY + 19, 17, '#FFFFFF');
@@ -5290,60 +5382,86 @@ export class GameApp {
     for (let i = 0; i < ULTIMATE_MEME_ORDER.length; i++) {
       const id = ULTIMATE_MEME_ORDER[i];
       const def = ULTIMATE_MEME_DEFS[id];
-      const isEquipped = this.save.selectedUltimate === id;
+      const ultUnlocked = isUltimateMemeUnlocked(this.save, id);
+      const isEquipped = ultUnlocked && this.save.selectedUltimate === id;
       const cx = px + 14;
       const cy = cardStartY + i * cardStride;
 
-      b.drawNineSlice(isEquipped ? 'ui_panel_cyan' : 'ui_panel_card', cx, cy, cardW, cardH, 6, 2);
+      b.drawNineSlice(isEquipped ? 'ui_panel_cyan' : ultUnlocked ? 'ui_panel_card' : 'ui_panel_dark', cx, cy, cardW, cardH, 6, 2);
 
-      // Left 64x64 crisp pixel portrait with glowing aura
+      // Left 64x64 crisp 16-bit pixel animated GIF portrait (tap portrait to audition its iconic voice!)
       const hexVal = parseInt(def.accentHex.slice(1), 16) || 0xfacc15;
       const cr = ((hexVal >> 16) & 255) / 255;
       const cg = ((hexVal >> 8) & 255) / 255;
       const cb = (hexVal & 255) / 255;
 
       b.drawNineSlice('ui_panel_dark', cx + 8, cy + 9, 64, 64, 6, 1.5);
-      const auraPulse = 0.85 + 0.15 * Math.sin(this.animTime * 6 + i);
-      this.pushPropGlow('vfx_glow_orb', cx + 40, cy + 41, 66 * auraPulse, 66 * auraPulse, 0, cr, cg, cb, isEquipped ? 0.56 : 0.34);
       const fIdx = Math.floor(this.animTime * (id === 'glance' || id === 'stare' ? 2.4 : 6.5)) % 4;
       const spKey = this.resolveSprite(`${def.spriteKey}_${fIdx}`, this.resolveSprite(def.spriteKey, 'hero_basic_0'));
-      b.drawSprite(spKey, cx + 40, cy + 41, 60, 60);
+      if (ultUnlocked) {
+        const auraPulse = 0.85 + 0.15 * Math.sin(this.animTime * 6 + i);
+        this.pushPropGlow('vfx_glow_orb', cx + 40, cy + 41, 66 * auraPulse, 66 * auraPulse, 0, cr, cg, cb, isEquipped ? 0.56 : 0.34);
+        b.drawSprite(spKey, cx + 40, cy + 41, 60, 60);
+      } else {
+        b.drawSprite(spKey, cx + 40, cy + 41, 60, 60, 0.5, 0.5, 0, 0.32, 0.35, 0.42, 0.7);
+        this.drawPixelIcon('ui_lock', cx + 40, cy + 41, 24);
+      }
+      this.registerButton(`btn_audition_ult_${id}`, cx + 8, cy + 9, 64, 64, () => {
+        this.platform.playMemeUltAudio(id);
+        this.showToast(`试听大招音效：【${def.name}】`);
+      });
 
       // Middle: Name + [Tag] (17px bold accentHex) + Clean 1-2 line desc (13px #E2E8F0)
       const textX = cx + 80;
-      b.drawLabel(`${def.name}  [${def.tag}]`, textX, cy + 21, 17, def.accentHex, 'left');
+      b.drawLabel(`${def.name}  [${def.tag}]`, textX, cy + 21, 17, ultUnlocked ? def.accentHex : '#94A3B8', 'left');
 
       const plusIdx = def.desc.indexOf(' + ');
       if (plusIdx > 0 && def.desc.length > 15) {
         const line1 = def.desc.slice(0, plusIdx);
         const line2 = def.desc.slice(plusIdx + 3);
-        b.drawLabel(line1, textX, cy + 45, 13, '#E2E8F0', 'left');
-        b.drawLabel(line2, textX, cy + 64, 13, '#CBD5E1', 'left');
+        b.drawLabel(line1, textX, cy + 45, 13, ultUnlocked ? '#E2E8F0' : '#64748B', 'left');
+        b.drawLabel(line2, textX, cy + 64, 13, ultUnlocked ? '#CBD5E1' : '#64748B', 'left');
       } else {
-        b.drawLabel(def.desc, textX, cy + 54, 13, '#E2E8F0', 'left');
+        b.drawLabel(def.desc, textX, cy + 54, 13, ultUnlocked ? '#E2E8F0' : '#64748B', 'left');
       }
 
-      // Right 96x48px Equip / Active button
+      // Right 96x48px Equip / Active / Locked button
       const bx = cx + cardW - 104;
       const by = cy + 17;
       const pPick = this.registerButton(`btn_pick_ult_${id}`, bx, by, 96, 48, () => {
+        if (!ultUnlocked) {
+          this.showToast(`通关第 ${def.unlockClearStage} 关解锁【${def.name}】！`);
+          return;
+        }
+        this.platform.playMemeUltAudio(id);
         if (this.save.selectedUltimate === id) {
           this.showToast(`当前已装备【${def.name}】表情包大招！`);
           return;
         }
         selectUltimateMeme(this.save, id);
         this.persistSave();
-        this.platform.playSfx('upgrade');
         this.showToast(`已切换表情包大招：【${def.name}】！`);
       });
-      b.drawNineSlice(isEquipped ? 'ui_btn_gold' : 'ui_btn_green', bx, by + (pPick ? 1 : 0), 96, 48, 6, 1.5);
-      b.drawLabel(
-        isEquipped ? '✓ 使用中' : '切换装备',
-        bx + 48,
-        by + 24 + (pPick ? 1 : 0),
-        15,
-        isEquipped ? '#181425' : '#FFFFFF'
+      b.drawNineSlice(
+        !ultUnlocked ? 'ui_btn_gray' : isEquipped ? 'ui_btn_gold' : 'ui_btn_green',
+        bx,
+        by + (pPick ? 1 : 0),
+        96,
+        48,
+        6,
+        1.5
       );
+      if (!ultUnlocked) {
+        this.drawIconLabel('ui_lock', `通第${def.unlockClearStage}关`, bx + 48, by + 24 + (pPick ? 1 : 0), 13, '#FDE047');
+      } else {
+        b.drawLabel(
+          isEquipped ? '✓ 使用中' : '切换装备',
+          bx + 48,
+          by + 24 + (pPick ? 1 : 0),
+          15,
+          isEquipped ? '#181425' : '#FFFFFF'
+        );
+      }
     }
 
     this.flushPropGlows();

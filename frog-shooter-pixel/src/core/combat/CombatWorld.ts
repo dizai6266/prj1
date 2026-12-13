@@ -318,9 +318,11 @@ export class CombatWorld {
   public ultCastCount = 0;
   public activeUltimateId: UltimateMemeId = 'laugh';
   public memeUltCutinTimer = 0;
-  public memeUltMaxTimer = 0.95;
+  public memeUltMaxTimer = 1.35;
   public memeUltWaveTimer = 0;
   public memeUltFreezeTimer = 0;
+  public memeUltPendingImpactTimer = 0;
+  public bossVictoryDelayTimer = 0;
 
   public readonly bullets: BulletSlot[] = [];
   public activeBulletCount = 0;
@@ -579,9 +581,11 @@ export class CombatWorld {
         ? save.selectedUltimate
         : 'laugh';
     this.memeUltCutinTimer = 0;
-    this.memeUltMaxTimer = 0.95;
+    this.memeUltMaxTimer = 1.35;
     this.memeUltWaveTimer = 0;
     this.memeUltFreezeTimer = 0;
+    this.memeUltPendingImpactTimer = 0;
+    this.bossVictoryDelayTimer = 0;
 
     for (const b of this.bullets) b.active = false;
     this.activeBulletCount = 0;
@@ -755,10 +759,33 @@ export class CombatWorld {
     const ultId = this.activeUltimateId;
     this.ultCharge = 0;
     this.ultCastCount++;
-    this.memeUltCutinTimer = 1.3;
-    this.memeUltMaxTimer = 1.3;
+    // Play animated pixel meme cut-in FIRST (0.72s dramatic freeze), THEN detonate damage at peak climax!
+    this.memeUltCutinTimer = 1.35;
+    this.memeUltMaxTimer = 1.35;
+    this.memeUltWaveTimer = 1.35;
+    this.memeUltPendingImpactTimer = 0.72;
 
-    // Clear all incoming Boss projectiles!
+    // Immediately clear incoming Boss projectiles so player is 100% safe during cut-in!
+    for (const bp of this.bossProjectiles) bp.active = false;
+
+    const previewDmg = Math.max(
+      90,
+      this.estimateSingleTargetDps() * 2.6 * this.gearBonuses.ultDamageMult * this.ultPowerMult
+    );
+    this.events.push(
+      'ULTIMATE_CAST',
+      ROAD_CENTER,
+      340,
+      Math.round(previewDmg),
+      true,
+      'basic',
+      ULTIMATE_MEME_DEFS[ultId].shout
+    );
+    return true;
+  }
+
+  private executePendingUltimateImpact(): void {
+    const ultId = this.activeUltimateId;
     for (const bp of this.bossProjectiles) bp.active = false;
 
     const baseUltDmg = Math.max(
@@ -768,9 +795,8 @@ export class CombatWorld {
     const gearOverdriveBonus = Math.max(0, this.gearBonuses.ultOverdriveSec - 4.0);
 
     if (ultId === 'laugh') {
-      // 😂 捧腹大笑: 1.0x AoE shockwave + +1 squad shield (up to 3) + 4.2s overdrive + instant bonus coins
+      // 捧腹大笑: 1.0x AoE shockwave + +1 squad shield (up to 3) + 4.2s overdrive + instant bonus coins
       this.overdriveTimer = Math.max(this.overdriveTimer, 4.2 + gearOverdriveBonus);
-      this.memeUltWaveTimer = 0.85;
       if (this.shieldCharges < 3) {
         this.shieldCharges = Math.min(3, this.shieldCharges + 1);
         this.events.push('SHIELD_GAINED', this.squadX, this.squadY, this.shieldCharges, true, 'angel');
@@ -796,9 +822,8 @@ export class CombatWorld {
         this.events.push('ENTITY_DAMAGED', this.boss.x, this.boss.y, Math.round(bDmg), true, 'angel');
       }
     } else if (ultId === 'boxing') {
-      // 🥊 奶蛙组合拳: 1.15x damage (2.0x vs front_shield elites & lockHp gates), knockback 85px, 5.2s overdrive
+      // 摆架势·奶蛙拳: 1.15x damage (2.0x vs front_shield elites & lockHp gates), knockback 85px, 5.2s overdrive
       this.overdriveTimer = Math.max(this.overdriveTimer, 5.2 + gearOverdriveBonus);
-      this.memeUltWaveTimer = 0.95;
       this.events.push('EXPLOSION', ROAD_CENTER, 360, 140, true, 'wukong');
 
       const lockDmg = baseUltDmg * 2.0 * this.lineupSynergy.bossDmgMult;
@@ -835,9 +860,8 @@ export class CombatWorld {
         this.events.push('ENTITY_DAMAGED', this.boss.x, this.boss.y, Math.round(bDmg), true, 'wukong');
       }
     } else if (ultId === 'glance') {
-      // 👀 惊鸿一瞥: 3.0s full-screen freeze/stun + 1.25x psychic burst (2.2x execute on non-boss weak fodder) + 3.8s overdrive
+      // 惊鸿一瞥: 3.0s full-screen freeze/stun + 1.25x psychic burst (2.2x execute on non-boss weak fodder) + 3.8s overdrive
       this.memeUltFreezeTimer = 3.0;
-      this.memeUltWaveTimer = 0.9;
       this.overdriveTimer = Math.max(this.overdriveTimer, 3.8 + gearOverdriveBonus);
       this.events.push('FROST_RING', ROAD_CENTER, 340, 190, true, 'wizard');
 
@@ -860,9 +884,8 @@ export class CombatWorld {
         this.events.push('ENTITY_DAMAGED', this.boss.x, this.boss.y, Math.round(bDmg), true, 'wizard');
       }
     } else if (ultId === 'stare') {
-      // 😶 抽象凝视: 5.0s 65% chill domain + 4.5s burn DOT + 0.95x AoE + 4.5s overdrive
+      // 抱胸审视: 5.0s 65% chill domain + 4.5s burn DOT + 0.95x AoE + 4.5s overdrive
       this.memeUltFreezeTimer = 5.0;
-      this.memeUltWaveTimer = 1.05;
       this.overdriveTimer = Math.max(this.overdriveTimer, 4.5 + gearOverdriveBonus);
       this.events.push('FROST_RING', ROAD_CENTER, 340, 200, true, 'astro');
 
@@ -886,9 +909,8 @@ export class CombatWorld {
         this.events.push('ENTITY_DAMAGED', this.boss.x, this.boss.y, Math.round(bDmg), true, 'astro');
       }
     } else {
-      // 🌈 罕见奶蛙 (rare_beam): 1.85x boss/elite devastation + 1.0x mobs + 6.0s hyper overdrive
+      // 奶蛋·安迪 (rare_beam): 1.85x boss/elite devastation + 1.0x mobs + 6.0s hyper overdrive
       this.overdriveTimer = Math.max(this.overdriveTimer, 6.0 + gearOverdriveBonus);
-      this.memeUltWaveTimer = 1.15;
       this.events.push('AOE_RING', ROAD_CENTER, 320, 170, true, 'mecha');
 
       for (const m of this.monsters) {
@@ -908,17 +930,6 @@ export class CombatWorld {
         this.events.push('ENTITY_DAMAGED', this.boss.x, this.boss.y, Math.round(bDmg), true, 'mecha');
       }
     }
-
-    this.events.push(
-      'ULTIMATE_CAST',
-      ROAD_CENTER,
-      340,
-      Math.round(baseUltDmg),
-      true,
-      'basic',
-      ULTIMATE_MEME_DEFS[ultId].shout
-    );
-    return true;
   }
 
   public laneCenterX(lane: 0 | 1): number {
@@ -1975,6 +1986,25 @@ export class CombatWorld {
     if (this.memeUltWaveTimer > 0) this.memeUltWaveTimer = Math.max(0, this.memeUltWaveTimer - dt);
     if (this.memeUltFreezeTimer > 0) this.memeUltFreezeTimer = Math.max(0, this.memeUltFreezeTimer - dt);
 
+    // Hold victory screen briefly so Ultimate cut-in climax finishes cleanly after one-shotting Boss!
+    if (this.bossVictoryDelayTimer > 0) {
+      this.bossVictoryDelayTimer = Math.max(0, this.bossVictoryDelayTimer - dt);
+      if (this.bossVictoryDelayTimer <= 0) {
+        this.finishRun(true);
+      }
+      return;
+    }
+
+    // Play Ultimate Cut-In Animation FIRST (0.72s dramatic freeze) before detonating damage!
+    if (this.memeUltPendingImpactTimer > 0) {
+      this.memeUltPendingImpactTimer = Math.max(0, this.memeUltPendingImpactTimer - dt);
+      if (this.memeUltPendingImpactTimer <= 0) {
+        this.executePendingUltimateImpact();
+      } else {
+        return;
+      }
+    }
+
     // Passive Ultimate skill charge (boosted 1.25x if squad has at least one mecha Naiwa!)
     this.addUltCharge(2.6 * dt, true);
 
@@ -2535,7 +2565,12 @@ export class CombatWorld {
         bs.active = false;
         const bossCoinDrop = Math.max(28, Math.round(26 * this.getStageCoinUnit() * this.lineupSynergy.coinMult));
         this.runCoins += bossCoinDrop;
-        this.finishRun(true);
+        this.events.push('EXPLOSION', bs.x, bs.y, 120, true, 'mecha');
+        if (this.memeUltCutinTimer > 0.08) {
+          this.bossVictoryDelayTimer = Math.min(0.55, this.memeUltCutinTimer);
+        } else {
+          this.finishRun(true);
+        }
         return;
       }
 

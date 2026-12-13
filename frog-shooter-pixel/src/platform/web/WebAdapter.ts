@@ -1,8 +1,10 @@
 import { HeroId } from '../../config/schema';
+import { UltimateMemeId } from '../../core/economy/MetaProgression';
 import { PixelAtlasManifest } from '../../../tools/build-pixel-atlas';
 import { AudioSynth } from '../AudioSynth';
 import {
   AdPlacement,
+  BgmTrack,
   IPlatformAdapter,
   PointerSample,
   SfxKind,
@@ -139,6 +141,24 @@ export class WebAdapter implements IPlatformAdapter {
 
   public playSfx(kind: SfxKind, heroId?: HeroId, pitchVal?: number): void {
     this.audio.play(kind, heroId, pitchVal);
+  }
+
+  public setBgm(track: BgmTrack): void {
+    this.audio.setBgm(track);
+  }
+
+  public playMemeUltAudio(memeId: UltimateMemeId): void {
+    this.audio.playMemeUltSting(memeId);
+    const url = `./assets/audio/ult_${memeId}.mp3`;
+    this.audio.playDecodedClip(
+      `ult_${memeId}`,
+      () =>
+        fetch(url).then((r) => {
+          if (!r.ok) throw new Error(`HTTP ${r.status}`);
+          return r.arrayBuffer();
+        }),
+      0.92
+    );
   }
 
   public setMuted(muted: boolean): void {

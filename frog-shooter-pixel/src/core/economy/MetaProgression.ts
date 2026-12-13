@@ -6,6 +6,7 @@ import {
   computeArmoryBonuses,
   createInitialArmoryState,
   EQUIP_SLOT_ORDER,
+  EquipSlotType,
   MAX_EQUIP_LEVEL,
   normalizeArmoryState
 } from '../armory/ArmorySystem';
@@ -20,6 +21,8 @@ export interface UltimateMemeDef {
   desc: string;
   spriteKey: string;
   accentHex: string;
+  /** Required cleared stage number to unlock (0 = unlocked from start; e.g. 3 = clear Stage 3 -> unlockedStage >= 4) */
+  unlockClearStage: number;
 }
 
 export const ULTIMATE_MEME_ORDER: readonly UltimateMemeId[] = [
@@ -38,7 +41,8 @@ export const ULTIMATE_MEME_DEFS: Record<UltimateMemeId, UltimateMemeDef> = {
     tag: '清弹护盾',
     desc: '经典捧腹爆笑三连声波清弹幕 + 全队圣盾 + 额外爆金币',
     spriteKey: 'ult_laugh',
-    accentHex: '#FACC15'
+    accentHex: '#FACC15',
+    unlockClearStage: 0
   },
   boxing: {
     id: 'boxing',
@@ -47,7 +51,8 @@ export const ULTIMATE_MEME_DEFS: Record<UltimateMemeId, UltimateMemeDef> = {
     tag: '破盾击退',
     desc: '马步咏春左右推掌强力击退 + 2倍破盾破锁 + 狂暴攻速',
     spriteKey: 'ult_boxing',
-    accentHex: '#FF4D4F'
+    accentHex: '#FF4D4F',
+    unlockClearStage: 3
   },
   glance: {
     id: 'glance',
@@ -56,7 +61,8 @@ export const ULTIMATE_MEME_DEFS: Record<UltimateMemeId, UltimateMemeDef> = {
     tag: '控场斩杀',
     desc: '侧脸死鱼眼三连逼近定身3秒 + 高暴击斩杀杂兵',
     spriteKey: 'ult_glance',
-    accentHex: '#C084FC'
+    accentHex: '#C084FC',
+    unlockClearStage: 7
   },
   stare: {
     id: 'stare',
@@ -65,7 +71,8 @@ export const ULTIMATE_MEME_DEFS: Record<UltimateMemeId, UltimateMemeDef> = {
     tag: '极寒领域',
     desc: '清空弹幕 + 5秒全屏65%极寒减速与持续灼伤',
     spriteKey: 'ult_stare',
-    accentHex: '#22D3EE'
+    accentHex: '#22D3EE',
+    unlockClearStage: 12
   },
   rare_beam: {
     id: 'rare_beam',
@@ -74,9 +81,62 @@ export const ULTIMATE_MEME_DEFS: Record<UltimateMemeId, UltimateMemeDef> = {
     tag: '至强毁灭',
     desc: '至强者奶蛋召唤虹光陨石重创Boss + 6秒时间加速过载',
     spriteKey: 'ult_rare_beam',
-    accentHex: '#F472B6'
+    accentHex: '#F472B6',
+    unlockClearStage: 20
   }
 };
+
+/** Required cleared stage number before each Tech Lab upgrade unlocks (legacy saves with lv > 1 stay unlocked!) */
+export const TECH_UNLOCK_CLEAR_STAGE: Record<UpgradeId, number> = {
+  atk: 1,   // 通关第 1 关解锁火力升级
+  rate: 3,  // 通关第 3 关解锁射速强化
+  squad: 5  // 通关第 5 关解锁开局人数
+};
+
+/** Required cleared stage number before each Armory slot unlocks (legacy saves with equipped gear stay unlocked!) */
+export const ARMORY_SLOT_UNLOCK_CLEAR_STAGE: Record<EquipSlotType, number> = {
+  blaster: 0, // 初始开放主武器槽
+  ammo: 3,    // 通关第 3 关解锁弹药芯槽
+  charm: 10,  // 通关第 10 关解锁幸运符槽
+  ult: 15     // 通关第 15 关解锁表情包大招核槽
+};
+
+export function isUltimateMemeUnlocked(save: Readonly<SaveSnapshot>, id: UltimateMemeId): boolean {
+  const req = ULTIMATE_MEME_DEFS[id]?.unlockClearStage ?? 0;
+  return req <= 0 || save.unlockedStage > req || Boolean(save.clearedStages?.[req]);
+}
+
+export function isTechUpgradeUnlocked(save: Readonly<SaveSnapshot>, uid: UpgradeId): boolean {
+  const req = TECH_UNLOCK_CLEAR_STAGE[uid] ?? 0;
+  if (req <= 0) return true;
+  if ((save.upgrades?.[uid] ?? 1) > 1) return true; // legacy compatibility
+  return save.unlockedStage > req || Boolean(save.clearedStages?.[req]);
+}
+
+export function isArmorySlotUnlocked(save: Readonly<SaveSnapshot>, slot: EquipSlotType): boolean {
+  const req = ARMORY_SLOT_UNLOCK_CLEAR_STAGE[slot] ?? 0;
+  if (req <= 0) return true;
+  if (save.armory?.equipped?.[slot]) return true; // legacy compatibility
+  return save.unlockedStage > req || Boolean(save.clearedStages?.[req]);
+}
+
+export function getUnlockedArmorySlots(save: Readonly<SaveSnapshot>): EquipSlotType[] {
+  const list = EQUIP_SLOT_ORDER.filter((s) => isArmorySlotUnlocked(save, s));
+  return list.length > 0 ? list : ['blaster'];
+}
+
+export function getStageMilestoneUnlockNotices(clearedStageId: number): string[] {
+  const notices: string[] = [];
+  if (clearedStageId === 1) notices.push('科技【火力升级】已解锁');
+  if (clearedStageId === 3) notices.push('大招【摆架势·奶蛙拳】、科技【射速强化】与【弹药芯】已解锁');
+  if (clearedStageId === 5) notices.push('科技【开局人数】已解锁');
+  if (clearedStageId === 7) notices.push('大招【惊鸿一瞥】已解锁');
+  if (clearedStageId === 10) notices.push('兵工厂【幸运符】槽位已解锁');
+  if (clearedStageId === 12) notices.push('大招【抱胸审视】已解锁');
+  if (clearedStageId === 15) notices.push('兵工厂【表情包核】槽位已解锁');
+  if (clearedStageId === 20) notices.push('至强大招【奶蛋·安迪】已解锁');
+  return notices;
+}
 
 export interface SaveMigrationReport {
   save: SaveSnapshot;
@@ -260,8 +320,12 @@ export function createInitialSave(): SaveSnapshot {
   };
 }
 
-export function selectUltimateMeme(save: SaveSnapshot, id: UltimateMemeId): void {
-  save.selectedUltimate = ULTIMATE_MEME_ORDER.includes(id) ? id : 'laugh';
+export function selectUltimateMeme(save: SaveSnapshot, id: UltimateMemeId): boolean {
+  if (!ULTIMATE_MEME_ORDER.includes(id) || !isUltimateMemeUnlocked(save, id)) {
+    return false;
+  }
+  save.selectedUltimate = id;
+  return true;
 }
 
 export function migrateSaveWithReport(raw: unknown, nowMs = 0): SaveMigrationReport {

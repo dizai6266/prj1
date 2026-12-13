@@ -82,9 +82,7 @@ async function packAll(): Promise<void> {
       legalComments: 'none'
     });
 
-    for (const file of fs.readdirSync(srcAssets)) {
-      fs.copyFileSync(path.join(srcAssets, file), path.join(t.outDir, 'assets', file));
-    }
+    fs.cpSync(srcAssets, path.join(t.outDir, 'assets'), { recursive: true });
 
     fs.writeFileSync(
       path.join(t.outDir, 'game.json'),

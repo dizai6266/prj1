@@ -348,7 +348,8 @@ export function recycleRedundantGridItems(armory: ArmoryState): { count: number;
 export function spawnArmoryItem(
   armory: ArmoryState,
   deterministicRoll: number,
-  minLevel = 1
+  minLevel = 1,
+  allowedSlots?: readonly EquipSlotType[]
 ): { gridIndex: number; item: ArmoryItem } | null {
   const floorLv = Math.max(1, Math.min(MAX_EQUIP_LEVEL, Math.floor(minLevel)));
 
@@ -378,12 +379,13 @@ export function spawnArmoryItem(
   let slot: EquipSlotType;
   let level = floorLv;
 
-  if (armory.craftCount < 2) {
+  const slotPool = allowedSlots && allowedSlots.length > 0 ? allowedSlots : EQUIP_SLOT_ORDER;
+  if (armory.craftCount < 2 && slotPool.includes('blaster')) {
     slot = 'blaster';
     level = floorLv;
   } else {
     const h = Math.abs(deterministicRoll | 0);
-    slot = EQUIP_SLOT_ORDER[h % EQUIP_SLOT_ORDER.length];
+    slot = slotPool[h % slotPool.length];
     if ((h >>> 4) % 100 < 22 && armory.craftCount >= 4) {
       level = Math.min(MAX_EQUIP_LEVEL, floorLv + 1);
     }
