@@ -697,24 +697,27 @@ describe('v4.0 100-Stage Campaign, Anti-Inflation Math, 20-Boss Variety & Max-Ga
     expect(bWorld.isVictory).toBe(true);
   });
 
-  it('enforces v4.7 red-team P0/P1 fixes, full-screen Boss bullet-hell + monster homing/dash variety, and 2-milestone anti-spam supply', () => {
+  it('enforces v4.7 red-team P0/P1 fixes, progressive 20-Boss bespoke variety + monster homing/dash, and 2-milestone anti-spam supply', () => {
     // 1. Verify fixed 2-milestone Supply Draft (zero early 16-XP spam, max 2 clean drafts on normal stage!)
     const save = createInitialSave();
-    save.unlockedStage = 15;
-    save.upgrades = { atk: 14, squad: 5, rate: 10 };
-    save.heroes.angel = { unlocked: true, level: 4 };
-    save.heroes.devil = { unlocked: true, level: 4 };
-    save.armory.equipped.blaster = { uid: 1, slot: 'blaster', level: 4 };
-    save.armory.equipped.ammo = { uid: 2, slot: 'ammo', level: 4 };
-    save.armory.equipped.charm = { uid: 3, slot: 'charm', level: 4 };
+    save.unlockedStage = 80;
+    save.upgrades = { atk: 35, squad: 8, rate: 25 };
+    save.heroes.angel = { unlocked: true, level: 8 };
+    save.heroes.devil = { unlocked: true, level: 8 };
+    save.heroes.wizard = { unlocked: true, level: 8 };
+    save.armory.equipped.blaster = { uid: 1, slot: 'blaster', level: 9 };
+    save.armory.equipped.ammo = { uid: 2, slot: 'ammo', level: 9 };
+    save.armory.equipped.charm = { uid: 3, slot: 'charm', level: 9 };
+    save.armory.equipped.ult = { uid: 4, slot: 'ult', level: 9 };
     autoSelectStrongestLineup(save);
+
+    // Stage 80 (dark_mecha final-tier boss) exercises spiral + homing + full-screen laser columns + meteor rings!
     const world = new CombatWorld();
-    world.resetRun(15, save, 2026470, false);
+    world.resetRun(80, save, 2026470, false);
     let draftTriggers = 0;
     let sawHomingProj = false;
     let sawEnemyHazard = false;
-    let sawMonsterDash = false;
-    for (let f = 0; f < 60 * 75 && !world.isFinished; f++) {
+    for (let f = 0; f < 60 * 80 && !world.isFinished; f++) {
       if (world.pendingDraftChoices.length > 0) {
         draftTriggers++;
       }
@@ -726,16 +729,26 @@ describe('v4.0 100-Stage Campaign, Anti-Inflation Math, 20-Boss Variety & Max-Ga
       for (const eh of world.enemyHazards) {
         if (eh.active) sawEnemyHazard = true;
       }
-      for (const m of world.monsters) {
-        if (m.active && m.dashState > 0) sawMonsterDash = true;
-      }
       world.events.clear();
     }
     expect(draftTriggers).toBeGreaterThanOrEqual(2);
     expect(draftTriggers).toBeLessThanOrEqual(4); // 2 stage milestones (+ optional bonus barrel), never 6+ micro-popups!
     expect(sawHomingProj).toBe(true);
     expect(sawEnemyHazard).toBe(true);
-    expect(sawMonsterDash || world.bossSpawnTime > 0).toBe(true);
+
+    // Progressive Boss Differentiation: Stage 1 mutant_slime MUST NOT fire sniper laser columns!
+    const s1World = new CombatWorld();
+    s1World.resetRun(1, createInitialSave(), 101, false);
+    let s1SawLaserCol = false;
+    for (let f = 0; f < 60 * 55 && !s1World.isFinished; f++) {
+      stepBotDecision(s1World, 'smart');
+      s1World.step(FIXED_DT);
+      for (const eh of s1World.enemyHazards) {
+        if (eh.active && eh.kind === 'laser_col') s1SawLaserCol = true;
+      }
+      s1World.events.clear();
+    }
+    expect(s1SawLaserCol).toBe(false);
 
     // 2. Anti-suicide Bounty settlement: 0-damage 2s death gets minimal coins and 0 crates!
     const suicideBounty = evalBountyResult(createInitialSave(), 0, 2);

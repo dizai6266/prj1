@@ -2932,16 +2932,15 @@ export class CombatWorld {
           bs.bountyPhase = nextPhase;
           if (nextPhase >= 2) bs.enraged = true;
           this.events.push('BOSS_ENRAGED', bs.x, bs.y, nextPhase);
-          // Immediate dramatic phase-shift radial burst!
-          this.fireBossSpiralCurtain(bs, 8 + nextPhase * 2, bCfg.projSpeed * 0.86, nextPhase >= 3 && bs.demonTier >= 3 ? 2 : 1);
+          // Immediately unleash the Demon King's next bespoke attack on phase escalation!
+          bs.attackTimer = 0.25;
         }
       } else {
         const shouldEnrage = !bs.enraged && bs.hp <= bs.maxHp * bCfg.enrageHpPct;
         if (shouldEnrage) {
           bs.enraged = true;
           this.events.push('BOSS_ENRAGED', bs.x, bs.y, bs.hp);
-          // Immediate Enrage shockwave spiral!
-          this.fireBossSpiralCurtain(bs, 10, bCfg.projSpeed * 0.88, 2);
+          bs.attackTimer = Math.min(bs.attackTimer, 0.35);
         }
       }
 
@@ -3130,8 +3129,15 @@ export class CombatWorld {
     this.liveDps = Math.round(rollingDamage / windowSec);
   }
 
+  /**
+   * 20 款 Boss 专属差异化技能体系（由浅入深、绝不千篇一律）：
+   * - 前期（Ch.1-2）：清晰易读的单机制特色（毒沼/弹墙孢子/羽刃扇/熔岩砸圈）
+   * - 中期（Ch.3-5）：鲜明流派分化（追踪炎牙/夹击钳激光/加特林扫射/金箍纵劈光柱/弹珠毒锅/狙击激光列/双排舰炮墙）
+   * - 后期（Ch.6-10）：复合全屏弹幕地狱（瞬移螺旋星阵/冰霜十字激光/金字塔聚能/横扫歼星激光/奇点黑洞星旋/高达终焉全弹发射）
+   * - 魔王悬赏：各章魔王沿用自身标志招式，并随 demonTier (LV.1..10) 与 4 阶段层层强化！
+   */
   private executeBossAttack(bs: BossState, projSpeed: number): void {
-    const cycle = bs.attackCycle % 3;
+    const stepIdx = bs.attackCycle;
     bs.attackCycle++;
 
     const chapter = this.isBountyMode
@@ -3140,316 +3146,446 @@ export class CombatWorld {
           1,
           Math.min(10, Math.ceil((this.stage.id >= 9000 ? this.save.unlockedStage : this.stage.id) / 10))
         );
-    const bountyScale = this.isBountyMode ? 1 + (bs.demonTier - 1) * 0.045 + (bs.bountyPhase - 1) * 0.09 : 1.0;
-    const effSpd = projSpeed * Math.min(1.45, bountyScale);
+    const bountyScale = this.isBountyMode ? 1 + (bs.demonTier - 1) * 0.045 + (bs.bountyPhase - 1) * 0.085 : 1.0;
+    const spd = projSpeed * Math.min(1.42, bountyScale);
+    const phase = this.isBountyMode ? bs.bountyPhase : bs.enraged ? 2 : 1;
+    const isHighTier = this.isBountyMode ? bs.bountyPhase >= 3 || bs.demonTier >= 5 : bs.enraged || chapter >= 5;
     const heavyDmg = this.isBountyMode
       ? bs.demonTier >= 8
         ? 4
         : bs.demonTier >= 4 || (bs.demonTier >= 2 && bs.bountyPhase >= 4)
           ? 3
           : 2
-      : bs.enraged && chapter >= 4
+      : bs.enraged && chapter >= 5
         ? 3
         : chapter >= 2 || bs.enraged
           ? 2
           : 1;
+    const normalDmg = this.isBountyMode && (bs.demonTier >= 5 || bs.bountyPhase >= 3) ? 2 : 1;
 
-    // Cycle 1: Full-Screen 360° Spiral Bullet-Hell Curtain + Homing Tracking Missiles!
-    if (cycle === 1) {
-      const spiralCount = this.isBountyMode
-        ? Math.min(20, 10 + bs.bountyPhase * 2 + Math.floor(bs.demonTier * 0.4))
-        : this.stage.id === 1
-          ? 7
-          : Math.min(16, 8 + Math.floor(chapter * 0.65) + (bs.enraged ? 4 : 0));
-      this.fireBossSpiralCurtain(bs, spiralCount, effSpd * 0.78, Math.max(1, heavyDmg - 1));
-      const homingCnt = this.isBountyMode
-        ? Math.min(4, 1 + Math.ceil(bs.bountyPhase * 0.75))
-        : this.stage.id === 1
-          ? 0
-          : bs.enraged || chapter >= 3
-            ? 2
-            : 1;
-      if (homingCnt > 0) {
-        this.fireBossHomingSalvo(bs, homingCnt, effSpd * 0.72, Math.min(3, heavyDmg));
-      }
-      if (this.isBountyMode && bs.bountyPhase >= 3) {
-        // Phase 3-4 Demon King layers Meteor Rings on top of the Spiral Curtain!
-        this.fireBossFullScreenHazard(bs, 'meteor_ring', heavyDmg);
-      }
-      return;
-    }
-
-    // Cycle 2: Full-Screen Telegraphed Laser Columns / Targeted Meteor Blast Grid + Flanking Curtain!
-    if (cycle === 2) {
-      if (this.stage.id === 1 && !this.isBountyMode) {
-        // Stage 1 introduces 2 clean readable laser columns without overlapping bullet walls
-        this.fireBossFullScreenHazard(bs, 'laser_col', 1);
-        return;
-      }
-      const useLaser = bs.attackCycle % 2 === 0 || (this.isBountyMode && bs.bountyPhase >= 3);
-      this.fireBossFullScreenHazard(bs, useLaser ? 'laser_col' : 'meteor_ring', heavyDmg);
-      if (this.isBountyMode && bs.bountyPhase >= 4) {
-        // Final Phase 4 Demon King: Staggered Cross-screen Laser -> Meteor Rings (+0.55s) + Homing Missiles (fierce yet fair!)
-        this.fireBossFullScreenHazard(bs, 'meteor_ring', heavyDmg, 0.55);
-        this.fireBossHomingSalvo(bs, 2, effSpd * 0.72, heavyDmg);
-      } else if (bs.enraged || this.isBountyMode) {
-        // Layered flanking curtain while lasers/meteors telegraph!
-        const fan = [-115, -55, 55, 115];
-        for (const ox of fan) {
-          this.fireBossProjectile(bs.x, bs.y + 34, bs.aimX + ox, bs.aimY, effSpd * 0.88, 9, 0, 'heavy', Math.min(2, heavyDmg));
-        }
-      }
-      return;
-    }
-
-    // Cycle 0: Upgraded Signature Boss Barrage + Extra Homing Threat when Enraged/High Chapter!
-    if (bs.enraged || this.isBountyMode || chapter >= 3) {
-      this.fireBossHomingSalvo(bs, this.isBountyMode && bs.bountyPhase >= 3 ? 2 : 1, effSpd * 0.72, Math.min(2, heavyDmg));
-    }
-    const baseProjDmg = Math.min(2, heavyDmg);
-    projSpeed = effSpd;
-    void baseProjDmg;
     switch (bs.bossId) {
+      // ==================== TIER 1: 入门特色机制（简洁、易读、各具辨识度） ====================
+      case 'mutant_slime': {
+        // 趴地巨口蛤蟆：毒液宽扇 ↔ 狂暴落地小毒沼圈（绝不给它违和的激光/大螺旋）
+        if (bs.enraged && stepIdx % 2 === 1) {
+          this.events.push('AOE_RING', bs.x, bs.y + 24, 56);
+          const count = chapter >= 3 ? 3 : 2;
+          this.spawnEnemyHazard('meteor_ring', this.squadX, this.squadY, 0, 50, heavyDmg, 0.98, 0.25);
+          for (let k = 1; k < count; k++) {
+            const rx = ROAD_LEFT + 55 + this.rng.nextFloat() * (ROAD_WIDTH - 110);
+            const ry = 420 + this.rng.nextFloat() * 240;
+            this.spawnEnemyHazard('meteor_ring', rx, ry, 0, 46, heavyDmg, 1.02 + k * 0.08, 0.25);
+          }
+          this.fireBossProjectile(bs.x, bs.y + 34, bs.aimX, bs.aimY, spd * 0.94, 10, 0, 'spore', normalDmg);
+        } else {
+          const offsets = bs.enraged ? [-108, -54, 0, 54, 108] : [-66, 0, 66];
+          for (const ox of offsets) {
+            this.fireBossProjectile(bs.x + ox * 0.14, bs.y + 34, bs.aimX + ox, bs.aimY, spd * (ox === 0 ? 1.02 : 0.92), 9, 0, 'spore', normalDmg);
+          }
+        }
+        break;
+      }
+
+      case 'mutant_shroom': {
+        // 双头毒菌奇美拉：专精「弹墙折射毒孢」+ 双排交替毒雾扇
+        if (stepIdx % 2 === 1) {
+          const bounces = bs.enraged ? 3 : 2;
+          const cnt = bs.enraged ? 6 : 4;
+          for (let i = 0; i < cnt; i++) {
+            const side = i % 2 === 0 ? ROAD_LEFT + 12 : ROAD_RIGHT - 12;
+            const ty = bs.y + 165 + Math.floor(i / 2) * 85;
+            this.fireBossProjectile(bs.x + (i % 2 === 0 ? -18 : 18), bs.y + 30, side, ty, spd * 0.92, 8, bounces, 'spore', normalDmg);
+          }
+        } else {
+          const fan = bs.enraged ? [-115, -58, 0, 58, 115] : [-78, -26, 26, 78];
+          for (const ox of fan) {
+            this.fireBossProjectile(bs.x, bs.y + 34, bs.aimX + ox, bs.aimY, spd * 0.96, 8, 1, 'spore', normalDmg);
+          }
+        }
+        break;
+      }
+
       case 'dark_angel': {
-        // Fallen Blood-Moon Angel: Wide Feather Fan Barrage (4-way / 5-way enraged)
-        const offsets = bs.enraged ? [-110, -55, 0, 55, 110] : [-84, -28, 28, 84];
-        for (const ox of offsets) {
-          this.fireBossProjectile(bs.x, bs.y + 34, bs.aimX + ox, bs.aimY, projSpeed * 0.94);
+        // 堕落血翼天使：双翼交叉血羽齐射 ↔ 圣罚双层斜羽大扇幕（华丽高频羽刃流）
+        if (stepIdx % 2 === 1 && (bs.enraged || this.isBountyMode)) {
+          // Twin opposing wing cross-sweeps filling the road!
+          const count = phase >= 3 ? 7 : 5;
+          for (let i = 0; i < count; i++) {
+            const frac = i / (count - 1);
+            const targetX = ROAD_LEFT + 28 + frac * (ROAD_WIDTH - 56);
+            this.fireBossProjectile(bs.x - 36, bs.y + 26, targetX, PLAYFIELD_H, spd * 0.92, 8, 0, 'spiral', normalDmg);
+            this.fireBossProjectile(bs.x + 36, bs.y + 26, ROAD_RIGHT - 28 - frac * (ROAD_WIDTH - 56), PLAYFIELD_H, spd * 0.84, 8, 0, 'spiral', normalDmg);
+          }
+          if (phase >= 3) {
+            this.fireBossHomingSalvo(bs, 2, spd * 0.72, heavyDmg);
+          }
+        } else {
+          const offsets = bs.enraged ? [-132, -88, -44, 0, 44, 88, 132] : [-92, -46, 0, 46, 92];
+          for (const ox of offsets) {
+            this.fireBossProjectile(bs.x + ox * 0.16, bs.y + 32, bs.aimX + ox, bs.aimY, spd * (0.98 - Math.abs(ox) * 0.0008), 8, 0, 'heavy', ox === 0 ? heavyDmg : normalDmg);
+          }
         }
         break;
       }
+
       case 'dark_devil': {
-        // Magma Inferno Devil: Molten Forward Lunge + Heavy Magma Meteor Cluster
-        if (!this.isBountyMode) {
-          this.bossMarchY = Math.min(PLAYFIELD_H - 180, this.bossMarchY + 14);
-          bs.y = Math.min(PLAYFIELD_H - 180, bs.y + 14);
-        }
-        this.events.push('AOE_RING', bs.x, bs.y + 18, 56);
-        this.fireBossProjectile(bs.x - 16, bs.y + 36, bs.aimX - 36, bs.aimY, projSpeed);
-        this.fireBossProjectile(bs.x, bs.y + 40, bs.aimX, bs.aimY, projSpeed * 1.06);
-        this.fireBossProjectile(bs.x + 16, bs.y + 36, bs.aimX + 36, bs.aimY, projSpeed);
-        if (bs.enraged) {
-          this.fireBossProjectile(bs.x - 24, bs.y + 34, bs.aimX - 88, bs.aimY, projSpeed * 0.95);
-          this.fireBossProjectile(bs.x + 24, bs.y + 34, bs.aimX + 88, bs.aimY, projSpeed * 0.95);
-        }
-        break;
-      }
-      case 'dark_wukong': {
-        // Sweeping 4-orb golden-violet crescent arc + brief lateral dash!
-        const dashDir = bs.aimX >= bs.x ? 1 : -1;
-        bs.x = Math.max(ROAD_LEFT + 52, Math.min(ROAD_RIGHT - 52, bs.x + dashDir * 46));
-        bs.vx = dashDir * Math.abs(bs.vx);
-        this.events.push('AOE_RING', bs.x, bs.y + 16, 48);
-        const arcOffsets = bs.enraged ? [-108, -54, 0, 54, 108] : [-90, -30, 30, 90];
-        for (const ox of arcOffsets) {
-          const arcSpd = projSpeed * (1.05 - Math.abs(ox) * 0.0012);
-          this.fireBossProjectile(bs.x + ox * 0.18, bs.y + 32, bs.aimX + ox, bs.aimY, arcSpd, 9);
+        // 熔岩炼狱恶魔：专精「熔岩前扑 + 全场天降陨石红圈轰炸」
+        if (stepIdx % 2 === 1) {
+          this.events.push('AOE_RING', bs.x, bs.y + 18, 72, true, 'devil');
+          const rings = this.isBountyMode ? Math.min(6, 2 + bs.bountyPhase) : bs.enraged ? 5 : 3;
+          this.spawnEnemyHazard('meteor_ring', this.squadX, this.squadY, 0, 56, heavyDmg, 0.92, 0.28);
+          for (let k = 1; k < rings; k++) {
+            const rx = ROAD_LEFT + 44 + this.rng.nextFloat() * (ROAD_WIDTH - 88);
+            const ry = 340 + this.rng.nextFloat() * 340;
+            this.spawnEnemyHazard('meteor_ring', rx, ry, 0, 52, heavyDmg, 0.92 + k * 0.08, 0.28);
+          }
+          // Flanking magma boulders
+          this.fireBossProjectile(bs.x - 22, bs.y + 34, bs.aimX - 74, bs.aimY, spd * 0.9, 10, 0, 'heavy', heavyDmg);
+          this.fireBossProjectile(bs.x + 22, bs.y + 34, bs.aimX + 74, bs.aimY, spd * 0.9, 10, 0, 'heavy', heavyDmg);
+        } else {
+          if (!this.isBountyMode) {
+            this.bossMarchY = Math.min(PLAYFIELD_H - 180, this.bossMarchY + 18);
+            bs.y = Math.min(PLAYFIELD_H - 180, bs.y + 18);
+          }
+          this.events.push('AOE_RING', bs.x, bs.y + 18, 60);
+          const fan = bs.enraged ? [-102, -51, 0, 51, 102] : [-60, 0, 60];
+          for (const ox of fan) {
+            this.fireBossProjectile(bs.x + ox * 0.15, bs.y + 36, bs.aimX + ox, bs.aimY, spd * (ox === 0 ? 1.08 : 0.95), 10, 0, 'heavy', heavyDmg);
+          }
         }
         break;
       }
-      case 'dark_chef': {
-        // Tosses 3 wide-angle bouncing cauldron poison orbs!
+
+      // ==================== TIER 2: 进阶鲜明机制分化（Ch.2-5 招牌绝活） ====================
+      case 'mutant_glutton': {
+        // 双头饕餮连体蛙王：专精「满屏弹珠台辣油乱弹」+ 双头异向连喷
         const bounces = bs.enraged ? 3 : 2;
-        this.fireBossProjectile(bs.x - 18, bs.y + 34, ROAD_LEFT + 10, bs.y + 230, projSpeed * 0.96, 10, bounces);
-        this.fireBossProjectile(bs.x, bs.y + 36, bs.aimX, bs.aimY, projSpeed, 10, bounces);
-        this.fireBossProjectile(bs.x + 18, bs.y + 34, ROAD_RIGHT - 10, bs.y + 230, projSpeed * 0.96, 10, bounces);
+        if (stepIdx % 2 === 1) {
+          const pinballs = bs.enraged ? 6 : 4;
+          for (let i = 0; i < pinballs; i++) {
+            const side = i % 2 === 0 ? ROAD_LEFT + 12 : ROAD_RIGHT - 12;
+            const dropY = bs.y + 140 + i * 52;
+            this.fireBossProjectile(bs.x + (i % 2 === 0 ? -24 : 24), bs.y + 32, side, dropY, spd * 0.96, 10, bounces, 'heavy', normalDmg);
+          }
+        } else {
+          this.fireBossProjectile(bs.x - 24, bs.y + 34, bs.aimX - 85, bs.aimY, spd, 10, 1, 'heavy', heavyDmg);
+          this.fireBossProjectile(bs.x - 16, bs.y + 36, bs.aimX - 24, bs.aimY, spd * 1.04, 10, 1, 'heavy', heavyDmg);
+          this.fireBossProjectile(bs.x + 16, bs.y + 36, bs.aimX + 24, bs.aimY, spd * 1.04, 10, 1, 'heavy', heavyDmg);
+          this.fireBossProjectile(bs.x + 24, bs.y + 34, bs.aimX + 85, bs.aimY, spd, 10, 1, 'heavy', heavyDmg);
+        }
         break;
       }
+
+      case 'mutant_lava': {
+        // 狂暴恶犬猎手：早期「追踪炎牙导弹」专精 + 恶犬横扑火球
+        if (stepIdx % 2 === 1) {
+          this.fireBossHomingSalvo(bs, bs.enraged ? 3 : 2, spd * 0.72, heavyDmg);
+          this.fireBossProjectile(bs.x - 22, bs.y + 34, bs.aimX - 82, bs.aimY, spd * 0.94, 9, 0, 'heavy', normalDmg);
+          this.fireBossProjectile(bs.x + 22, bs.y + 34, bs.aimX + 82, bs.aimY, spd * 0.94, 9, 0, 'heavy', normalDmg);
+        } else {
+          const lungeDir = bs.aimX >= bs.x ? 1 : -1;
+          bs.x = Math.max(ROAD_LEFT + 54, Math.min(ROAD_RIGHT - 54, bs.x + lungeDir * 36));
+          this.events.push('AOE_RING', bs.x, bs.y + 20, 52);
+          const boulders = bs.enraged ? [-110, -55, 0, 55, 110] : [-72, 0, 72];
+          for (const ox of boulders) {
+            this.fireBossProjectile(bs.x + ox * 0.16, bs.y + 34, bs.aimX + ox, bs.aimY, spd * 0.96, 10, 0, 'heavy', heavyDmg);
+          }
+        }
+        break;
+      }
+
+      case 'mutant_anchor': {
+        // 深海蛛蟹蛙王：左右两侧「双钳封边激光列」逼你走中路 ↔ 宽幅钩索弧网
+        if (stepIdx % 2 === 1) {
+          // Twin outer pincer laser columns compressing the player inward!
+          const inset = bs.enraged ? 82 : 58;
+          this.spawnEnemyHazard('laser_col', ROAD_LEFT + inset, PLAYFIELD_H * 0.5, 44, 0, heavyDmg, 0.9, 0.42);
+          this.spawnEnemyHazard('laser_col', ROAD_RIGHT - inset, PLAYFIELD_H * 0.5, 44, 0, heavyDmg, 0.9, 0.42);
+          this.fireBossProjectile(bs.x, bs.y + 36, bs.aimX, bs.aimY, spd * 0.96, 10, 0, 'heavy', heavyDmg);
+        } else {
+          const arc = bs.enraged ? [-135, -90, -45, 0, 45, 90, 135] : [-112, -56, 0, 56, 112];
+          for (const ox of arc) {
+            const bounce = bs.enraged && Math.abs(ox) >= 112 ? 1 : 0;
+            this.fireBossProjectile(bs.x + ox * 0.18, bs.y + 34, bs.aimX + ox, bs.aimY, spd * (1.04 - Math.abs(ox) * 0.001), 9, bounce, 'orb', normalDmg);
+          }
+        }
+        break;
+      }
+
+      case 'mutant_armor': {
+        // 重装加特林机兵：专精「双层错速加特林高频扫射弹幕」+ 穿甲重炮
+        const cols = bs.enraged ? 7 : 5;
+        const spread = 136;
+        for (let i = 0; i < cols; i++) {
+          const ox = -spread + (2 * spread * i) / (cols - 1);
+          // Fast outer burst + slightly slower second staggered layer = iconic Gatling stream!
+          this.fireBossProjectile(bs.x + ox * 0.16, bs.y + 34, bs.aimX + ox, bs.aimY, spd * 1.12, 7, 0, 'orb', normalDmg);
+          if (stepIdx % 2 === 1 || bs.enraged) {
+            this.fireBossProjectile(bs.x + ox * 0.16, bs.y + 20, bs.aimX + ox * 0.72, bs.aimY, spd * 0.84, 8, 0, 'heavy', heavyDmg);
+          }
+        }
+        break;
+      }
+
+      case 'dark_wukong': {
+        // 六耳魔猿黑化大圣：残影瞬步月牙弧斩 ↔ 「金箍棒从天纵劈超粗激光柱」+ 狂暴分身追踪
+        if (stepIdx % 2 === 1) {
+          // Staff Slam Vertical Beam locking directly onto player's current X (readable 0.94s telegraph!)
+          const slamX = Math.max(ROAD_LEFT + 34, Math.min(ROAD_RIGHT - 34, this.squadX));
+          this.spawnEnemyHazard('laser_col', slamX, PLAYFIELD_H * 0.5, bs.enraged ? 52 : 44, 0, heavyDmg, 0.94, 0.38);
+          if (phase >= 3) {
+            const altX = slamX > ROAD_CENTER ? ROAD_LEFT + 78 : ROAD_RIGHT - 78;
+            this.spawnEnemyHazard('laser_col', altX, PLAYFIELD_H * 0.5, 42, 0, heavyDmg, 1.12, 0.36);
+          }
+          const sideArc = [-102, -52, 52, 102];
+          for (const ox of sideArc) {
+            this.fireBossProjectile(bs.x, bs.y + 32, bs.aimX + ox, bs.aimY, spd * 0.88, 9, 0, 'spiral', normalDmg);
+          }
+        } else {
+          const dashDir = bs.aimX >= bs.x ? 1 : -1;
+          bs.x = Math.max(ROAD_LEFT + 52, Math.min(ROAD_RIGHT - 52, bs.x + dashDir * 56));
+          bs.vx = dashDir * Math.abs(bs.vx);
+          this.events.push('AOE_RING', bs.x, bs.y + 16, 54);
+          const arcOffsets = bs.enraged ? [-124, -62, 0, 62, 124] : [-96, -32, 32, 96];
+          for (const ox of arcOffsets) {
+            this.fireBossProjectile(bs.x + ox * 0.18, bs.y + 32, bs.aimX + ox, bs.aimY, spd * (1.02 - Math.abs(ox) * 0.0011), 9, 0, 'heavy', ox === 0 ? heavyDmg : normalDmg);
+          }
+          if (phase >= 4) {
+            this.fireBossHomingSalvo(bs, 2, spd * 0.7, heavyDmg);
+          }
+        }
+        break;
+      }
+
+      case 'dark_chef': {
+        // 饕餮毒汤暗黑厨神：连环弹墙毒锅弹球 ↔ 「沸油爆裂圈 + 追踪辣油肉丸」
+        if (stepIdx % 2 === 1) {
+          this.fireBossHomingSalvo(bs, phase >= 3 ? 3 : 2, spd * 0.72, heavyDmg);
+          const oilRings = phase >= 3 ? 4 : 2;
+          this.spawnEnemyHazard('meteor_ring', this.squadX, this.squadY, 0, 52, heavyDmg, 0.94, 0.26);
+          for (let k = 1; k < oilRings; k++) {
+            this.spawnEnemyHazard('meteor_ring', ROAD_LEFT + 52 + this.rng.nextFloat() * (ROAD_WIDTH - 104), 380 + this.rng.nextFloat() * 280, 0, 48, heavyDmg, 0.98 + k * 0.08, 0.26);
+          }
+        } else {
+          const bounces = bs.enraged ? 3 : 2;
+          const cnt = bs.enraged ? 5 : 3;
+          for (let i = 0; i < cnt; i++) {
+            const tx = i === 0 ? bs.aimX : i % 2 === 1 ? ROAD_LEFT + 10 : ROAD_RIGHT - 10;
+            const ty = i === 0 ? bs.aimY : bs.y + 170 + i * 48;
+            this.fireBossProjectile(bs.x + (i - Math.floor(cnt / 2)) * 14, bs.y + 34, tx, ty, spd * 0.96, 10, bounces, 'heavy', heavyDmg);
+          }
+        }
+        break;
+      }
+
       case 'dark_agent': {
-        // Rogue Half-Cyborg Agent: High-Velocity Triple/Quad Precision Railgun Lock
-        this.fireBossProjectile(bs.x - 22, bs.y + 28, bs.aimX - 38, bs.aimY, projSpeed * 0.96);
-        this.fireBossProjectile(bs.x, bs.y + 32, bs.aimX, bs.aimY, projSpeed * 1.08);
-        this.fireBossProjectile(bs.x + 22, bs.y + 28, bs.aimX + 38, bs.aimY, projSpeed * 0.96);
-        if (bs.enraged) {
-          this.fireBossProjectile(bs.x - 28, bs.y + 26, bs.aimX - 86, bs.aimY, projSpeed);
-          this.fireBossProjectile(bs.x + 28, bs.y + 26, bs.aimX + 86, bs.aimY, projSpeed);
+        // 终结者半机械特工：专精「全屏多道红线狙击锁定激光列」↔ 超高速五连轨炮连射
+        if (stepIdx % 2 === 1) {
+          this.fireBossFullScreenHazard(bs, 'laser_col', heavyDmg);
+          // High-velocity center sniper bolt down the safe lane!
+          this.fireBossProjectile(bs.x, bs.y + 32, bs.aimX, bs.aimY, spd * 1.24, 8, 0, 'heavy', heavyDmg);
+        } else {
+          const offsets = bs.enraged ? [-96, -48, 0, 48, 96] : [-64, 0, 64];
+          for (const ox of offsets) {
+            this.fireBossProjectile(bs.x + ox * 0.2, bs.y + 28, bs.aimX + ox, bs.aimY, spd * 1.18, 7, 0, 'heavy', heavyDmg);
+          }
+          if (phase >= 3) {
+            this.fireBossHomingSalvo(bs, 2, spd * 0.78, heavyDmg);
+          }
         }
         break;
       }
+
       case 'dark_pirate': {
-        // Broadside horizontal cannonball wall (5 spaced shots across road with a dodgeable gap)!
+        // 深海幽灵黑胡子：专精「双排错位缺口舰炮弹幕墙」↔ 追踪幽灵锚弹
         const cols = 6;
-        const span = ROAD_WIDTH - 56;
-        const gapIdx = Math.floor(this.rng.nextFloat() * cols);
-        const wallSpeed = projSpeed * (bs.enraged ? 1.05 : 0.95);
+        const span = ROAD_WIDTH - 52;
+        const gap1 = Math.floor(this.rng.nextFloat() * cols);
+        const wallSpeed = spd * (bs.enraged ? 1.02 : 0.92);
         for (let k = 0; k < cols; k++) {
-          if (k === gapIdx) continue;
-          const colX = ROAD_LEFT + 28 + (span * k) / (cols - 1);
-          this.fireBossProjectile(colX, bs.y + 36, colX, PLAYFIELD_H + 40, wallSpeed, 9);
+          if (k === gap1) continue;
+          const colX = ROAD_LEFT + 26 + (span * k) / (cols - 1);
+          this.fireBossProjectile(colX, bs.y + 36, colX, PLAYFIELD_H + 40, wallSpeed, 9, 0, 'heavy', heavyDmg);
+        }
+        if (bs.enraged || stepIdx % 2 === 1) {
+          // Second staggered wall with a DIFFERENT gap further back!
+          const gap2 = (gap1 + 2 + Math.floor(this.rng.nextFloat() * 2)) % cols;
+          for (let k = 0; k < cols; k++) {
+            if (k === gap2) continue;
+            const colX = ROAD_LEFT + 26 + (span * k) / (cols - 1);
+            this.fireBossProjectile(colX, bs.y - 18, colX, PLAYFIELD_H + 40, wallSpeed * 0.8, 9, 0, 'orb', normalDmg);
+          }
+        }
+        if (stepIdx % 2 === 1) {
+          this.fireBossHomingSalvo(bs, phase >= 3 ? 3 : 2, spd * 0.7, heavyDmg);
         }
         break;
       }
+
+      // ==================== TIER 3: 高阶复合全屏弹幕地狱（Ch.6-10 终盘压轴） ====================
+      case 'mutant_mummy': {
+        // 黄金蝎甲蛙王：双侧 X 型交叉诅咒刃阵 ↔ 追踪金甲虫 + 诅咒红圈
+        if (stepIdx % 2 === 1) {
+          this.fireBossHomingSalvo(bs, bs.enraged ? 3 : 2, spd * 0.72, heavyDmg);
+          this.spawnEnemyHazard('meteor_ring', this.squadX, this.squadY, 0, 54, heavyDmg, 0.92, 0.26);
+          if (bs.enraged) {
+            this.spawnEnemyHazard('meteor_ring', ROAD_CENTER + (this.squadX > ROAD_CENTER ? -95 : 95), this.squadY - 40, 0, 52, heavyDmg, 0.98, 0.26);
+          }
+        } else {
+          const leftSx = Math.max(ROAD_LEFT + 20, bs.x - 42);
+          const rightSx = Math.min(ROAD_RIGHT - 20, bs.x + 42);
+          const spreads = bs.enraged ? [34, 82, 130] : [44, 96];
+          for (const sx of spreads) {
+            this.fireBossProjectile(leftSx, bs.y + 30, bs.aimX + sx, bs.aimY, spd * 0.96, 9, 1, 'spiral', normalDmg);
+            this.fireBossProjectile(rightSx, bs.y + 30, bs.aimX - sx, bs.aimY, spd * 0.96, 9, 1, 'spiral', normalDmg);
+          }
+          this.fireBossProjectile(bs.x, bs.y + 36, bs.aimX, bs.aimY, spd * 1.08, 9, 0, 'heavy', heavyDmg);
+        }
+        break;
+      }
+
+      case 'mutant_ape': {
+        // 獠牙狂犬巨猿：猛踏横跳 + 扇形飞石雨 ↔ 「横向震地激光波」（逼玩家上下 2D 躲避！）
+        const stompDir = bs.aimX >= bs.x ? 1 : -1;
+        bs.x = Math.max(ROAD_LEFT + 52, Math.min(ROAD_RIGHT - 52, bs.x + stompDir * 44));
+        this.events.push('AOE_RING', bs.x, bs.y + 20, 62);
+        if (stepIdx % 2 === 1) {
+          const rowY = Math.max(360, Math.min(PLAYFIELD_H - 95, this.squadY));
+          this.spawnEnemyHazard('laser_row', ROAD_CENTER, rowY, 42, 0, heavyDmg, 0.92, 0.36);
+          const rocks = [-120, -60, 0, 60, 120];
+          for (const ox of rocks) {
+            this.fireBossProjectile(bs.x, bs.y + 36, bs.aimX + ox, bs.aimY, spd * 0.94, 10, 0, 'heavy', heavyDmg);
+          }
+        } else {
+          const rocks = bs.enraged ? [-132, -88, -44, 0, 44, 88, 132] : [-90, -45, 0, 45, 90];
+          for (const ox of rocks) {
+            this.fireBossProjectile(bs.x + ox * 0.14, bs.y + 34, bs.aimX + ox, bs.aimY, spd * 1.02, 10, 0, 'heavy', heavyDmg);
+          }
+        }
+        break;
+      }
+
       case 'dark_wizard': {
-        // Abyssal Necro-Lich Wizard: Arcane Blink Teleport + Eldritch Cross-Nova!
-        this.events.push('FROST_RING', bs.x, bs.y, 52);
+        // 幽冥死灵大法师：专精「闪现瞬移 + 全屏 360° 符文螺旋星阵 + 追踪幽魂弹」
+        this.events.push('FROST_RING', bs.x, bs.y, 56);
         const nextX = ROAD_LEFT + 70 + this.rng.nextFloat() * (ROAD_WIDTH - 140);
         bs.x = nextX;
-        this.events.push('FROST_RING', bs.x, bs.y, 52);
-        const fan = bs.enraged ? [-105, -35, 35, 105] : [-72, 0, 72];
-        for (const ox of fan) {
-          this.fireBossProjectile(bs.x, bs.y + 34, bs.aimX + ox, bs.aimY, projSpeed);
+        this.events.push('FROST_RING', bs.x, bs.y, 56);
+        if (stepIdx % 2 === 1) {
+          const spiralN = this.isBountyMode ? Math.min(18, 10 + bs.bountyPhase * 2) : bs.enraged ? 16 : 12;
+          this.fireBossSpiralCurtain(bs, spiralN, spd * 0.78, normalDmg);
+          this.fireBossHomingSalvo(bs, phase >= 3 ? 3 : 2, spd * 0.72, heavyDmg);
+        } else {
+          const spiralN = bs.enraged ? 12 : 8;
+          this.fireBossSpiralCurtain(bs, spiralN, spd * 0.84, heavyDmg);
         }
         break;
       }
-      case 'dark_pharaoh': {
-        // Twin crossing X-pattern ankh energy blades aimed around squadX!
-        const leftSx = Math.max(ROAD_LEFT + 20, bs.x - 46);
-        const rightSx = Math.min(ROAD_RIGHT - 20, bs.x + 46);
-        this.fireBossProjectile(leftSx, bs.y + 30, bs.aimX + 66, bs.aimY, projSpeed, 9);
-        this.fireBossProjectile(rightSx, bs.y + 30, bs.aimX - 66, bs.aimY, projSpeed, 9);
-        this.fireBossProjectile(bs.x - 22, bs.y + 34, bs.aimX + 24, bs.aimY, projSpeed * 0.86, 8);
-        this.fireBossProjectile(bs.x + 22, bs.y + 34, bs.aimX - 24, bs.aimY, projSpeed * 0.86, 8);
-        if (bs.enraged) {
-          this.fireBossProjectile(bs.x, bs.y + 36, bs.aimX, bs.aimY, projSpeed * 1.04, 9);
-        }
-        break;
-      }
-      case 'dark_astro': {
-        // Central slow singularity orb flanked by 2 fast side bolts!
-        this.events.push('FROST_RING', bs.x, bs.y + 28, 46);
-        this.fireBossProjectile(bs.x, bs.y + 36, bs.aimX, bs.aimY, projSpeed * 0.62, 13);
-        this.fireBossProjectile(bs.x - 26, bs.y + 30, bs.aimX - 58, bs.aimY, projSpeed * 1.18, 7);
-        this.fireBossProjectile(bs.x + 26, bs.y + 30, bs.aimX + 58, bs.aimY, projSpeed * 1.18, 7);
-        if (bs.enraged) {
-          this.fireBossProjectile(bs.x - 34, bs.y + 28, bs.aimX - 112, bs.aimY, projSpeed * 1.12, 7);
-          this.fireBossProjectile(bs.x + 34, bs.y + 28, bs.aimX + 112, bs.aimY, projSpeed * 1.12, 7);
-        }
-        break;
-      }
-      case 'dark_mecha': {
-        // Rapid twin-pod 6-missile salvo fanning across lanes!
-        const leftPodX = Math.max(ROAD_LEFT + 22, bs.x - 28);
-        const rightPodX = Math.min(ROAD_RIGHT - 22, bs.x + 28);
-        this.fireBossProjectile(leftPodX, bs.y + 30, bs.aimX - 114, bs.aimY, projSpeed * 0.92, 7);
-        this.fireBossProjectile(leftPodX, bs.y + 30, bs.aimX - 54, bs.aimY, projSpeed * 1.0, 7);
-        this.fireBossProjectile(leftPodX, bs.y + 30, bs.aimX - 12, bs.aimY, projSpeed * 1.08, 7);
-        this.fireBossProjectile(rightPodX, bs.y + 30, bs.aimX + 12, bs.aimY, projSpeed * 1.08, 7);
-        this.fireBossProjectile(rightPodX, bs.y + 30, bs.aimX + 54, bs.aimY, projSpeed * 1.0, 7);
-        this.fireBossProjectile(rightPodX, bs.y + 30, bs.aimX + 114, bs.aimY, projSpeed * 0.92, 7);
-        break;
-      }
-      case 'mutant_slime': {
-        // Toxic Slime King: 3-way toxic glob fan (5-way with bouncing outer globs when enraged)
-        const offsets = bs.enraged ? [-104, -52, 0, 52, 104] : [-62, 0, 62];
-        for (let i = 0; i < offsets.length; i++) {
-          const ox = offsets[i];
-          const bounce = bs.enraged && Math.abs(ox) > 80 ? 1 : 0;
-          this.fireBossProjectile(bs.x + ox * 0.15, bs.y + 34, bs.aimX + ox, bs.aimY, projSpeed * (ox === 0 ? 1.03 : 0.94), 9, bounce);
-        }
-        break;
-      }
-      case 'mutant_shroom': {
-        // Venom Mushroom Emperor: Center aimed spore + 2 bouncing poison spores (5-spore cloud enraged)
-        this.fireBossProjectile(bs.x, bs.y + 36, bs.aimX, bs.aimY, projSpeed * 1.02, 9, 0);
-        this.fireBossProjectile(bs.x - 20, bs.y + 32, bs.aimX - 74, bs.aimY, projSpeed * 0.94, 8, 1);
-        this.fireBossProjectile(bs.x + 20, bs.y + 32, bs.aimX + 74, bs.aimY, projSpeed * 0.94, 8, 1);
-        if (bs.enraged) {
-          this.fireBossProjectile(bs.x - 30, bs.y + 30, ROAD_LEFT + 12, bs.y + 220, projSpeed * 0.96, 8, 2);
-          this.fireBossProjectile(bs.x + 30, bs.y + 30, ROAD_RIGHT - 12, bs.y + 220, projSpeed * 0.96, 8, 2);
-        }
-        break;
-      }
-      case 'mutant_armor': {
-        // Iron-Bucket Warlord: Twin-turret 3-shell suppressive volley (5-shell broadside enraged)
-        const shells = bs.enraged ? [-98, -49, 0, 49, 98] : [-50, 0, 50];
-        for (const ox of shells) {
-          const spd = ox === 0 ? projSpeed * 1.08 : projSpeed * 0.96;
-          this.fireBossProjectile(bs.x + ox * 0.22, bs.y + 34, bs.aimX + ox, bs.aimY, spd, 9);
-        }
-        break;
-      }
-      case 'mutant_glutton': {
-        // Glutton Iron-Wok Warlord: Heavy center meatball + 2 wide bouncing chili oil orbs (5 enraged)
-        const bounces = bs.enraged ? 2 : 1;
-        this.fireBossProjectile(bs.x, bs.y + 36, bs.aimX, bs.aimY, projSpeed * 1.04, 10, 0);
-        this.fireBossProjectile(bs.x - 20, bs.y + 34, ROAD_LEFT + 14, bs.y + 235, projSpeed * 0.95, 9, bounces);
-        this.fireBossProjectile(bs.x + 20, bs.y + 34, ROAD_RIGHT - 14, bs.y + 235, projSpeed * 0.95, 9, bounces);
-        if (bs.enraged) {
-          this.fireBossProjectile(bs.x - 14, bs.y + 34, bs.aimX - 58, bs.aimY, projSpeed * 0.98, 9, 1);
-          this.fireBossProjectile(bs.x + 14, bs.y + 34, bs.aimX + 58, bs.aimY, projSpeed * 0.98, 9, 1);
-        }
-        break;
-      }
+
       case 'mutant_golem': {
-        // Crystal Colossus: Frost pulse + giant center crystal meteor flanked by 2 fast crystal lances
-        this.events.push('FROST_RING', bs.x, bs.y + 20, 48);
-        this.fireBossProjectile(bs.x, bs.y + 36, bs.aimX, bs.aimY, projSpeed * 0.84, 11);
-        this.fireBossProjectile(bs.x - 24, bs.y + 32, bs.aimX - 58, bs.aimY, projSpeed * 1.1, 8);
-        this.fireBossProjectile(bs.x + 24, bs.y + 32, bs.aimX + 58, bs.aimY, projSpeed * 1.1, 8);
-        if (bs.enraged) {
-          this.fireBossProjectile(bs.x - 32, bs.y + 30, bs.aimX - 106, bs.aimY, projSpeed * 1.04, 8);
-          this.fireBossProjectile(bs.x + 32, bs.y + 30, bs.aimX + 106, bs.aimY, projSpeed * 1.04, 8);
+        // 远古符文晶石巨蛙：专精「冰霜十字（一纵一横）棱镜激光」+ 折射冰枪阵
+        this.events.push('FROST_RING', bs.x, bs.y + 20, 56);
+        if (stepIdx % 2 === 1) {
+          // Cross-hair crystal laser centered on player!
+          const cx = Math.max(ROAD_LEFT + 36, Math.min(ROAD_RIGHT - 36, this.squadX));
+          const cy = Math.max(360, Math.min(PLAYFIELD_H - 95, this.squadY));
+          this.spawnEnemyHazard('laser_col', cx, PLAYFIELD_H * 0.5, 42, 0, heavyDmg, 0.92, 0.38);
+          this.spawnEnemyHazard('laser_row', ROAD_CENTER, cy, 38, 0, heavyDmg, 1.06, 0.34);
+          this.fireBossProjectile(bs.x - 28, bs.y + 32, bs.aimX - 84, bs.aimY, spd * 1.05, 8, 1, 'spiral', normalDmg);
+          this.fireBossProjectile(bs.x + 28, bs.y + 32, bs.aimX + 84, bs.aimY, spd * 1.05, 8, 1, 'spiral', normalDmg);
+        } else {
+          const lances = bs.enraged ? [-118, -59, 0, 59, 118] : [-78, 0, 78];
+          for (const ox of lances) {
+            this.fireBossProjectile(bs.x + ox * 0.2, bs.y + 32, bs.aimX + ox, bs.aimY, spd * (ox === 0 ? 0.82 : 1.12), ox === 0 ? 12 : 8, 1, 'heavy', heavyDmg);
+          }
         }
         break;
       }
-      case 'mutant_lava': {
-        // Chapter 3 Lava Chieftain: 3-way molten boulder fan + 1 aimed fast magma core shot!
-        this.events.push('AOE_RING', bs.x, bs.y + 20, 50);
-        const boulders = bs.enraged ? [-106, -53, 0, 53, 106] : [-74, 0, 74];
-        for (const ox of boulders) {
-          this.fireBossProjectile(bs.x + ox * 0.16, bs.y + 34, bs.aimX + ox, bs.aimY, projSpeed * 0.86, 10);
-        }
-        this.fireBossProjectile(bs.x, bs.y + 38, bs.aimX, bs.aimY, projSpeed * 1.16, 7);
-        break;
-      }
-      case 'mutant_anchor': {
-        // Chapter 4 Dread-Anchor Chieftain: Wide 5-shot sweeping hook arc!
-        const arc = [-112, -56, 0, 56, 112];
-        for (const ox of arc) {
-          const spd = projSpeed * (1.04 - Math.abs(ox) * 0.0011);
-          const bounce = bs.enraged && Math.abs(ox) === 112 ? 1 : 0;
-          this.fireBossProjectile(bs.x + ox * 0.18, bs.y + 34, bs.aimX + ox, bs.aimY, spd, 9, bounce);
+
+      case 'dark_pharaoh': {
+        // 冥界阿努比斯法老：双层 X 交叉圣甲虫刃 ↔ 「金字塔 3 柱聚能激光 + 流沙诅咒圈」
+        if (stepIdx % 2 === 1) {
+          this.fireBossFullScreenHazard(bs, 'laser_col', heavyDmg);
+          this.spawnEnemyHazard('meteor_ring', this.squadX, this.squadY, 0, 54, heavyDmg, 1.18, 0.26);
+        } else {
+          const leftSx = Math.max(ROAD_LEFT + 20, bs.x - 48);
+          const rightSx = Math.min(ROAD_RIGHT - 20, bs.x + 48);
+          const angles = bs.enraged ? [28, 76, 126] : [36, 88];
+          for (const ox of angles) {
+            this.fireBossProjectile(leftSx, bs.y + 30, bs.aimX + ox, bs.aimY, spd * 0.98, 9, 0, 'spiral', normalDmg);
+            this.fireBossProjectile(rightSx, bs.y + 30, bs.aimX - ox, bs.aimY, spd * 0.98, 9, 0, 'spiral', normalDmg);
+          }
+          this.fireBossHomingSalvo(bs, phase >= 3 ? 2 : 1, spd * 0.72, heavyDmg);
         }
         break;
       }
-      case 'mutant_mummy': {
-        // Chapter 6 Cursed Mummy Chieftain: X-cross cursed sand bolts + aimed center bolt!
-        const leftSx = Math.max(ROAD_LEFT + 20, bs.x - 32);
-        const rightSx = Math.min(ROAD_RIGHT - 20, bs.x + 32);
-        this.fireBossProjectile(leftSx, bs.y + 32, bs.aimX + 64, bs.aimY, projSpeed * 0.98, 9);
-        this.fireBossProjectile(rightSx, bs.y + 32, bs.aimX - 64, bs.aimY, projSpeed * 0.98, 9);
-        this.fireBossProjectile(bs.x, bs.y + 36, bs.aimX, bs.aimY, projSpeed * 1.06, 8);
-        if (bs.enraged) {
-          this.fireBossProjectile(leftSx, bs.y + 30, bs.aimX + 108, bs.aimY, projSpeed * 0.92, 8, 1);
-          this.fireBossProjectile(rightSx, bs.y + 30, bs.aimX - 108, bs.aimY, projSpeed * 0.92, 8, 1);
-        }
-        break;
-      }
-      case 'mutant_ape': {
-        // Chapter 7 Bamboo Silverback Chieftain: Triple heavy shockwave line (+ lateral stomp when enraged)!
-        if (bs.enraged) {
-          const stompDir = bs.aimX >= bs.x ? 1 : -1;
-          bs.x = Math.max(ROAD_LEFT + 52, Math.min(ROAD_RIGHT - 52, bs.x + stompDir * 30));
-        }
-        this.events.push('AOE_RING', bs.x, bs.y + 20, 52);
-        this.fireBossProjectile(bs.x, bs.y + 38, bs.aimX, bs.aimY, projSpeed * 1.08, 10);
-        this.fireBossProjectile(bs.x - 22, bs.y + 32, bs.aimX - 42, bs.aimY, projSpeed * 0.95, 10);
-        this.fireBossProjectile(bs.x + 22, bs.y + 32, bs.aimX + 42, bs.aimY, projSpeed * 0.95, 10);
-        if (bs.enraged) {
-          this.fireBossProjectile(bs.x - 34, bs.y + 28, bs.aimX - 86, bs.aimY, projSpeed * 0.88, 9);
-          this.fireBossProjectile(bs.x + 34, bs.y + 28, bs.aimX + 86, bs.aimY, projSpeed * 0.88, 9);
-        }
-        break;
-      }
+
       case 'mutant_starship': {
-        // Chapter 9 Lunar Dreadnought Chieftain: Rapid 4-bolt dual-cannon salvo (6-bolt enraged)!
-        const leftWingX = Math.max(ROAD_LEFT + 22, bs.x - 28);
-        const rightWingX = Math.min(ROAD_RIGHT - 22, bs.x + 28);
-        this.fireBossProjectile(leftWingX, bs.y + 32, bs.aimX - 18, bs.aimY, projSpeed * 1.08, 7);
-        this.fireBossProjectile(leftWingX, bs.y + 30, bs.aimX - 66, bs.aimY, projSpeed * 0.95, 7);
-        this.fireBossProjectile(rightWingX, bs.y + 32, bs.aimX + 18, bs.aimY, projSpeed * 1.08, 7);
-        this.fireBossProjectile(rightWingX, bs.y + 30, bs.aimX + 66, bs.aimY, projSpeed * 0.95, 7);
-        if (bs.enraged) {
-          this.fireBossProjectile(leftWingX, bs.y + 28, bs.aimX - 110, bs.aimY, projSpeed * 0.9, 7);
-          this.fireBossProjectile(rightWingX, bs.y + 28, bs.aimX + 110, bs.aimY, projSpeed * 0.9, 7);
+        // 母舰歼星机械巨蛙：双翼 8 弹轨道齐射 ↔ 「双道横扫歼星激光 + 追踪无人机导弹」
+        if (stepIdx % 2 === 1) {
+          const y1 = Math.max(350, Math.min(PLAYFIELD_H - 150, this.squadY - 45));
+          const y2 = Math.min(PLAYFIELD_H - 72, y1 + 115);
+          this.spawnEnemyHazard('laser_row', ROAD_CENTER, y1, 36, 0, heavyDmg, 0.9, 0.34);
+          if (bs.enraged) {
+            this.spawnEnemyHazard('laser_row', ROAD_CENTER, y2, 36, 0, heavyDmg, 1.24, 0.34);
+          }
+          this.fireBossHomingSalvo(bs, 2, spd * 0.76, heavyDmg);
+        } else {
+          const leftWingX = Math.max(ROAD_LEFT + 22, bs.x - 32);
+          const rightWingX = Math.min(ROAD_RIGHT - 22, bs.x + 32);
+          const fan = bs.enraged ? [16, 62, 108, 148] : [20, 68, 112];
+          for (const ox of fan) {
+            this.fireBossProjectile(leftWingX, bs.y + 30, bs.aimX - ox, bs.aimY, spd * 1.04, 7, 0, 'orb', normalDmg);
+            this.fireBossProjectile(rightWingX, bs.y + 30, bs.aimX + ox, bs.aimY, spd * 1.04, 7, 0, 'orb', normalDmg);
+          }
         }
         break;
       }
+
+      case 'dark_astro': {
+        // 深空奇点黑洞宇航蛙：中心巨型慢速奇点核 + 14 弹星旋弹幕 ↔ 「全屏星陨红圈阵 + 追踪脉冲」
+        this.events.push('FROST_RING', bs.x, bs.y + 28, 54);
+        if (stepIdx % 2 === 1) {
+          this.fireBossFullScreenHazard(bs, 'meteor_ring', heavyDmg);
+          this.fireBossHomingSalvo(bs, phase >= 3 ? 3 : 2, spd * 0.74, heavyDmg);
+        } else {
+          this.fireBossProjectile(bs.x, bs.y + 36, bs.aimX, bs.aimY, spd * 0.56, 14, 0, 'heavy', heavyDmg);
+          this.fireBossSpiralCurtain(bs, bs.enraged ? 16 : 12, spd * 0.8, normalDmg);
+        }
+        break;
+      }
+
+      case 'dark_mecha': {
+        // 终焉暴走赤红高达蛙（最终大魔王！）：三段全武器终焉弹幕地狱压轴演出
+        const mechaCycle = stepIdx % 3;
+        if (mechaCycle === 0) {
+          // Salvo 1: Twin shoulder 8-missile fan + 2 Homing Missiles
+          const leftPodX = Math.max(ROAD_LEFT + 22, bs.x - 30);
+          const rightPodX = Math.min(ROAD_RIGHT - 22, bs.x + 30);
+          const fan = [14, 56, 102, 146];
+          for (const ox of fan) {
+            this.fireBossProjectile(leftPodX, bs.y + 30, bs.aimX - ox, bs.aimY, spd * 1.04, 8, 0, 'heavy', heavyDmg);
+            this.fireBossProjectile(rightPodX, bs.y + 30, bs.aimX + ox, bs.aimY, spd * 1.04, 8, 0, 'heavy', heavyDmg);
+          }
+          this.fireBossHomingSalvo(bs, isHighTier ? 3 : 2, spd * 0.76, heavyDmg);
+        } else if (mechaCycle === 1) {
+          // Salvo 2: 18-orb Crimson Nova Full-Screen Spiral + Homing Missiles
+          this.fireBossSpiralCurtain(bs, isHighTier ? 18 : 14, spd * 0.82, normalDmg);
+          this.fireBossHomingSalvo(bs, 2, spd * 0.74, heavyDmg);
+        } else {
+          // Salvo 3: Full-Screen Laser Columns + Staggered Meteor Rings (true Final Boss spectacle!)
+          this.fireBossFullScreenHazard(bs, 'laser_col', heavyDmg);
+          if (isHighTier) {
+            this.fireBossFullScreenHazard(bs, 'meteor_ring', heavyDmg, 0.55);
+          }
+        }
+        break;
+      }
+
       default: {
-        // Fallback multi-shot fan
-        const fan = bs.enraged ? [-88, -30, 30, 88] : [-52, 0, 52];
+        const fan = bs.enraged ? [-96, -48, 0, 48, 96] : [-58, 0, 58];
         for (const ox of fan) {
-          this.fireBossProjectile(bs.x, bs.y + 36, bs.aimX + ox, bs.aimY, projSpeed * 0.96);
+          this.fireBossProjectile(bs.x, bs.y + 36, bs.aimX + ox, bs.aimY, spd * 0.96, 8, 0, 'orb', normalDmg);
         }
         break;
       }
