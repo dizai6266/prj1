@@ -14,7 +14,7 @@ function clampX(x: number): number {
 }
 
 export function chooseBotTargetX(world: CombatWorld, profile: BotProfile): number {
-  // Dodge imminent lava geyser hazard if not naive
+  // Dodge imminent lava geyser & new full-screen Boss/Monster enemyHazards if smart/average
   if (profile !== 'naive') {
     for (const hz of world.hazards) {
       if (
@@ -27,26 +27,121 @@ export function chooseBotTargetX(world: CombatWorld, profile: BotProfile): numbe
         return hz.x > ROAD_CENTER ? world.laneCenterX(0) : world.laneCenterX(1);
       }
     }
+    if (profile === 'smart' && !world.boss.active) {
+      // Find a safe X away from active/imminent laser_col & meteor_ring hazards!
+      const isDangerX = (testX: number): boolean => {
+        for (const eh of world.enemyHazards) {
+          if (!eh.active) continue;
+          if (eh.telegraphTimer > 0.55) continue;
+          if (eh.kind === 'laser_col' && Math.abs(testX - eh.x) < eh.width * 0.5 + 24) return true;
+          if (
+            eh.kind === 'meteor_ring' &&
+            Math.abs(world.squadY - eh.y) < eh.radius + 26 &&
+            Math.abs(testX - eh.x) < eh.radius + 24
+          ) {
+            return true;
+          }
+        }
+        return false;
+      };
+      if (isDangerX(world.squadX)) {
+        const candidates = [70, 128, 185, 225, 265, 322, 380];
+        let bestX = world.squadX;
+        let bestDist = Infinity;
+        for (const cx of candidates) {
+          if (!isDangerX(cx)) {
+            const d = Math.abs(cx - world.squadX);
+            if (d < bestDist) {
+              bestDist = d;
+              bestX = cx;
+            }
+          }
+        }
+        if (bestDist < Infinity) return clampX(bestX);
+      }
+    }
   }
 
   if (world.boss.active) {
     let aim = world.boss.x;
-    if (profile !== 'naive') {
-      const dodgeWindowY = profile === 'smart' ? world.squadY - 195 : world.squadY - 140;
-      const dodgeWidth = profile === 'smart' ? 56 : 44;
+    if (profile === 'smart') {
+      // Bullet-hell micro-dodger: score 9 X-positions across road to dodge spirals, homing missiles, lasers & meteors!
+      const slots = [58, 96, 138, 182, 225, 268, 312, 354, 392];
+      let bestX = aim;
+      let bestScore = -1e9;
+      for (const sx of slots) {
+        let score = -Math.abs(sx - world.boss.x) * 0.22 - Math.abs(sx - world.squadX) * 0.08;
+        for (const bp of world.bossProjectiles) {
+          if (!bp.active) continue;
+          if (bp.y < world.squadY - 230 || bp.y > world.squadY + 24) continue;
+          const tHit = bp.vy > 20 ? Math.max(0, (world.squadY - bp.y) / bp.vy) : 0.25;
+          const projX = bp.x + bp.vx * Math.min(0.6, tHit);
+          const dx = Math.abs(sx - projX);
+          const safeR = 46 + bp.radius;
+          if (dx < safeR) {
+            score -= (safeR - dx) * (bp.kind === 'homing' ? 22 : 16) * (bp.damage || 1);
+          }
+        }
+        for (const eh of world.enemyHazards) {
+          if (!eh.active || eh.telegraphTimer > 0.72) continue;
+          if (eh.kind === 'laser_col') {
+            const dx = Math.abs(sx - eh.x);
+            const safeW = eh.width * 0.5 + 32;
+            if (dx < safeW) score -= 2400 * (eh.damage || 2);
+          } else if (eh.kind === 'meteor_ring' && Math.abs(world.squadY - eh.y) < eh.radius + 40) {
+            const dx = Math.abs(sx - eh.x);
+            if (dx < eh.radius + 32) score -= 1800 * (eh.damage || 2);
+          }
+        }
+        for (const m of world.monsters) {
+          if (!m.active || m.y < world.squadY - 120 || m.y > world.squadY + 24) continue;
+          const dx = Math.abs(sx - m.x);
+          if (dx < m.radius + 42) score -= 900;
+        }
+        // In Bounty Mode, opportunistically step through safe approaching buff gates to snowball squad size & shields!
+        if (world.isBountyMode) {
+          for (const gp of world.gatePairs) {
+            if (!gp.active || gp.y < world.squadY - 220 || gp.y > world.squadY + 12) continue;
+            for (const g of gp.gates) {
+              if (g.collected || g.lockHp > 0) continue;
+              const isGood = g.kind === 'hero_unlocked' || g.kind === 'hero_promote' || g.value > 0;
+              if (isGood && sx >= g.x + 12 && sx <= g.x + g.w - 12) {
+                score += 240;
+              }
+            }
+          }
+        }
+        if (score > bestScore) {
+          bestScore = score;
+          bestX = sx;
+        }
+      }
+      return clampX(bestX);
+    }
+    if (profile === 'average') {
+      const dodgeWindowY = world.squadY - 140;
       for (const bp of world.bossProjectiles) {
-        if (bp.active && bp.y > dodgeWindowY && bp.y < world.squadY + 18 && Math.abs(bp.x - aim) < dodgeWidth) {
+        if (bp.active && bp.y > dodgeWindowY && bp.y < world.squadY + 18 && Math.abs(bp.x - aim) < 44) {
           aim = bp.x > ROAD_CENTER ? clampX(bp.x - 108) : clampX(bp.x + 108);
           break;
         }
       }
-      if (world.boss.telegraphTimer > 0 && world.boss.telegraphTimer < 0.36) {
-        if (Math.abs(world.boss.aimX - aim) < 52) {
-          aim = world.boss.aimX > ROAD_CENTER ? world.laneCenterX(0) : world.laneCenterX(1);
-        }
-      }
     }
     return clampX(aim);
+  }
+
+  // Dodge monster homing/spore projectiles before Boss spawns (smart only)
+  if (profile === 'smart') {
+    for (const bp of world.bossProjectiles) {
+      if (
+        bp.active &&
+        bp.y > world.squadY - 150 &&
+        bp.y < world.squadY + 14 &&
+        Math.abs(bp.x - world.squadX) < 42
+      ) {
+        return clampX(bp.x > ROAD_CENTER ? bp.x - 95 : bp.x + 95);
+      }
+    }
   }
 
   if (profile === 'naive') {
@@ -198,7 +293,22 @@ export function chooseBotTargetPos(world: CombatWorld, profile: BotProfile): { x
         y = hz.y > 520 ? Math.max(380, hz.y - 88) : Math.min(732, hz.y + 88);
       }
     }
-    if (world.boss.active && world.boss.enraged) {
+    if (profile === 'smart') {
+      // True 2D Y-evasion for horizontal cross lasers and targeted meteor blast rings!
+      for (const eh of world.enemyHazards) {
+        if (!eh.active || eh.telegraphTimer > 0.65) continue;
+        if (eh.kind === 'laser_row' && Math.abs(eh.y - y) < eh.width * 0.5 + 34) {
+          y = eh.y > 580 ? Math.max(430, eh.y - 96) : Math.min(736, eh.y + 96);
+        } else if (
+          eh.kind === 'meteor_ring' &&
+          Math.abs(eh.x - x) < eh.radius + 26 &&
+          Math.abs(eh.y - y) < eh.radius + 28
+        ) {
+          y = eh.y > 580 ? Math.max(440, eh.y - 94) : Math.min(736, eh.y + 94);
+        }
+      }
+    }
+    if (world.boss.active && world.boss.enraged && y === SQUAD_Y) {
       y = 712;
     }
   }

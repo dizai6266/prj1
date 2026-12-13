@@ -119,36 +119,43 @@ export function createInitialArmoryState(): ArmoryState {
 export function normalizeArmoryState(raw?: Partial<ArmoryState>): ArmoryState {
   const base = createInitialArmoryState();
   if (!raw) return base;
+  const isValidSlot = (s: unknown): s is EquipSlotType =>
+    typeof s === 'string' && (EQUIP_SLOT_ORDER as readonly string[]).includes(s);
+  const clampItem = (it?: ArmoryItem | null, expectedSlot?: EquipSlotType): ArmoryItem | null => {
+    if (!it || !isValidSlot(it.slot)) return null;
+    if (expectedSlot && it.slot !== expectedSlot) return null;
+    const rawUid = typeof it.uid === 'number' && Number.isFinite(it.uid) ? Math.max(1, Math.floor(it.uid)) : 1;
+    const rawLv = typeof it.level === 'number' && Number.isFinite(it.level) ? Math.floor(it.level) : 1;
+    return {
+      uid: rawUid,
+      slot: it.slot,
+      level: Math.max(1, Math.min(MAX_EQUIP_LEVEL, rawLv))
+    };
+  };
   const grid = new Array<ArmoryItem | null>(ARMORY_GRID_SIZE).fill(null);
   if (Array.isArray(raw.grid)) {
     for (let i = 0; i < ARMORY_GRID_SIZE && i < raw.grid.length; i++) {
-      const cell = raw.grid[i];
-      grid[i] = cell
-        ? {
-            uid: cell.uid,
-            slot: cell.slot,
-            level: Math.max(1, Math.min(MAX_EQUIP_LEVEL, Math.floor(cell.level || 1)))
-          }
-        : null;
+      grid[i] = clampItem(raw.grid[i]);
     }
   }
-  const clampItem = (it?: ArmoryItem | null): ArmoryItem | null =>
-    it
-      ? {
-          uid: it.uid,
-          slot: it.slot,
-          level: Math.max(1, Math.min(MAX_EQUIP_LEVEL, Math.floor(it.level || 1)))
-        }
-      : null;
   return {
-    nextUid: typeof raw.nextUid === 'number' ? raw.nextUid : base.nextUid,
-    pendingCrates: typeof raw.pendingCrates === 'number' ? raw.pendingCrates : base.pendingCrates,
-    craftCount: typeof raw.craftCount === 'number' ? raw.craftCount : base.craftCount,
+    nextUid:
+      typeof raw.nextUid === 'number' && Number.isFinite(raw.nextUid) && raw.nextUid >= 1
+        ? Math.floor(raw.nextUid)
+        : base.nextUid,
+    pendingCrates:
+      typeof raw.pendingCrates === 'number' && Number.isFinite(raw.pendingCrates) && raw.pendingCrates >= 0
+        ? Math.floor(raw.pendingCrates)
+        : base.pendingCrates,
+    craftCount:
+      typeof raw.craftCount === 'number' && Number.isFinite(raw.craftCount) && raw.craftCount >= 0
+        ? Math.floor(raw.craftCount)
+        : base.craftCount,
     equipped: {
-      blaster: clampItem(raw.equipped?.blaster),
-      ammo: clampItem(raw.equipped?.ammo),
-      charm: clampItem(raw.equipped?.charm),
-      ult: clampItem(raw.equipped?.ult)
+      blaster: clampItem(raw.equipped?.blaster, 'blaster'),
+      ammo: clampItem(raw.equipped?.ammo, 'ammo'),
+      charm: clampItem(raw.equipped?.charm, 'charm'),
+      ult: clampItem(raw.equipped?.ult, 'ult')
     },
     grid
   };
@@ -245,7 +252,10 @@ export function autoPromoteOutdatedGridItems(armory: ArmoryState, minLevel: numb
   return promoted;
 }
 
-function freeWorkbenchSlotOnFullGrid(armory: ArmoryState): boolean {
+function freeWorkbenchSlotOnFullGrid(
+  armory: ArmoryState,
+  allowedSlots?: readonly EquipSlotType[]
+): boolean {
   // 1. If any two grid items share the same level < MAX_EQUIP_LEVEL (even across different slots),
   // fuse them into level + 1 (preferring lowest level pair first to preserve top gear!).
   let pairA = -1;
@@ -275,13 +285,13 @@ function freeWorkbenchSlotOnFullGrid(armory: ArmoryState): boolean {
     const clearIdx = keepIdx === pairA ? pairB : pairA;
     armory.grid[keepIdx]!.level = Math.min(MAX_EQUIP_LEVEL, armory.grid[keepIdx]!.level + 1);
     armory.grid[clearIdx] = null;
-    quickMergeAndEquipAll(armory);
+    quickMergeAndEquipAll(armory, allowedSlots);
     return true;
   }
 
-  // 2. Auto-equip any strictly better items first
+  // 2. Auto-equip any strictly better items first (strictly respecting unlocked slots!)
   for (let i = 0; i < armory.grid.length; i++) {
-    tryAutoEquipBetter(armory, i);
+    tryAutoEquipBetter(armory, i, allowedSlots);
   }
   if (countEmptyGridCells(armory) > 0) {
     return true;
@@ -342,11 +352,15 @@ export function disassembleArmoryGridItem(
 
 /**
  * 一键合成并清理冗余占格旧装备：
- * 先执行全自动合成与穿戴；若剩余空格 <= 2，自动熔炼所有低于当前已穿戴等级的淘汰旧件
- * 以及已穿戴 Lv.12 满阶时的重复溢出 Lv.12 装备，折算为金币（每阶 35 金币）。
+ * 先执行全自动合成与穿戴（严格校验已解锁槽位）；若剩余空格 <= 2，自动熔炼所有低于当前已穿戴等级的淘汰旧件
+ * 以及已穿戴 Lv.12 满阶时的重复溢出 Lv.12 装备，严格按当前章节拆解公式返还金币（不再硬编码 35/级）。
  */
-export function recycleRedundantGridItems(armory: ArmoryState): { count: number; coins: number } {
-  quickMergeAndEquipAll(armory);
+export function recycleRedundantGridItems(
+  armory: ArmoryState,
+  unlockedStage = 1,
+  allowedSlots?: readonly EquipSlotType[]
+): { count: number; coins: number } {
+  quickMergeAndEquipAll(armory, allowedSlots);
   let count = 0;
   let coins = 0;
   if (countEmptyGridCells(armory) <= 2) {
@@ -357,7 +371,7 @@ export function recycleRedundantGridItems(armory: ArmoryState): { count: number;
       const isLowerThanEquipped = cell.level < eqLv;
       const isExcessMax = cell.level >= MAX_EQUIP_LEVEL && eqLv >= MAX_EQUIP_LEVEL;
       if (isLowerThanEquipped || isExcessMax) {
-        coins += cell.level * 35;
+        coins += getDisassembleCoinValue(cell, unlockedStage);
         count++;
         armory.grid[i] = null;
       }
@@ -382,10 +396,10 @@ export function spawnArmoryItem(
     autoPromoteOutdatedGridItems(armory, floorLv);
   }
   if (countEmptyGridCells(armory) === 0) {
-    quickMergeAndEquipAll(armory);
+    quickMergeAndEquipAll(armory, allowedSlots);
   }
   if (countEmptyGridCells(armory) === 0) {
-    freeWorkbenchSlotOnFullGrid(armory);
+    freeWorkbenchSlotOnFullGrid(armory, allowedSlots);
   }
 
   let emptyIdx = -1;
@@ -426,9 +440,14 @@ export function spawnArmoryItem(
   return { gridIndex: emptyIdx, item };
 }
 
-export function tryAutoEquipBetter(armory: ArmoryState, gridIdx: number): boolean {
+export function tryAutoEquipBetter(
+  armory: ArmoryState,
+  gridIdx: number,
+  allowedSlots?: readonly EquipSlotType[]
+): boolean {
   const item = armory.grid[gridIdx];
   if (!item) return false;
+  if (allowedSlots && !allowedSlots.includes(item.slot)) return false;
   const cur = armory.equipped[item.slot];
   if (!cur) {
     armory.equipped[item.slot] = item;
@@ -477,8 +496,10 @@ export function dragGridToGrid(
 export function dragGridToEquipSlot(
   armory: ArmoryState,
   fromIdx: number,
-  targetSlot: EquipSlotType
+  targetSlot: EquipSlotType,
+  allowedSlots?: readonly EquipSlotType[]
 ): MergeMoveOutcome {
+  if (allowedSlots && !allowedSlots.includes(targetSlot)) return 'noop';
   const src = armory.grid[fromIdx];
   if (!src || src.slot !== targetSlot) return 'noop';
 
@@ -501,12 +522,14 @@ export function dragGridToEquipSlot(
 }
 
 export function findFirstMergePair(
-  armory: Readonly<ArmoryState>
+  armory: Readonly<ArmoryState>,
+  allowedSlots?: readonly EquipSlotType[]
 ): { fromIdx: number; toIdx: number; toEquipSlot?: EquipSlotType } | null {
   // Check grid-to-equipped direct merge first!
   for (let i = 0; i < armory.grid.length; i++) {
     const g = armory.grid[i];
     if (!g || g.level >= MAX_EQUIP_LEVEL) continue;
+    if (allowedSlots && !allowedSlots.includes(g.slot)) continue;
     const eq = armory.equipped[g.slot];
     if (eq && eq.level === g.level) {
       return { fromIdx: i, toIdx: -1, toEquipSlot: g.slot };
@@ -526,21 +549,24 @@ export function findFirstMergePair(
   return null;
 }
 
-export function quickMergeAndEquipAll(armory: ArmoryState): number {
+export function quickMergeAndEquipAll(
+  armory: ArmoryState,
+  allowedSlots?: readonly EquipSlotType[]
+): number {
   let actions = 0;
   let guard = 0;
   while (guard++ < 64) {
-    const pair = findFirstMergePair(armory);
+    const pair = findFirstMergePair(armory, allowedSlots);
     if (!pair) break;
     if (pair.toEquipSlot) {
-      dragGridToEquipSlot(armory, pair.fromIdx, pair.toEquipSlot);
+      dragGridToEquipSlot(armory, pair.fromIdx, pair.toEquipSlot, allowedSlots);
     } else {
       dragGridToGrid(armory, pair.fromIdx, pair.toIdx);
     }
     actions++;
   }
   for (let i = 0; i < armory.grid.length; i++) {
-    if (tryAutoEquipBetter(armory, i)) actions++;
+    if (tryAutoEquipBetter(armory, i, allowedSlots)) actions++;
   }
   return actions;
 }

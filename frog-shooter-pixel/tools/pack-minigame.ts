@@ -82,7 +82,10 @@ async function packAll(): Promise<void> {
       legalComments: 'none'
     });
 
-    fs.cpSync(srcAssets, path.join(t.outDir, 'assets'), { recursive: true });
+    fs.cpSync(srcAssets, path.join(t.outDir, 'assets'), {
+      recursive: true,
+      filter: (src) => !src.endsWith('.woff2')
+    });
 
     fs.writeFileSync(
       path.join(t.outDir, 'game.json'),

@@ -48,16 +48,26 @@ export class WebAdapter implements IPlatformAdapter {
     // Cap DPR at 2.0 per mobile memory & fill-rate engineering standard (NEAREST pixel art stays 100% razor sharp!)
     const dpr = Math.min(Math.max(window.devicePixelRatio || 1, 1), 2.0);
     const isDesktopFrame = window.innerWidth > 540;
-    const topSafe = isDesktopFrame ? 10 : 16;
-    // Simulate WeChat/Douyin top-right capsule safe zone so layout avoidance is visible & tested everywhere!
-    const capsuleRect = {
-      top: topSafe,
-      bottom: topSafe + 30,
-      right: w - 10,
-      left: w - 92,
-      width: 82,
-      height: 30
-    };
+    const isNativeAndroid = Boolean((window as unknown as { NaiwaNative?: unknown }).NaiwaNative);
+    const topSafe = isDesktopFrame ? 10 : isNativeAndroid ? 14 : 16;
+    // Only simulate WeChat/Douyin capsule on web preview — hide on native Android APK!
+    const capsuleRect = isNativeAndroid
+      ? {
+          top: topSafe,
+          bottom: topSafe,
+          right: w - 8,
+          left: w - 8,
+          width: 0,
+          height: 0
+        }
+      : {
+          top: topSafe,
+          bottom: topSafe + 30,
+          right: w - 10,
+          left: w - 92,
+          width: 82,
+          height: 30
+        };
     return {
       screenWidth: w,
       screenHeight: h,

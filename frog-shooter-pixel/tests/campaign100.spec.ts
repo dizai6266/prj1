@@ -358,7 +358,7 @@ describe('v4.0 100-Stage Campaign, Anti-Inflation Math, 20-Boss Variety & Max-Ga
     world.resetRun(9101, save, 20260402, false);
     expect(world.isBountyMode).toBe(true);
 
-    for (let f = 0; f < 60 * 46 && !world.isFinished; f++) {
+    for (let f = 0; f < 60 * 52 && !world.isFinished; f++) {
       stepBotDecision(world, 'smart');
       world.step(FIXED_DT);
       world.events.clear();
@@ -695,5 +695,68 @@ describe('v4.0 100-Stage Campaign, Anti-Inflation Math, 20-Boss Variety & Max-Ga
     }
     expect(bWorld.isFinished).toBe(true);
     expect(bWorld.isVictory).toBe(true);
+  });
+
+  it('enforces v4.7 red-team P0/P1 fixes, full-screen Boss bullet-hell + monster homing/dash variety, and 2-milestone anti-spam supply', () => {
+    // 1. Verify fixed 2-milestone Supply Draft (zero early 16-XP spam, max 2 clean drafts on normal stage!)
+    const save = createInitialSave();
+    save.unlockedStage = 15;
+    save.upgrades = { atk: 14, squad: 5, rate: 10 };
+    save.heroes.angel = { unlocked: true, level: 4 };
+    save.heroes.devil = { unlocked: true, level: 4 };
+    save.armory.equipped.blaster = { uid: 1, slot: 'blaster', level: 4 };
+    save.armory.equipped.ammo = { uid: 2, slot: 'ammo', level: 4 };
+    save.armory.equipped.charm = { uid: 3, slot: 'charm', level: 4 };
+    autoSelectStrongestLineup(save);
+    const world = new CombatWorld();
+    world.resetRun(15, save, 2026470, false);
+    let draftTriggers = 0;
+    let sawHomingProj = false;
+    let sawEnemyHazard = false;
+    let sawMonsterDash = false;
+    for (let f = 0; f < 60 * 75 && !world.isFinished; f++) {
+      if (world.pendingDraftChoices.length > 0) {
+        draftTriggers++;
+      }
+      stepBotDecision(world, 'smart');
+      world.step(FIXED_DT);
+      for (const bp of world.bossProjectiles) {
+        if (bp.active && bp.kind === 'homing') sawHomingProj = true;
+      }
+      for (const eh of world.enemyHazards) {
+        if (eh.active) sawEnemyHazard = true;
+      }
+      for (const m of world.monsters) {
+        if (m.active && m.dashState > 0) sawMonsterDash = true;
+      }
+      world.events.clear();
+    }
+    expect(draftTriggers).toBeGreaterThanOrEqual(2);
+    expect(draftTriggers).toBeLessThanOrEqual(4); // 2 stage milestones (+ optional bonus barrel), never 6+ micro-popups!
+    expect(sawHomingProj).toBe(true);
+    expect(sawEnemyHazard).toBe(true);
+    expect(sawMonsterDash || world.bossSpawnTime > 0).toBe(true);
+
+    // 2. Anti-suicide Bounty settlement: 0-damage 2s death gets minimal coins and 0 crates!
+    const suicideBounty = evalBountyResult(createInitialSave(), 0, 2);
+    expect(suicideBounty.totalCrates).toBe(0);
+    expect(suicideBounty.baseCoins).toBeLessThan(60);
+
+    // 3. Stage 1 Armory slot lock cannot be bypassed by quickMergeAndEquipAll when allowedSlots is enforced!
+    const s1Save = createInitialSave();
+    s1Save.armory.grid[0] = { uid: 901, slot: 'ult', level: 3 };
+    quickMergeAndEquipAll(s1Save.armory, ['blaster']);
+    expect(s1Save.armory.equipped.ult).toBeNull();
+
+    // 4. Verify Stage Progress top bar, Android __naiwaHandleBack bridge, and zero broken 10-arg drawSprite glow calls!
+    const appSrc = fs.readFileSync(path.resolve(process.cwd(), 'src/app/GameApp.ts'), 'utf-8');
+    expect(appSrc).toContain('handleBackAction');
+    expect(appSrc).toContain('关卡进度');
+    expect(appSrc).not.toContain("b.drawSprite('vfx_glow_orb', cx, cy, 240 * scPop, 240 * scPop, 0, ar");
+    const javaSrc = fs.readFileSync(
+      path.resolve(process.cwd(), 'platforms/android-apk/android/app/src/main/java/com/naiwa/pixelassault/MainActivity.java'),
+      'utf-8'
+    );
+    expect(javaSrc).toContain('__naiwaHandleBack');
   });
 });

@@ -184,7 +184,7 @@ export const EconomyConfigSchema = z.object({
   adBoxMinUpgradeRatio: z.number().min(0.3).max(2.0),
   stageCoinScalePerStage: z.number().min(0).max(1.0),
   nearMissBossHpPct: z.number().min(0.1).max(0.6),
-  maxActiveBullets: z.number().int().min(60).max(512)
+  maxActiveBullets: z.number().int().min(60).max(1024)
 });
 export type EconomyConfig = z.infer<typeof EconomyConfigSchema>;
 

@@ -542,17 +542,34 @@ export function migrateSaveWithReport(raw: unknown, nowMs = 0): SaveMigrationRep
       ? Math.max(0, Math.floor(srcRaw.coins))
       : base.coins;
 
+  const safeUnlockedStage =
+    typeof srcRaw.unlockedStage === 'number' && Number.isFinite(srcRaw.unlockedStage)
+      ? Math.max(1, Math.min(100, Math.floor(srcRaw.unlockedStage)))
+      : base.unlockedStage;
+  const rawSelectedStage =
+    typeof srcRaw.selectedStage === 'number' && Number.isFinite(srcRaw.selectedStage)
+      ? Math.max(1, Math.min(100, Math.floor(srcRaw.selectedStage)))
+      : base.selectedStage;
+  const safeSelectedStage = Math.min(safeUnlockedStage, rawSelectedStage);
+
+  const safePatrolLastMs =
+    typeof srcRaw.patrol?.lastClaimAtMs === 'number' &&
+    Number.isFinite(srcRaw.patrol.lastClaimAtMs) &&
+    srcRaw.patrol.lastClaimAtMs > 0
+      ? Math.min(nowMs, srcRaw.patrol.lastClaimAtMs)
+      : nowMs;
+  const safeSupplyLastMs =
+    typeof srcRaw.freeSupply?.lastClaimAtMs === 'number' &&
+    Number.isFinite(srcRaw.freeSupply.lastClaimAtMs) &&
+    srcRaw.freeSupply.lastClaimAtMs > 0
+      ? Math.min(nowMs, srcRaw.freeSupply.lastClaimAtMs)
+      : 0;
+
   // 5. Add refundedCoins directly to save.coins
   const merged: SaveSnapshot = {
     coins: baseCoins + refundedCoins,
-    unlockedStage:
-      typeof srcRaw.unlockedStage === 'number' && Number.isFinite(srcRaw.unlockedStage)
-        ? Math.max(1, Math.floor(srcRaw.unlockedStage))
-        : base.unlockedStage,
-    selectedStage:
-      typeof srcRaw.selectedStage === 'number' && Number.isFinite(srcRaw.selectedStage)
-        ? Math.max(1, Math.floor(srcRaw.selectedStage))
-        : base.selectedStage,
+    unlockedStage: safeUnlockedStage,
+    selectedStage: safeSelectedStage,
     clearedStages,
     muted: Boolean(srcRaw.muted ?? base.muted),
     upgrades,
@@ -566,28 +583,28 @@ export function migrateSaveWithReport(raw: unknown, nowMs = 0): SaveMigrationRep
     },
     deployedLineup: Array.isArray(srcRaw.deployedLineup) ? srcRaw.deployedLineup.slice() : [],
     patrol: {
-      lastClaimAtMs:
-        typeof srcRaw.patrol?.lastClaimAtMs === 'number' && srcRaw.patrol.lastClaimAtMs > 0
-          ? srcRaw.patrol.lastClaimAtMs
-          : nowMs,
+      lastClaimAtMs: safePatrolLastMs,
       accumulatedSec:
-        typeof srcRaw.patrol?.accumulatedSec === 'number' && srcRaw.patrol.accumulatedSec >= 0
+        typeof srcRaw.patrol?.accumulatedSec === 'number' &&
+        Number.isFinite(srcRaw.patrol.accumulatedSec) &&
+        srcRaw.patrol.accumulatedSec >= 0
           ? Math.min(PATROL_MAX_SECONDS, srcRaw.patrol.accumulatedSec)
           : 0
     },
     freeSupply: {
       stageAnchor:
-        typeof srcRaw.freeSupply?.stageAnchor === 'number' && srcRaw.freeSupply.stageAnchor >= 1
+        typeof srcRaw.freeSupply?.stageAnchor === 'number' &&
+        Number.isFinite(srcRaw.freeSupply.stageAnchor) &&
+        srcRaw.freeSupply.stageAnchor >= 1
           ? Math.floor(srcRaw.freeSupply.stageAnchor)
-          : Math.max(1, Math.floor(srcRaw.unlockedStage ?? 1)),
+          : safeUnlockedStage,
       claimsAtStage:
-        typeof srcRaw.freeSupply?.claimsAtStage === 'number' && srcRaw.freeSupply.claimsAtStage >= 0
+        typeof srcRaw.freeSupply?.claimsAtStage === 'number' &&
+        Number.isFinite(srcRaw.freeSupply.claimsAtStage) &&
+        srcRaw.freeSupply.claimsAtStage >= 0
           ? Math.floor(srcRaw.freeSupply.claimsAtStage)
           : 0,
-      lastClaimAtMs:
-        typeof srcRaw.freeSupply?.lastClaimAtMs === 'number' && srcRaw.freeSupply.lastClaimAtMs > 0
-          ? srcRaw.freeSupply.lastClaimAtMs
-          : 0
+      lastClaimAtMs: safeSupplyLastMs
     },
     bountyBestDamage:
       typeof srcRaw.bountyBestDamage === 'number' && Number.isFinite(srcRaw.bountyBestDamage)
@@ -597,6 +614,10 @@ export function migrateSaveWithReport(raw: unknown, nowMs = 0): SaveMigrationRep
     selectedUltimate,
     ultimateLevels
   };
+
+  if (!isUltimateMemeUnlocked(merged, merged.selectedUltimate)) {
+    merged.selectedUltimate = 'laugh';
+  }
 
   if (merged.deployedLineup.length > 0) {
     merged.deployedLineup = sanitizeLineup(merged);
@@ -691,8 +712,11 @@ export function getFreeSupplyPreview(save: Readonly<SaveSnapshot>, nowMs = 0): F
 
   const fs = save.freeSupply;
   const resetByStage = !fs || stageNum > (fs.stageAnchor || 1);
+  const clockRolledBack = nowMs > 0 && Boolean(fs?.lastClaimAtMs) && (fs?.lastClaimAtMs ?? 0) > nowMs + 60_000;
   const resetByTime =
-    nowMs > 0 && Boolean(fs?.lastClaimAtMs) && nowMs - (fs?.lastClaimAtMs ?? 0) >= FREE_SUPPLY_RESET_MS;
+    nowMs > 0 &&
+    Boolean(fs?.lastClaimAtMs) &&
+    (clockRolledBack || nowMs - (fs?.lastClaimAtMs ?? 0) >= FREE_SUPPLY_RESET_MS);
   const effectiveClaims = resetByStage || resetByTime ? 0 : Math.max(0, fs?.claimsAtStage ?? 0);
 
   let mult = 1.0;
@@ -717,7 +741,9 @@ export function claimFreeSupply(save: SaveSnapshot, nowMs = 0): FreeSupplyPrevie
   const preview = getFreeSupplyPreview(save, nowMs);
   const fs = save.freeSupply ?? { stageAnchor: stageNum, claimsAtStage: 0, lastClaimAtMs: 0 };
   const resetByStage = stageNum > (fs.stageAnchor || 1);
-  const resetByTime = nowMs > 0 && fs.lastClaimAtMs > 0 && nowMs - fs.lastClaimAtMs >= FREE_SUPPLY_RESET_MS;
+  const clockRolledBack = nowMs > 0 && fs.lastClaimAtMs > nowMs + 60_000;
+  const resetByTime =
+    nowMs > 0 && fs.lastClaimAtMs > 0 && (clockRolledBack || nowMs - fs.lastClaimAtMs >= FREE_SUPPLY_RESET_MS);
   const nextClaims = (resetByStage || resetByTime ? 0 : fs.claimsAtStage) + 1;
 
   save.coins += preview.coins;
@@ -1048,7 +1074,8 @@ export function computePatrolRewards(
   save: Readonly<SaveSnapshot>,
   nowMs: number
 ): PatrolRewardPreview {
-  const lastClaimAtMs = save.patrol?.lastClaimAtMs ?? 0;
+  const rawLastMs = save.patrol?.lastClaimAtMs ?? 0;
+  const lastClaimAtMs = rawLastMs > nowMs + 60_000 ? nowMs : rawLastMs;
   const accumulatedSec = save.patrol?.accumulatedSec ?? 0;
   const rawElapsed = lastClaimAtMs > 0 ? Math.max(0, (nowMs - lastClaimAtMs) / 1000) : 0;
   const elapsedSec = Math.min(PATROL_MAX_SECONDS, Math.floor(rawElapsed + accumulatedSec));
@@ -1099,7 +1126,8 @@ export function getBountyTierThreshold(unlockedStage: number, tierIdx: number): 
 
 export function evalBountyResult(
   save: Readonly<SaveSnapshot>,
-  totalDamage: number
+  totalDamage: number,
+  survivedSec = 45
 ): {
   rankIdx: number;
   rankName: string;
@@ -1129,11 +1157,17 @@ export function evalBountyResult(
   const nextTargetDamage =
     nextTierIdx >= 0 ? getBountyTierThreshold(save.unlockedStage, nextTierIdx) : 0;
 
-  const baseCoins = Math.round(anchor.clearBonus * 1.6);
+  // Anti-suicide farming: base coins & crate scale with actual combat performance!
+  const bronzeThr = Math.max(1, getBountyTierThreshold(save.unlockedStage, 0));
+  const effortRatio = Math.max(
+    Math.min(1, dmg / bronzeThr),
+    Math.min(1, Math.max(0, survivedSec) / 30)
+  );
+  const baseCoins = Math.max(12, Math.round(anchor.clearBonus * (0.2 + 1.4 * effortRatio)));
   const claimed = new Set<number>(save.bountyClaimedTiers ?? []);
   const newlyUnlockedTiers: number[] = [];
   let milestoneCoins = 0;
-  let totalCrates = 1;
+  let totalCrates = rankIdx >= 0 || survivedSec >= 18 ? 1 : 0;
 
   for (let i = 0; i <= rankIdx; i++) {
     if (!claimed.has(i)) {

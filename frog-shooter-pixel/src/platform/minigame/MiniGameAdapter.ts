@@ -72,6 +72,8 @@ export class MiniGameAdapter implements IPlatformAdapter {
   private readonly mainCanvas: HTMLCanvasElement;
   private readonly audio: AudioSynth;
   private lastVibrateMs = 0;
+  private adInFlight = false;
+  private activeInnerVoice: ReturnType<NonNullable<MiniGameApi['createInnerAudioContext']>> | null = null;
   private singletonAd: ReturnType<NonNullable<MiniGameApi['createRewardedVideoAd']>> | null = null;
 
   constructor(platformId: 'wechat' | 'douyin', apiObj: unknown) {
@@ -150,8 +152,25 @@ export class MiniGameAdapter implements IPlatformAdapter {
     // Portrait-locked in game.json
   }
 
+  private stopActiveInnerVoice(): void {
+    if (!this.activeInnerVoice) return;
+    const prev = this.activeInnerVoice;
+    this.activeInnerVoice = null;
+    try {
+      prev.stop();
+    } catch {
+      // ignore
+    }
+    try {
+      prev.destroy();
+    } catch {
+      // ignore
+    }
+  }
+
   public onLifecycle(cb: (state: 'foreground' | 'background') => void): void {
     this.api.onHide(() => {
+      this.stopActiveInnerVoice();
       this.audio.suspend();
       cb('background');
     });
@@ -189,12 +208,22 @@ export class MiniGameAdapter implements IPlatformAdapter {
   public playMemeUltAudio(memeId: UltimateMemeId): void {
     this.audio.playMemeUltSting(memeId);
     if (this.audio.isMuted() || !this.api.createInnerAudioContext) return;
+    this.stopActiveInnerVoice();
     try {
       const inner = this.api.createInnerAudioContext();
+      this.activeInnerVoice = inner;
+      const cleanup = () => {
+        if (this.activeInnerVoice === inner) this.activeInnerVoice = null;
+        try {
+          inner.destroy();
+        } catch {
+          // ignore
+        }
+      };
       inner.src = `assets/audio/ult_${memeId}.mp3`;
       inner.volume = 0.92;
-      inner.onEnded?.(() => inner.destroy());
-      inner.onError?.(() => inner.destroy());
+      inner.onEnded?.(cleanup);
+      inner.onError?.(cleanup);
       inner.play();
     } catch {
       // Fallback already played via AudioSynth sting
@@ -202,6 +231,7 @@ export class MiniGameAdapter implements IPlatformAdapter {
   }
 
   public setMuted(muted: boolean): void {
+    if (muted) this.stopActiveInnerVoice();
     this.audio.setMuted(muted);
   }
 
@@ -220,16 +250,26 @@ export class MiniGameAdapter implements IPlatformAdapter {
   }
 
   public async requestRewardedAd(_placement: AdPlacement): Promise<boolean> {
+    if (this.adInFlight) return false;
     if (!this.api.createRewardedVideoAd) return true;
+    this.adInFlight = true;
+    this.stopActiveInnerVoice();
     if (!this.singletonAd) {
       this.singletonAd = this.api.createRewardedVideoAd({ adUnitId: 'adunit-placeholder-naiwa' });
     }
     const ad = this.singletonAd;
     return new Promise<boolean>((resolve) => {
-      const handleClose = (res?: { isEnded?: boolean }) => {
+      let settled = false;
+      const finish = (ok: boolean) => {
+        if (settled) return;
+        settled = true;
+        this.adInFlight = false;
         ad.offClose?.(handleClose);
         this.audio.unlock();
-        resolve(!res || res.isEnded === true);
+        resolve(ok);
+      };
+      const handleClose = (res?: { isEnded?: boolean }) => {
+        finish(!res || res.isEnded === true);
       };
       ad.onClose(handleClose);
       this.audio.suspend();
@@ -237,9 +277,7 @@ export class MiniGameAdapter implements IPlatformAdapter {
         ad.load()
           .then(() => ad.show())
           .catch(() => {
-            ad.offClose?.(handleClose);
-            this.audio.unlock();
-            resolve(false);
+            finish(false);
           });
       });
     });

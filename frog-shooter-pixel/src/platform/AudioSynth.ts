@@ -355,7 +355,10 @@ export class AudioSynth {
   public setMuted(m: boolean): void {
     this.muted = m;
     if (this.bgmGain && this.ctx) {
-      this.bgmGain.gain.setTargetAtTime(m ? 0 : 1, this.ctx.currentTime, 0.04);
+      const now = this.ctx.currentTime;
+      this.bgmGain.gain.cancelScheduledValues(now);
+      this.bgmGain.gain.setValueAtTime(this.bgmGain.gain.value, now);
+      this.bgmGain.gain.setTargetAtTime(m ? 0 : 1, now, 0.04);
     }
     if (m) {
       this.stopBgmLoop();
@@ -601,7 +604,7 @@ export class AudioSynth {
    * Bespoke comedic layered impact SFX for each of the 5 Meme Ultimates (paired with the real MP3 voice clip!).
    */
   public playMemeUltSting(memeId: UltimateMemeId): void {
-    if (this.muted) return;
+    if (this.muted || this.suspended) return;
     this.unlock();
     if (!this.ctx) return;
     this.duckBgm(1.85);
@@ -663,11 +666,14 @@ export class AudioSynth {
   }
 
   public play(kind: SfxKind, heroId: HeroId = 'basic', pitchVal = 0): void {
-    if (this.muted) return;
+    if (this.muted || this.suspended) return;
     this.unlock();
     if (!this.ctx) return;
 
-    const nowMs = performance.now();
+    const nowMs =
+      typeof performance !== 'undefined' && typeof performance.now === 'function'
+        ? performance.now()
+        : Date.now();
     const minGapMs: Partial<Record<SfxKind, number>> = {
       shoot: 58,
       hit: 48,

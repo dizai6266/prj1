@@ -22,8 +22,13 @@ export class LabelAtlasCache {
   private curY = 2;
   private shelfH = 0;
   public dirty = true;
+  private readonly onBeforeClear?: () => void;
 
-  constructor(createCanvas: (w: number, h: number) => HTMLCanvasElement) {
+  constructor(
+    createCanvas: (w: number, h: number) => HTMLCanvasElement,
+    onBeforeClear?: () => void
+  ) {
+    this.onBeforeClear = onBeforeClear;
     this.canvas = createCanvas(this.width, this.height);
     const c = this.canvas.getContext('2d');
     if (!c) throw new Error('2D context unavailable for LabelAtlasCache');
@@ -84,6 +89,7 @@ export class LabelAtlasCache {
       this.shelfH = 0;
     }
     if (this.curY + boxH + 2 > this.height) {
+      this.onBeforeClear?.();
       this.clearAll();
     }
 

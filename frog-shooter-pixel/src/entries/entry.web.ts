@@ -4,6 +4,9 @@ import { WebAdapter } from '../platform/web/WebAdapter';
 const adapter = new WebAdapter('game-canvas');
 const app = new GameApp(adapter);
 
+// Native Android Back gesture / key bridge (closes modals -> pauses battle -> allows double-back exit on root Lobby!)
+(window as unknown as { __naiwaHandleBack?: () => boolean }).__naiwaHandleBack = () => app.handleBackAction();
+
 async function bootWithPixelFont(): Promise<void> {
   if (typeof document !== 'undefined' && document.fonts?.load) {
     try {

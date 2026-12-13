@@ -143,6 +143,14 @@ export interface MonsterSlot {
   hitFlash: number;
   burnTimer: number;
   chillTimer: number;
+  // v4.7 Villain Attack Variety: ranged casters, homing orbs, lock-on dash chargers!
+  attackTimer: number;
+  dashState: 0 | 1 | 2;
+  dashTimer: number;
+  dashVx: number;
+  dashVy: number;
+  aimX: number;
+  aimY: number;
 }
 
 export interface GateInstance {
@@ -210,6 +218,8 @@ export interface HazardSlot {
   triggered: boolean;
 }
 
+export type EnemyProjKind = 'orb' | 'homing' | 'laser_bolt' | 'spore' | 'spiral' | 'heavy';
+
 export interface BossState {
   active: boolean;
   id: number;
@@ -232,6 +242,9 @@ export interface BossState {
   telegraphTimer: number;
   aimX: number;
   aimY: number;
+  attackCycle: number;
+  bountyPhase: 1 | 2 | 3 | 4;
+  demonTier: number;
 }
 
 export interface BossProjSlot {
@@ -242,6 +255,28 @@ export interface BossProjSlot {
   vy: number;
   radius: number;
   bouncesLeft: number;
+  kind: EnemyProjKind;
+  damage: number;
+  homingTimer: number;
+  turnRate: number;
+  fromMonster: boolean;
+}
+
+export type EnemyHazardKind = 'laser_col' | 'laser_row' | 'meteor_ring';
+
+export interface EnemyHazardSlot {
+  active: boolean;
+  kind: EnemyHazardKind;
+  x: number;
+  y: number;
+  width: number;
+  radius: number;
+  damage: number;
+  telegraphTimer: number;
+  maxTelegraph: number;
+  activeTimer: number;
+  maxActive: number;
+  hitCooldown: number;
 }
 
 export interface WorldTuners {
@@ -308,10 +343,12 @@ export class CombatWorld {
   public runKills = 0;
   public trialHeroUsed: HeroId | null = null;
 
-  // In-Battle XP, Roguelike 3-Card Draft & Tactical Pause Telemetry State
+  // In-Battle Milestone Supply Draft (fixed 2 clean milestones instead of spammy 16-XP popups!)
   public runXp = 0;
   public runLevel = 1;
-  public nextLevelXp = 16;
+  public nextLevelXp = 100;
+  public readonly supplyMilestonePcts: readonly number[] = [0.28, 0.68];
+  public supplyMilestonesClaimed = 0;
   public pendingDraftChoices: RogueSkillId[] = [];
   public pickedSkillCount = 0;
   public readonly pickedSkills: Record<RogueSkillId, number> = createEmptyPickedSkills();
@@ -341,6 +378,7 @@ export class CombatWorld {
   public readonly chiliZones: ChiliZoneSlot[] = [];
   public readonly hazards: HazardSlot[] = [];
   public readonly bossProjectiles: BossProjSlot[] = [];
+  public readonly enemyHazards: EnemyHazardSlot[] = [];
   public readonly chainScratch: { x: number; y: number }[] = [];
 
   public readonly boss: BossState = {
@@ -364,7 +402,10 @@ export class CombatWorld {
     attackTimer: 2.5,
     telegraphTimer: 0,
     aimX: ROAD_CENTER,
-    aimY: SQUAD_Y
+    aimY: SQUAD_Y,
+    attackCycle: 0,
+    bountyPhase: 1,
+    demonTier: 1
   };
 
   private nextEventIdx = 0;
@@ -397,7 +438,7 @@ export class CombatWorld {
         isCrit: false,
         radius: 5,
         hitCount: 0,
-        hitIds: new Int32Array(12),
+        hitIds: new Int32Array(24),
         returning: false,
         homing: false,
         vortexPull: false
@@ -421,7 +462,14 @@ export class CombatWorld {
         coins: 2,
         hitFlash: 0,
         burnTimer: 0,
-        chillTimer: 0
+        chillTimer: 0,
+        attackTimer: 2.2,
+        dashState: 0,
+        dashTimer: 0,
+        dashVx: 0,
+        dashVy: 0,
+        aimX: ROAD_CENTER,
+        aimY: SQUAD_Y
       });
     }
     for (let i = 0; i < 10; i++) {
@@ -492,7 +540,7 @@ export class CombatWorld {
         triggered: false
       });
     }
-    for (let i = 0; i < 64; i++) {
+    for (let i = 0; i < 180; i++) {
       this.bossProjectiles.push({
         active: false,
         x: 0,
@@ -500,7 +548,28 @@ export class CombatWorld {
         vx: 0,
         vy: 0,
         radius: 8,
-        bouncesLeft: 0
+        bouncesLeft: 0,
+        kind: 'orb',
+        damage: 1,
+        homingTimer: 0,
+        turnRate: 0,
+        fromMonster: false
+      });
+    }
+    for (let i = 0; i < 24; i++) {
+      this.enemyHazards.push({
+        active: false,
+        kind: 'laser_col',
+        x: ROAD_CENTER,
+        y: 380,
+        width: 44,
+        radius: 54,
+        damage: 2,
+        telegraphTimer: 0,
+        maxTelegraph: 0.85,
+        activeTimer: 0,
+        maxActive: 0.42,
+        hitCooldown: 0
       });
     }
   }
@@ -574,7 +643,8 @@ export class CombatWorld {
 
     this.runXp = 0;
     this.runLevel = 1;
-    this.nextLevelXp = 16;
+    this.nextLevelXp = 100;
+    this.supplyMilestonesClaimed = 0;
     this.pendingDraftChoices.length = 0;
     this.pickedSkillCount = 0;
     resetPickedSkills(this.pickedSkills);
@@ -610,7 +680,17 @@ export class CombatWorld {
     for (const cz of this.chiliZones) cz.active = false;
     for (const hz of this.hazards) hz.active = false;
     for (const bp of this.bossProjectiles) bp.active = false;
+    for (const eh of this.enemyHazards) eh.active = false;
     this.boss.active = false;
+    this.boss.hp = this.isBountyMode
+      ? 999_999_999
+      : Math.max(100, Math.round(this.stage.bossHp * this.tuners.bossHpMult));
+    this.boss.maxHp = this.boss.hp;
+    this.boss.attackCycle = 0;
+    this.boss.bountyPhase = 1;
+    this.boss.demonTier = this.isBountyMode
+      ? Math.max(1, Math.min(10, this.stage.id - 9100))
+      : Math.max(1, Math.min(10, Math.ceil(Math.max(1, save.unlockedStage) / 10)));
 
     const starters = buildStartingSquad(save, hasAdAirdrop);
     for (const hid of starters) {
@@ -625,6 +705,7 @@ export class CombatWorld {
     this.invulnTimer = 2.6;
     for (const m of this.monsters) m.active = false;
     for (const bp of this.bossProjectiles) bp.active = false;
+    for (const eh of this.enemyHazards) eh.active = false;
     for (const hz of this.hazards) {
       if (hz.kind === 'lava_geyser') hz.active = false;
     }
@@ -719,45 +800,39 @@ export class CombatWorld {
     this.pickedSkillCount++;
     this.pickedSkills[skillId] = (this.pickedSkills[skillId] || 0) + 1;
 
+    // Mega-impact 2-milestone cards (2 impactful drafts per stage instead of 6 tedious micro-popups!)
     switch (skillId) {
       case 'multishot_fan':
-        this.spreadLevel = Math.min(6, this.spreadLevel + 1);
+        this.spreadLevel = Math.min(6, this.spreadLevel + 2);
         break;
       case 'ricochet_plus':
-        this.bonusBounces = Math.min(4, this.bonusBounces + 1);
+        this.bonusBounces = Math.min(5, this.bonusBounces + 2);
+        this.runAtkMult += 0.18;
         break;
       case 'frost_nova':
-        this.rogueFrostStacks++;
+        this.rogueFrostStacks += 2;
         break;
       case 'hyper_gatling':
-        this.runRateMult += 0.28;
+        this.runRateMult += 0.42;
         break;
       case 'giant_pierce':
-        this.bonusPierce = Math.min(5, this.bonusPierce + 1);
-        this.runAtkMult += 0.22;
+        this.bonusPierce = Math.min(6, this.bonusPierce + 2);
+        this.runAtkMult += 0.35;
         break;
       case 'chain_thunder':
-        this.rogueThunderStacks++;
+        this.rogueThunderStacks += 2;
         break;
       case 'emergency_squad':
-        this.addFrogs('basic', 2, false);
+        this.addFrogs('basic', 3, false);
         this.addFrogs('angel', 1, false);
-        this.shieldCharges = Math.min(3, this.shieldCharges + 1);
+        this.shieldCharges = Math.min(3, this.shieldCharges + 2);
         break;
       case 'ult_overcharge':
-        this.addUltCharge(65, false);
-        this.ultPowerMult += 0.4;
+        this.addUltCharge(85, false);
+        this.ultPowerMult += 0.55;
         break;
     }
     this.events.push('ROGUE_SKILL_PICKED', this.squadX, this.squadY, this.runLevel, true, 'basic', skillId);
-
-    // Check if excess XP already qualifies for another level
-    if (this.runXp >= this.nextLevelXp && this.runLevel < 7) {
-      this.runXp -= this.nextLevelXp;
-      this.runLevel++;
-      this.nextLevelXp = Math.round(this.nextLevelXp * 1.45 + 10);
-      this.rollRogueDraftChoices();
-    }
   }
 
   private softCapMult(raw: number): number {
@@ -766,7 +841,7 @@ export class CombatWorld {
   }
 
   public canTriggerUltimate(): boolean {
-    return !this.isFinished && this.ultCharge >= 100;
+    return !this.isFinished && this.bossVictoryDelayTimer <= 0 && this.ultCharge >= 100;
   }
 
   public triggerUltimate(): boolean {
@@ -784,12 +859,14 @@ export class CombatWorld {
     this.memeUltAftershockTimer = 0;
     this.memeUltBossDmgBudget = 0;
 
-    // Immediately clear incoming Boss projectiles so player is 100% safe during cut-in!
+    // Immediately clear incoming Boss projectiles & active arena hazards so player is 100% safe during cut-in!
     for (const bp of this.bossProjectiles) bp.active = false;
+    for (const eh of this.enemyHazards) eh.active = false;
 
+    const ultLvMult = getUltimateLevelDmgMult(this.save, ultId);
     const previewDmg = Math.max(
       90,
-      this.estimateSingleTargetDps() * 1.65 * this.gearBonuses.ultDamageMult * this.ultPowerMult
+      this.estimateSingleTargetDps() * 1.65 * ultLvMult * this.gearBonuses.ultDamageMult * this.ultPowerMult
     );
     this.events.push(
       'ULTIMATE_CAST',
@@ -806,6 +883,7 @@ export class CombatWorld {
   private executePendingUltimateImpact(waveIdx = 0): void {
     const ultId = this.activeUltimateId;
     for (const bp of this.bossProjectiles) bp.active = false;
+    for (const eh of this.enemyHazards) eh.active = false;
 
     const ultLvMult = getUltimateLevelDmgMult(this.save, ultId);
     const ultLvOverdriveBonus = getUltimateOverdriveBonusSec(this.save, ultId);
@@ -1194,20 +1272,21 @@ export class CombatWorld {
         this.frogs[idx].skillTimer = heroType === 'angel' ? 1.5 : 0;
         promoted++;
       }
+      if (heroType === 'angel' && this.shieldCharges < 3) {
+        this.shieldCharges = Math.min(3, this.shieldCharges + 1);
+        this.events.push('SHIELD_GAINED', this.squadX, this.squadY, this.shieldCharges, true, 'angel');
+      }
     } else {
-      // Pure special squad already! Add 2 elite heroes and grant a bonus shield
+      // Pure special squad already! Add 2 elite heroes (addFrogs already grants 1 angel shield if angel)
       this.addFrogs(heroType, 2, true);
       spawned = 2;
-      if (this.shieldCharges < 3) {
+      if (heroType !== 'angel' && this.shieldCharges < 3) {
         this.shieldCharges = Math.min(3, this.shieldCharges + 1);
         this.events.push('SHIELD_GAINED', this.squadX, this.squadY, this.shieldCharges, true, heroType);
       }
     }
     this.runHeroAuraMult = Number((this.runHeroAuraMult + (spawned > 0 ? 0.25 : 0.2)).toFixed(3));
-    if (heroType === 'angel' && this.shieldCharges < 3) {
-      this.shieldCharges = Math.min(3, this.shieldCharges + 1);
-      this.events.push('SHIELD_GAINED', this.squadX, this.squadY, this.shieldCharges, true, 'angel');
-    }
+    this.rebuildOffsets();
     return { promoted, spawned };
   }
 
@@ -1283,6 +1362,13 @@ export class CombatWorld {
         slot.hitFlash = 0;
         slot.burnTimer = 0;
         slot.chillTimer = 0;
+        slot.attackTimer = 1.4 + this.rng.nextFloat() * 1.4;
+        slot.dashState = 0;
+        slot.dashTimer = 0;
+        slot.dashVx = 0;
+        slot.dashVy = 0;
+        slot.aimX = ROAD_CENTER;
+        slot.aimY = SQUAD_Y;
         return;
       }
     }
@@ -1308,6 +1394,11 @@ export class CombatWorld {
         slot.y = parent.y;
         slot.hp = childHp;
         slot.maxHp = childHp;
+        slot.attackTimer = 99;
+        slot.dashState = 0;
+        slot.dashTimer = 0;
+        slot.dashVx = 0;
+        slot.dashVy = 0;
         slot.speed = childSpeed;
         slot.radius = childRadius;
         slot.coins = childCoins;
@@ -1509,19 +1600,30 @@ export class CombatWorld {
       this.bossSpawnTime = this.time;
       this.bossEntryDps = this.estimateSingleTargetDps();
       const bCfg = ConfigRegistry.bundle.bosses[this.stage.bossId];
+      const chapter = this.isBountyMode
+        ? Math.max(1, Math.min(10, this.stage.id - 9100))
+        : Math.max(
+            1,
+            Math.min(10, Math.ceil((this.stage.id >= 9000 ? this.save.unlockedStage : this.stage.id) / 10))
+          );
+      const bossTankBoost = this.isBountyMode
+        ? 1.0
+        : this.stage.id <= 2
+          ? 0.96
+          : 1.15 + (chapter - 1) * 0.055;
       const hp = this.isBountyMode
         ? 999_999_999
-        : Math.max(100, Math.round(this.stage.bossHp * this.tuners.bossHpMult));
-      const baseWeave = bCfg.bossTier === 'dark_hero' ? 90 : 76;
-      const stageBoost = Math.min(14, Math.floor((this.isBountyMode ? 20 : this.stage.id) * 0.16));
-      const weaveSpd = Math.min(104, baseWeave + stageBoost);
+        : Math.max(100, Math.round(this.stage.bossHp * this.tuners.bossHpMult * bossTankBoost));
+      const baseWeave = bCfg.bossTier === 'dark_hero' ? 96 : 82;
+      const stageBoost = Math.min(20, Math.floor((this.isBountyMode ? this.save.unlockedStage : this.stage.id) * 0.22));
+      const weaveSpd = Math.min(118, baseWeave + stageBoost);
       const targetY = this.isBountyMode ? 148 : 155;
       this.bossEntered = false;
       this.bossMarchY = targetY;
       this.boss.active = true;
       this.boss.id = this.nextEntityId++;
       this.boss.bossId = bCfg.id;
-      this.boss.name = bCfg.name;
+      this.boss.name = this.isBountyMode ? `LV.${chapter} ${bCfg.name}` : bCfg.name;
       this.boss.x = ROAD_CENTER;
       this.boss.y = -85;
       this.boss.targetY = targetY;
@@ -1535,10 +1637,13 @@ export class CombatWorld {
       this.boss.burnTimer = 0;
       this.boss.chillTimer = 0;
       this.boss.summonTimer = bCfg.summonInterval;
-      this.boss.attackTimer = bCfg.attackInterval;
+      this.boss.attackTimer = this.isBountyMode ? 1.15 : Math.min(1.25, bCfg.attackInterval);
       this.boss.telegraphTimer = 0;
       this.boss.aimX = this.squadX;
       this.boss.aimY = this.squadY;
+      this.boss.attackCycle = 0;
+      this.boss.bountyPhase = 1;
+      this.boss.demonTier = chapter;
       this.events.push('BOSS_WARNING', ROAD_CENTER, targetY, hp);
     }
   }
@@ -1584,7 +1689,8 @@ export class CombatWorld {
     const fy = this.squadY + frog.offsetY - 14;
     const effAtk = this.softCapMult(this.runAtkMult);
     const dmgScale = effAtk * overloadMult * this.tuners.playerDmgMult * this.runFinalDmgMult;
-    const captainMult = frog === this.frogs[0] ? this.lineupSynergy.captainDmgMult : 1.0;
+    // Captain bonus genuinely applies teamwide as promised in Codex/Lineup UI!
+    const captainMult = this.lineupSynergy.captainDmgMult;
     const heroAura = frog.type !== 'basic' ? this.runHeroAuraMult : 1.0;
     const rawDmg = baseDmg * getHeroDamageMult(this.save, frog.type) * dmgScale * captainMult * heroAura;
     frog.recoil = 1.0;
@@ -1875,8 +1981,8 @@ export class CombatWorld {
     if (target.chillTimer > 0 && this.rogueFrostStacks > 0) {
       finalDmg *= 1 + 0.25 * this.rogueFrostStacks;
     }
-    if (this.gearBonuses.frostDuration > 0 || this.rogueFrostStacks > 0) {
-      target.chillTimer = Math.max(target.chillTimer, Math.max(1.8, this.gearBonuses.frostDuration));
+    if (this.gearBonuses.frostDuration > 0 || this.rogueFrostStacks > 0 || kind === 'astro') {
+      target.chillTimer = Math.max(target.chillTimer, Math.max(kind === 'astro' ? 2.1 : 1.8, this.gearBonuses.frostDuration));
     }
 
     if (isMonster) {
@@ -1904,35 +2010,42 @@ export class CombatWorld {
 
     const triggerThunder =
       kind === 'wizard' ||
-      (this.rogueThunderStacks > 0 && this.rng.nextFloat() < Math.min(0.75, 0.32 * this.rogueThunderStacks));
+      (this.rogueThunderStacks > 0 && this.rng.nextFloat() < Math.min(0.78, 0.3 * this.rogueThunderStacks));
 
-    if (kind === 'devil') {
-      const dCfg = ConfigRegistry.bundle.heroes.devil;
-      target.burnTimer = 2.2;
-      this.events.push('AOE_RING', target.x, target.y, dCfg.aoeRadius, false, 'devil');
-      const aoeDmg = finalDmg * dCfg.aoeMult;
-      const r2 = dCfg.aoeRadius * dCfg.aoeRadius;
+    if (kind === 'devil' || kind === 'astro') {
+      const aCfg = ConfigRegistry.bundle.heroes[kind];
+      if (kind === 'devil') {
+        target.burnTimer = 2.2;
+        this.events.push('AOE_RING', target.x, target.y, aCfg.aoeRadius, false, 'devil');
+      } else {
+        this.events.push('FROST_RING', target.x, target.y, aCfg.aoeRadius, false, 'astro');
+      }
+      const aoeDmg = finalDmg * aCfg.aoeMult;
+      const r2 = aCfg.aoeRadius * aCfg.aoeRadius;
+      const effBossMult = this.getEffectiveBossDmgMult();
       for (const m of this.monsters) {
         if (m.active && m.id !== target.id && m.hp > 0) {
           const dx = m.x - target.x;
           const dy = m.y - target.y;
           if (dx * dx + dy * dy <= r2) {
-            const mAoe = m.trait !== 'none' ? aoeDmg * this.lineupSynergy.bossDmgMult : aoeDmg;
+            const mAoe = m.trait !== 'none' ? aoeDmg * effBossMult : aoeDmg;
             this.recordLiveDamage(Math.max(0, Math.min(m.hp, mAoe)));
             m.hp -= mAoe;
             m.hitFlash = 0.08;
-            m.burnTimer = 2.0;
+            if (kind === 'devil') m.burnTimer = 2.0;
+            else m.chillTimer = Math.max(m.chillTimer, 2.0);
           }
         }
       }
       if (isMonster && this.boss.active && this.boss.hp > 0 && this.boss.id !== target.id) {
         const dx = this.boss.x - target.x;
         const dy = this.boss.y - target.y;
-        const br = dCfg.aoeRadius + this.boss.radius;
+        const br = aCfg.aoeRadius + this.boss.radius;
         if (dx * dx + dy * dy <= br * br) {
-          this.applyBossDamage(aoeDmg * this.lineupSynergy.bossDmgMult);
+          this.applyBossDamage(aoeDmg * effBossMult);
           this.boss.hitFlash = 0.08;
-          this.boss.burnTimer = 2.0;
+          if (kind === 'devil') this.boss.burnTimer = 2.0;
+          else this.boss.chillTimer = Math.max(this.boss.chillTimer, 1.8);
         }
       }
     }
@@ -1974,7 +2087,7 @@ export class CombatWorld {
         }
 
         if (bestMon) {
-          const monArc = bestMon.trait !== 'none' ? arcDmg * this.lineupSynergy.bossDmgMult : arcDmg;
+          const monArc = bestMon.trait !== 'none' ? arcDmg * this.getEffectiveBossDmgMult() : arcDmg;
           this.recordLiveDamage(Math.max(0, Math.min(bestMon.hp, monArc)));
           bestMon.hp -= monArc;
           bestMon.hitFlash = 0.085;
@@ -1984,7 +2097,7 @@ export class CombatWorld {
           if (jump === 0) h1 = bestMon.id;
           else if (jump === 1) h2 = bestMon.id;
         } else if (bestBoss) {
-          const bossArc = isMonster ? arcDmg * this.lineupSynergy.bossDmgMult : arcDmg;
+          const bossArc = isMonster ? arcDmg * this.getEffectiveBossDmgMult() : arcDmg;
           this.applyBossDamage(bossArc);
           this.boss.hitFlash = 0.085;
           this.events.push(
@@ -2069,33 +2182,33 @@ export class CombatWorld {
     }
   }
 
-  private damageSquad(hitX: number, hitY: number): void {
+  private damageSquad(hitX: number, hitY: number, dmgUnits = 1): void {
     if (this.invulnTimer > 0) return;
+    // Never kill the player on the exact frame the Boss already hit 0 HP!
+    if (this.boss.active && !this.isBountyMode && this.boss.hp <= 0) return;
+    let remaining = Math.max(1, Math.round(dmgUnits));
     if (this.shieldCharges > 0) {
-      this.shieldCharges--;
-      this.invulnTimer = 0.45;
+      const blocked = Math.min(this.shieldCharges, remaining);
+      this.shieldCharges -= blocked;
+      remaining -= blocked;
       this.events.push('SHIELD_BLOCKED', this.squadX, this.squadY, this.shieldCharges);
-      return;
+      if (remaining <= 0) {
+        this.invulnTimer = 0.34;
+        return;
+      }
     }
-    this.invulnTimer = 0.38;
-    this.events.push('SQUAD_HURT', hitX, hitY, 1);
-    this.removeFrogs(1);
+    this.invulnTimer = remaining >= 2 ? 0.36 : 0.28;
+    this.events.push('SQUAD_HURT', hitX, hitY, remaining);
+    this.removeFrogs(remaining);
   }
 
   public step(dt = FIXED_DT): void {
     if (this.isFinished) return;
-    this.time += dt;
-    if (this.isBountyMode && this.time >= this.bountyTimeLimit) {
-      this.finishRun(true);
-      return;
-    }
-    if (this.invulnTimer > 0) this.invulnTimer -= dt;
-    if (this.overdriveTimer > 0) this.overdriveTimer = Math.max(0, this.overdriveTimer - dt);
     if (this.memeUltCutinTimer > 0) this.memeUltCutinTimer = Math.max(0, this.memeUltCutinTimer - dt);
     if (this.memeUltWaveTimer > 0) this.memeUltWaveTimer = Math.max(0, this.memeUltWaveTimer - dt);
     if (this.memeUltFreezeTimer > 0) this.memeUltFreezeTimer = Math.max(0, this.memeUltFreezeTimer - dt);
 
-    // Hold victory screen briefly so Ultimate cut-in climax finishes cleanly after one-shotting Boss!
+    // Hold victory screen briefly so Boss shatter explosion & Ultimate climax finish cleanly!
     if (this.bossVictoryDelayTimer > 0) {
       this.bossVictoryDelayTimer = Math.max(0, this.bossVictoryDelayTimer - dt);
       if (this.bossVictoryDelayTimer <= 0) {
@@ -2104,7 +2217,7 @@ export class CombatWorld {
       return;
     }
 
-    // Play Ultimate Cut-In Animation FIRST (0.68s dramatic freeze), THEN launch 3 staggered on-map bombardment waves!
+    // Play Ultimate Cut-In Animation FIRST (0.68s dramatic freeze — does NOT burn Bounty countdown!), THEN launch 3 waves!
     if (this.memeUltPendingImpactTimer > 0) {
       this.memeUltPendingImpactTimer = Math.max(0, this.memeUltPendingImpactTimer - dt);
       if (this.memeUltPendingImpactTimer <= 0) {
@@ -2122,6 +2235,14 @@ export class CombatWorld {
       }
     }
 
+    this.time += dt;
+    if (this.isBountyMode && this.time >= this.bountyTimeLimit) {
+      this.finishRun(true);
+      return;
+    }
+    if (this.invulnTimer > 0) this.invulnTimer -= dt;
+    if (this.overdriveTimer > 0) this.overdriveTimer = Math.max(0, this.overdriveTimer - dt);
+
     // Passive Ultimate skill charge (boosted 1.25x if squad has at least one mecha Naiwa!)
     this.addUltCharge(2.6 * dt, true);
 
@@ -2131,6 +2252,26 @@ export class CombatWorld {
     this.squadY += (this.targetY - this.squadY) * follow;
 
     this.spawnTimelineEvents();
+
+    // Fixed 2-Milestone Supply Draft (35% & 75% stage progress; 14s & 28s in Bounty):
+    // Zero early-game spam, zero back-to-back popups, and never interrupts an active Boss fight!
+    if (this.pendingDraftChoices.length === 0) {
+      const dur = Math.max(1, this.isBountyMode ? this.bountyTimeLimit : this.stage.duration);
+      const progress = Math.min(1, this.time / dur);
+      this.runXp = Math.round(progress * 100);
+      this.nextLevelXp = 100;
+      const milestones = this.isBountyMode ? [0.31, 0.62] : this.supplyMilestonePcts;
+      const allowDuringBoss = this.isBountyMode;
+      if (
+        this.supplyMilestonesClaimed < milestones.length &&
+        progress >= milestones[this.supplyMilestonesClaimed] &&
+        (allowDuringBoss || !this.boss.active)
+      ) {
+        this.supplyMilestonesClaimed++;
+        this.runLevel = 1 + this.supplyMilestonesClaimed;
+        this.rollRogueDraftChoices();
+      }
+    }
 
     // 1. Frogs fire (Fix 1: frame-remainder-preserving timer!) & shield pulse
     const baseDmg = getBaseDamage(this.save) * this.gearBonuses.atkMult * this.lineupSynergy.atkMult;
@@ -2327,13 +2468,17 @@ export class CombatWorld {
         continue;
       }
 
-      // Barrels
-      for (const br of this.barrels) {
+      // Barrels (with per-bullet hit de-duplication so piercing shots never multi-hit one barrel!)
+      for (let bi = 0; bi < this.barrels.length; bi++) {
+        const br = this.barrels[bi];
         if (!br.active) continue;
+        const barrelHitId = -(bi + 2000);
+        if (this.bulletAlreadyHit(b, barrelHitId)) continue;
         const rad = br.radius + b.radius;
         const dx = b.x - br.x;
         const dy = b.y - br.y;
         if (dx * dx + dy * dy <= rad * rad) {
+          this.recordBulletHit(b, barrelHitId);
           this.recordLiveDamage(Math.max(0, Math.min(br.hp, b.dmg)));
           br.hp -= b.dmg;
           br.hitFlash = 0.08;
@@ -2448,7 +2593,7 @@ export class CombatWorld {
           const dx = m.x - cz.x;
           const dy = m.y - cz.y;
           if (dx * dx + dy * dy <= r * r) {
-            const mTick = m.trait !== 'none' ? tickDmg * this.lineupSynergy.bossDmgMult : tickDmg;
+            const mTick = m.trait !== 'none' ? tickDmg * this.getEffectiveBossDmgMult() : tickDmg;
             this.recordLiveDamage(Math.min(m.hp, mTick));
             m.hp -= mTick;
             m.burnTimer = Math.max(m.burnTimer, 0.3);
@@ -2460,7 +2605,7 @@ export class CombatWorld {
           const dx = this.boss.x - cz.x;
           const dy = this.boss.y - cz.y;
           if (dx * dx + dy * dy <= r * r) {
-            const bossTick = tickDmg * this.lineupSynergy.bossDmgMult;
+            const bossTick = tickDmg * this.getEffectiveBossDmgMult();
             this.applyBossDamage(bossTick);
             this.boss.burnTimer = Math.max(this.boss.burnTimer, 0.3);
             this.events.push(
@@ -2547,15 +2692,18 @@ export class CombatWorld {
       if (br.y > PLAYFIELD_H + 55) br.active = false;
     }
 
-    // 8. Advance Monsters (Traits: splitter, treasure lateral weave, chili 35% slow, frost slow & burn DOT)
+    // 8. Advance Monsters (v4.7: 4 Attack Archetypes — Homing Orbs, Spread Shooters, Lock-On Chargers, Death Blast Rings!)
+    const effBossMult = this.getEffectiveBossDmgMult();
     const burnDps =
       baseDmg *
       ConfigRegistry.bundle.heroes.devil.burnDpsMult *
       this.softCapMult(this.runAtkMult) *
       overloadMult *
-      this.tuners.playerDmgMult;
-    const chillSlowPct = Math.max(this.gearBonuses.frostSlowPct, this.rogueFrostStacks > 0 ? 0.38 : 0);
+      this.tuners.playerDmgMult *
+      this.runFinalDmgMult;
+    const chillSlowPct = Math.max(this.gearBonuses.frostSlowPct, this.rogueFrostStacks > 0 ? 0.42 : 0);
     const hasChef = this.hasHeroInSquad('chef');
+    const effStage = this.isBountyMode || this.stage.id >= 9000 ? this.save.unlockedStage : this.stage.id;
 
     for (let mi = 0; mi < this.monsters.length; mi++) {
       const m = this.monsters[mi];
@@ -2580,28 +2728,101 @@ export class CombatWorld {
         moveMult *= this.activeUltimateId === 'glance' ? 0.12 : 0.35;
       }
 
-      m.y += m.speed * moveMult * dt;
-      if (m.trait === 'treasure' || m.lateralVx !== 0) {
-        const latMult = this.memeUltFreezeTimer > 0 ? (this.activeUltimateId === 'glance' ? 0.12 : 0.35) : 1.0;
-        m.x += m.lateralVx * latMult * dt;
-        if (m.x <= ROAD_LEFT + 22) {
-          m.x = ROAD_LEFT + 22;
-          m.lateralVx = Math.abs(m.lateralVx || 112);
-        } else if (m.x >= ROAD_RIGHT - 22) {
-          m.x = ROAD_RIGHT - 22;
-          m.lateralVx = -Math.abs(m.lateralVx || 112);
+      // Archetype C: Lock-on Dash Chargers (beetle / monkey_imp, active from Stage 2+)
+      const isDasher = (m.type === 'beetle' || m.type === 'monkey_imp') && !m.isSplitChild && effStage >= 2;
+      if (isDasher && m.dashState === 0 && m.y >= 135 && m.y <= 320 && this.memeUltFreezeTimer <= 0) {
+        m.attackTimer -= dt;
+        if (m.attackTimer <= 0) {
+          m.dashState = 1;
+          m.dashTimer = 0.56;
+          m.aimX = this.squadX;
+          m.aimY = this.squadY;
+        }
+      }
+
+      if (m.dashState === 1) {
+        // Telegraphing lock-on red line before high-speed lunge!
+        m.dashTimer -= dt;
+        m.y += m.speed * 0.18 * moveMult * dt;
+        if (m.dashTimer <= 0) {
+          m.dashState = 2;
+          const dx = m.aimX - m.x;
+          const dy = Math.max(60, m.aimY - m.y);
+          const len = Math.sqrt(dx * dx + dy * dy) || 1;
+          const dashSpd = Math.min(370, m.speed * 2.45);
+          m.dashVx = (dx / len) * dashSpd;
+          m.dashVy = (dy / len) * dashSpd;
+        }
+      } else if (m.dashState === 2) {
+        m.x += m.dashVx * moveMult * dt;
+        m.y += m.dashVy * moveMult * dt;
+        if (m.x < ROAD_LEFT + 16) m.x = ROAD_LEFT + 16;
+        else if (m.x > ROAD_RIGHT - 16) m.x = ROAD_RIGHT - 16;
+      } else {
+        m.y += m.speed * moveMult * dt;
+        if (m.trait === 'treasure' || m.lateralVx !== 0) {
+          const latMult = this.memeUltFreezeTimer > 0 ? (this.activeUltimateId === 'glance' ? 0.12 : 0.35) : 1.0;
+          m.x += m.lateralVx * latMult * dt;
+          if (m.x <= ROAD_LEFT + 22) {
+            m.x = ROAD_LEFT + 22;
+            m.lateralVx = Math.abs(m.lateralVx || 112);
+          } else if (m.x >= ROAD_RIGHT - 22) {
+            m.x = ROAD_RIGHT - 22;
+            m.lateralVx = -Math.abs(m.lateralVx || 112);
+          }
+        }
+      }
+
+      // Archetype A & B: Ranged Homing Casters & Spread Shooters (Stage 2+ so Stage 1 stays clean onboarding!)
+      if (!m.isSplitChild && effStage >= 2 && m.y >= 72 && m.y <= 430 && this.memeUltFreezeTimer <= 0) {
+        const isHomingCaster = m.type === 'void_cultist' || m.type === 'frost_crystal';
+        const isSpreadShooter = m.type === 'shroom' || m.type === 'pirate_bandit' || m.type === 'cyber_drone';
+        if (isHomingCaster || isSpreadShooter) {
+          m.attackTimer -= dt * moveMult;
+          if (m.attackTimer <= 0) {
+            const cdScale = Math.max(0.72, 1.0 - effStage * 0.003);
+            if (isHomingCaster) {
+              m.attackTimer = (2.8 + this.rng.nextFloat() * 0.8) * cdScale;
+              const spd = Math.min(240, 172 + effStage * 0.7);
+              this.fireBossProjectile(
+                m.x,
+                m.y + m.radius,
+                this.squadX,
+                this.squadY,
+                spd,
+                7,
+                0,
+                'homing',
+                1,
+                1.65,
+                2.55,
+                true
+              );
+            } else {
+              m.attackTimer = (2.6 + this.rng.nextFloat() * 0.9) * cdScale;
+              const spd = Math.min(285, 200 + effStage * 0.85);
+              if (effStage >= 8 || m.type === 'cyber_drone') {
+                this.fireBossProjectile(m.x, m.y + m.radius, this.squadX - 54, this.squadY, spd * 0.95, 6, 0, 'spore', 1, 0, 0, true);
+                this.fireBossProjectile(m.x, m.y + m.radius, this.squadX, this.squadY, spd, 6, 0, 'spore', 1, 0, 0, true);
+                this.fireBossProjectile(m.x, m.y + m.radius, this.squadX + 54, this.squadY, spd * 0.95, 6, 0, 'spore', 1, 0, 0, true);
+              } else {
+                this.fireBossProjectile(m.x, m.y + m.radius, this.squadX - 36, this.squadY, spd, 6, 0, 'spore', 1, 0, 0, true);
+                this.fireBossProjectile(m.x, m.y + m.radius, this.squadX + 36, this.squadY, spd, 6, 0, 'spore', 1, 0, 0, true);
+              }
+            }
+          }
         }
       }
 
       if (m.hitFlash > 0) m.hitFlash -= dt;
       if (m.burnTimer > 0) {
         m.burnTimer -= dt;
-        const dot = burnDps * dt * (m.trait !== 'none' ? this.lineupSynergy.bossDmgMult : 1.0);
+        const dot = burnDps * dt * (m.trait !== 'none' ? effBossMult : 1.0);
         this.recordLiveDamage(Math.max(0, Math.min(m.hp, dot)));
         m.hp -= dot;
       }
       if (this.memeUltFreezeTimer > 0 && this.activeUltimateId === 'stare') {
-        const stareDot = burnDps * 0.35 * dt * (m.trait !== 'none' ? this.lineupSynergy.bossDmgMult : 1.0);
+        const stareDot = burnDps * 0.35 * dt * (m.trait !== 'none' ? effBossMult : 1.0);
         this.recordLiveDamage(Math.max(0, Math.min(m.hp, stareDot)));
         m.hp -= stareDot;
       }
@@ -2630,38 +2851,42 @@ export class CombatWorld {
         if (m.trait === 'splitter' && !m.isSplitChild) {
           this.spawnSplitChild(m, m.x - 16);
           this.spawnSplitChild(m, m.x + 16);
+          // Archetype D: Suicide fiery warning blast ring on death (Stage 4+)
+          if (effStage >= 4 && m.y > 120 && m.y < PLAYFIELD_H - 90) {
+            this.spawnEnemyHazard('meteor_ring', m.x, m.y, 0, 56, 1, 0.52, 0.22);
+          }
         }
 
-        const xpGain = Math.max(2, Math.round(4 * this.gearBonuses.xpGainMult));
-        this.runXp += xpGain;
+        // Shroom death 4-way diagonal toxic spores (Stage 5+)
+        if (m.type === 'shroom' && !m.isSplitChild && effStage >= 5 && m.y > 90 && m.y < PLAYFIELD_H - 120) {
+          const sp = 185;
+          this.fireBossProjectile(m.x, m.y, m.x - 70, m.y + 70, sp, 6, 0, 'spore', 1, 0, 0, true);
+          this.fireBossProjectile(m.x, m.y, m.x + 70, m.y + 70, sp, 6, 0, 'spore', 1, 0, 0, true);
+          this.fireBossProjectile(m.x, m.y, m.x - 90, m.y + 30, sp, 6, 0, 'spore', 1, 0, 0, true);
+          this.fireBossProjectile(m.x, m.y, m.x + 90, m.y + 30, sp, 6, 0, 'spore', 1, 0, 0, true);
+        }
+
         this.events.push('MONSTER_KILLED', m.x, m.y, m.coins);
-        this.events.push('XP_GAINED', m.x, m.y, xpGain);
-
-        if (this.pendingDraftChoices.length === 0 && this.runXp >= this.nextLevelXp && this.runLevel < 7) {
-          this.runXp -= this.nextLevelXp;
-          this.runLevel++;
-          this.nextLevelXp = Math.round(this.nextLevelXp * 1.45 + 10);
-          this.rollRogueDraftChoices();
-        }
         continue;
       }
       if (Math.abs(m.y - this.squadY) < m.radius + 20 && Math.abs(m.x - this.squadX) < m.radius + 38) {
         m.active = false;
-        this.damageSquad(m.x, m.y);
+        const contactDmg = m.dashState === 2 ? 2 : 1;
+        this.damageSquad(m.x, m.y, contactDmg);
         if (this.isFinished) return;
         continue;
       }
       if (m.y > PLAYFIELD_H + 45) m.active = false;
     }
 
-    // 9. Advance Boss (with <45% HP Enrage Micro-Phase, Frost Slow & All 10 Dark Corrupted Hero Boss Patterns!)
+    // 9. Advance Boss (v4.7 Bullet-Hell Multi-Pattern AI + Escalating 4-Phase Bounty Demon King!)
     if (this.boss.active) {
       const bs = this.boss;
       const bCfg = ConfigRegistry.bundle.bosses[bs.bossId];
       if (bs.hitFlash > 0) bs.hitFlash -= dt;
       if (bs.burnTimer > 0) {
         bs.burnTimer -= dt;
-        const dot = burnDps * dt * this.lineupSynergy.bossDmgMult;
+        const dot = burnDps * dt * effBossMult;
         this.applyBossDamage(dot);
       }
       let bossChillMult = 1.0;
@@ -2672,7 +2897,7 @@ export class CombatWorld {
       if (this.memeUltFreezeTimer > 0) {
         bossChillMult *= this.activeUltimateId === 'glance' ? 0.35 : 0.55;
         if (this.activeUltimateId === 'stare') {
-          const stareBossDot = burnDps * 0.35 * dt * this.lineupSynergy.bossDmgMult;
+          const stareBossDot = burnDps * 0.35 * dt * effBossMult;
           this.applyBossDamage(stareBossDot);
         }
       }
@@ -2682,6 +2907,7 @@ export class CombatWorld {
         bs.active = false;
         // Clear all remaining hazards/projectiles/minions so player is 100% safe during the Boss shatter buffer!
         for (const bp of this.bossProjectiles) bp.active = false;
+        for (const eh of this.enemyHazards) eh.active = false;
         for (const m of this.monsters) {
           if (m.active) {
             m.active = false;
@@ -2698,21 +2924,37 @@ export class CombatWorld {
         return;
       }
 
-      const shouldEnrage = this.isBountyMode
-        ? !bs.enraged && this.time >= 24.0
-        : !bs.enraged && bs.hp <= bs.maxHp * bCfg.enrageHpPct;
-      if (shouldEnrage) {
-        bs.enraged = true;
-        this.events.push('BOSS_ENRAGED', bs.x, bs.y, bs.hp);
+      // Escalating 4-Phase Demon King in Bounty Mode (scales with time AND demonTier Lv.1..10!)
+      if (this.isBountyMode) {
+        const nextPhase: 1 | 2 | 3 | 4 =
+          this.time >= 35 ? 4 : this.time >= 23 ? 3 : this.time >= 11 ? 2 : 1;
+        if (nextPhase > bs.bountyPhase) {
+          bs.bountyPhase = nextPhase;
+          if (nextPhase >= 2) bs.enraged = true;
+          this.events.push('BOSS_ENRAGED', bs.x, bs.y, nextPhase);
+          // Immediate dramatic phase-shift radial burst!
+          this.fireBossSpiralCurtain(bs, 8 + nextPhase * 2, bCfg.projSpeed * 0.86, nextPhase >= 3 && bs.demonTier >= 3 ? 2 : 1);
+        }
+      } else {
+        const shouldEnrage = !bs.enraged && bs.hp <= bs.maxHp * bCfg.enrageHpPct;
+        if (shouldEnrage) {
+          bs.enraged = true;
+          this.events.push('BOSS_ENRAGED', bs.x, bs.y, bs.hp);
+          // Immediate Enrage shockwave spiral!
+          this.fireBossSpiralCurtain(bs, 10, bCfg.projSpeed * 0.88, 2);
+        }
       }
 
-      const spdMult = (bs.enraged ? bCfg.enrageSpeedMult : 1.0) * bossChillMult;
-      const atkMult = bs.enraged ? bCfg.enrageAttackMult : 1.0;
+      const demonTierBoost = this.isBountyMode
+        ? 1 + (bs.demonTier - 1) * 0.045 + (bs.bountyPhase - 1) * 0.11
+        : 1.0;
+      const spdMult = (bs.enraged ? bCfg.enrageSpeedMult : 1.0) * bossChillMult * (this.isBountyMode ? 1 + (bs.bountyPhase - 1) * 0.08 : 1);
+      const atkMult = (bs.enraged ? Math.min(1.42, bCfg.enrageAttackMult) : 1.0) * demonTierBoost;
       const baseAnchorY = this.isBountyMode ? 148 : 155;
 
       if (!this.bossEntered) {
         bs.targetY = baseAnchorY;
-        bs.y += 104 * dt;
+        bs.y += 165 * dt;
         if (bs.y >= baseAnchorY) {
           bs.y = baseAnchorY;
           this.bossEntered = true;
@@ -2721,7 +2963,7 @@ export class CombatWorld {
       } else {
         this.bossMarchY += bs.speed * spdMult * dt;
         if (bs.enraged) {
-          bs.targetY = baseAnchorY + Math.sin(this.time * 1.9) * (this.isBountyMode ? 24 : 52);
+          bs.targetY = baseAnchorY + Math.sin(this.time * 1.9) * (this.isBountyMode ? 28 : 52);
           const desiredY = Math.max(
             108,
             Math.min(PLAYFIELD_H - 36, this.bossMarchY + (bs.targetY - baseAnchorY))
@@ -2746,12 +2988,13 @@ export class CombatWorld {
         if (bs.summonTimer <= 0) {
           bs.summonTimer = bCfg.summonInterval;
           const lane: 0 | 1 = this.rng.nextFloat() < 0.5 ? 0 : 1;
-          for (let s = 0; s < bCfg.summonCount; s++) {
+          const sumCnt = bCfg.summonCount + (bs.enraged ? 1 : 0);
+          for (let s = 0; s < sumCnt; s++) {
             this.spawnMonster(
               bCfg.summonType,
               lane,
               this.stage.summonHp,
-              (s - 0.5) * 32,
+              (s - (sumCnt - 1) * 0.5) * 30,
               bs.y + 34
             );
           }
@@ -2773,11 +3016,11 @@ export class CombatWorld {
         }
       }
 
-      // 2D Boss Body Contact Damage (allows kiting & flanking!) + Bottom Defense Breach Check
+      // 2D Boss Body Contact Damage (Heavy Boss Body Slam = 2 frogs!) + Bottom Defense Breach Check
       const bDx = bs.x - this.squadX;
       const bDy = bs.y - this.squadY;
       if (bDx * bDx + bDy * bDy <= (bs.radius + 26) * (bs.radius + 26)) {
-        this.damageSquad(bs.x, bs.y);
+        this.damageSquad(bs.x, bs.y, bs.enraged ? 3 : 2);
         if (this.isFinished) return;
       }
       if (bs.y + bs.radius >= PLAYFIELD_H - 34) {
@@ -2786,9 +3029,25 @@ export class CombatWorld {
       }
     }
 
-    // 10. Boss Projectiles (Bouncing cauldron orbs + True 2D Squad Position Collision!)
+    // 10. Enemy & Boss Projectiles (Homing Missiles + Bouncing Orbs + Full-Screen Curtains + Tiered Damage!)
     for (const bp of this.bossProjectiles) {
       if (!bp.active) continue;
+
+      // Smooth Homing Missile guidance toward squad!
+      if (bp.homingTimer > 0) {
+        bp.homingTimer -= dt;
+        const speed = Math.sqrt(bp.vx * bp.vx + bp.vy * bp.vy) || 200;
+        const curAng = Math.atan2(bp.vy, bp.vx);
+        const desAng = Math.atan2(this.squadY - bp.y, this.squadX - bp.x);
+        let diff = desAng - curAng;
+        while (diff > Math.PI) diff -= Math.PI * 2;
+        while (diff < -Math.PI) diff += Math.PI * 2;
+        const maxTurn = bp.turnRate * dt;
+        const newAng = curAng + Math.max(-maxTurn, Math.min(maxTurn, diff));
+        bp.vx = Math.cos(newAng) * speed;
+        bp.vy = Math.sin(newAng) * speed;
+      }
+
       bp.x += bp.vx * dt;
       bp.y += bp.vy * dt;
 
@@ -2804,14 +3063,55 @@ export class CombatWorld {
         }
       }
 
-      if (Math.abs(bp.x - this.squadX) < 26 + bp.radius && Math.abs(bp.y - this.squadY) < 16 + bp.radius) {
+      if (Math.abs(bp.x - this.squadX) < 24 + bp.radius && Math.abs(bp.y - this.squadY) < 16 + bp.radius) {
         bp.active = false;
-        this.damageSquad(bp.x, bp.y);
+        this.damageSquad(bp.x, bp.y, bp.damage);
         if (this.isFinished) return;
         continue;
       }
-      if (bp.y > PLAYFIELD_H + 35 || bp.y < -35 || bp.x < -16 || bp.x > PLAYFIELD_W + 16) {
+      if (bp.y > PLAYFIELD_H + 40 || bp.y < -40 || bp.x < -22 || bp.x > PLAYFIELD_W + 22) {
         bp.active = false;
+      }
+    }
+
+    // 10B. Full-Screen Telegraphed Enemy Arena Hazards (Crimson Laser Columns / Cross Beams / Meteor Blast Rings!)
+    for (const eh of this.enemyHazards) {
+      if (!eh.active) continue;
+      if (eh.telegraphTimer > 0) {
+        eh.telegraphTimer -= dt;
+        if (eh.telegraphTimer <= 0) {
+          eh.activeTimer = eh.maxActive;
+          eh.hitCooldown = 0;
+          if (eh.kind === 'meteor_ring') {
+            this.events.push('EXPLOSION', eh.x, eh.y, eh.radius, true);
+          } else {
+            this.events.push('AOE_RING', eh.x, eh.y, 90, true, 'devil');
+          }
+        }
+        continue;
+      }
+      eh.activeTimer -= dt;
+      if (eh.hitCooldown > 0) eh.hitCooldown -= dt;
+      if (eh.hitCooldown <= 0) {
+        let hit = false;
+        if (eh.kind === 'laser_col') {
+          hit = Math.abs(this.squadX - eh.x) <= eh.width * 0.5 + 16;
+        } else if (eh.kind === 'laser_row') {
+          hit = Math.abs(this.squadY - eh.y) <= eh.width * 0.5 + 14;
+        } else {
+          const dx = this.squadX - eh.x;
+          const dy = this.squadY - eh.y;
+          const rr = eh.radius + 16;
+          hit = dx * dx + dy * dy <= rr * rr;
+        }
+        if (hit) {
+          eh.hitCooldown = 0.45;
+          this.damageSquad(this.squadX, this.squadY, eh.damage);
+          if (this.isFinished) return;
+        }
+      }
+      if (eh.activeTimer <= 0) {
+        eh.active = false;
       }
     }
 
@@ -2831,6 +3131,84 @@ export class CombatWorld {
   }
 
   private executeBossAttack(bs: BossState, projSpeed: number): void {
+    const cycle = bs.attackCycle % 3;
+    bs.attackCycle++;
+
+    const chapter = this.isBountyMode
+      ? Math.max(1, Math.min(10, this.stage.id - 9100))
+      : Math.max(
+          1,
+          Math.min(10, Math.ceil((this.stage.id >= 9000 ? this.save.unlockedStage : this.stage.id) / 10))
+        );
+    const bountyScale = this.isBountyMode ? 1 + (bs.demonTier - 1) * 0.045 + (bs.bountyPhase - 1) * 0.09 : 1.0;
+    const effSpd = projSpeed * Math.min(1.45, bountyScale);
+    const heavyDmg = this.isBountyMode
+      ? bs.demonTier >= 8
+        ? 4
+        : bs.demonTier >= 4 || (bs.demonTier >= 2 && bs.bountyPhase >= 4)
+          ? 3
+          : 2
+      : bs.enraged && chapter >= 4
+        ? 3
+        : chapter >= 2 || bs.enraged
+          ? 2
+          : 1;
+
+    // Cycle 1: Full-Screen 360° Spiral Bullet-Hell Curtain + Homing Tracking Missiles!
+    if (cycle === 1) {
+      const spiralCount = this.isBountyMode
+        ? Math.min(20, 10 + bs.bountyPhase * 2 + Math.floor(bs.demonTier * 0.4))
+        : this.stage.id === 1
+          ? 7
+          : Math.min(16, 8 + Math.floor(chapter * 0.65) + (bs.enraged ? 4 : 0));
+      this.fireBossSpiralCurtain(bs, spiralCount, effSpd * 0.78, Math.max(1, heavyDmg - 1));
+      const homingCnt = this.isBountyMode
+        ? Math.min(4, 1 + Math.ceil(bs.bountyPhase * 0.75))
+        : this.stage.id === 1
+          ? 0
+          : bs.enraged || chapter >= 3
+            ? 2
+            : 1;
+      if (homingCnt > 0) {
+        this.fireBossHomingSalvo(bs, homingCnt, effSpd * 0.72, Math.min(3, heavyDmg));
+      }
+      if (this.isBountyMode && bs.bountyPhase >= 3) {
+        // Phase 3-4 Demon King layers Meteor Rings on top of the Spiral Curtain!
+        this.fireBossFullScreenHazard(bs, 'meteor_ring', heavyDmg);
+      }
+      return;
+    }
+
+    // Cycle 2: Full-Screen Telegraphed Laser Columns / Targeted Meteor Blast Grid + Flanking Curtain!
+    if (cycle === 2) {
+      if (this.stage.id === 1 && !this.isBountyMode) {
+        // Stage 1 introduces 2 clean readable laser columns without overlapping bullet walls
+        this.fireBossFullScreenHazard(bs, 'laser_col', 1);
+        return;
+      }
+      const useLaser = bs.attackCycle % 2 === 0 || (this.isBountyMode && bs.bountyPhase >= 3);
+      this.fireBossFullScreenHazard(bs, useLaser ? 'laser_col' : 'meteor_ring', heavyDmg);
+      if (this.isBountyMode && bs.bountyPhase >= 4) {
+        // Final Phase 4 Demon King: Staggered Cross-screen Laser -> Meteor Rings (+0.55s) + Homing Missiles (fierce yet fair!)
+        this.fireBossFullScreenHazard(bs, 'meteor_ring', heavyDmg, 0.55);
+        this.fireBossHomingSalvo(bs, 2, effSpd * 0.72, heavyDmg);
+      } else if (bs.enraged || this.isBountyMode) {
+        // Layered flanking curtain while lasers/meteors telegraph!
+        const fan = [-115, -55, 55, 115];
+        for (const ox of fan) {
+          this.fireBossProjectile(bs.x, bs.y + 34, bs.aimX + ox, bs.aimY, effSpd * 0.88, 9, 0, 'heavy', Math.min(2, heavyDmg));
+        }
+      }
+      return;
+    }
+
+    // Cycle 0: Upgraded Signature Boss Barrage + Extra Homing Threat when Enraged/High Chapter!
+    if (bs.enraged || this.isBountyMode || chapter >= 3) {
+      this.fireBossHomingSalvo(bs, this.isBountyMode && bs.bountyPhase >= 3 ? 2 : 1, effSpd * 0.72, Math.min(2, heavyDmg));
+    }
+    const baseProjDmg = Math.min(2, heavyDmg);
+    projSpeed = effSpd;
+    void baseProjDmg;
     switch (bs.bossId) {
       case 'dark_angel': {
         // Fallen Blood-Moon Angel: Wide Feather Fan Barrage (4-way / 5-way enraged)
@@ -3078,6 +3456,129 @@ export class CombatWorld {
     }
   }
 
+  private fireBossSpiralCurtain(
+    bs: BossState,
+    count: number,
+    speed: number,
+    damage = 1
+  ): void {
+    const n = Math.max(6, Math.min(22, count));
+    const phaseOff = (bs.attackCycle * 0.41 + this.time * 0.7) % (Math.PI * 2);
+    this.events.push('AOE_RING', bs.x, bs.y + 12, 82, true, 'devil');
+    for (let i = 0; i < n; i++) {
+      const ang = phaseOff + (i / n) * Math.PI * 2;
+      const tx = bs.x + Math.cos(ang) * 180;
+      const ty = bs.y + 16 + Math.sin(ang) * 180;
+      this.fireBossProjectile(bs.x, bs.y + 16, tx, ty, speed, 8, 0, 'spiral', damage);
+    }
+  }
+
+  private fireBossHomingSalvo(
+    bs: BossState,
+    count: number,
+    speed: number,
+    damage = 2
+  ): void {
+    const n = Math.max(1, Math.min(5, count));
+    for (let i = 0; i < n; i++) {
+      const spread = (i - (n - 1) * 0.5) * 34;
+      const sx = Math.max(ROAD_LEFT + 18, Math.min(ROAD_RIGHT - 18, bs.x + spread));
+      this.fireBossProjectile(
+        sx,
+        bs.y + 28,
+        this.squadX + spread * 2.2,
+        this.squadY,
+        speed,
+        9,
+        0,
+        'homing',
+        damage,
+        2.15,
+        2.85,
+        false
+      );
+    }
+  }
+
+  private fireBossFullScreenHazard(
+    bs: BossState,
+    mode: 'laser_col' | 'meteor_ring',
+    damage = 2,
+    extraTelegraphDelay = 0
+  ): void {
+    if (mode === 'laser_col') {
+      // Spawn 2..3 full-height crimson warning laser columns across the road (always leaving >= 2 readable safe lanes!)
+      const lanes = 5;
+      const laneW = ROAD_WIDTH / lanes;
+      const safeLaneA = Math.floor(this.rng.nextFloat() * lanes);
+      const colCount = this.isBountyMode
+        ? Math.min(3, 2 + Math.floor(bs.bountyPhase * 0.4))
+        : bs.enraged
+          ? 3
+          : 2;
+      const telegraph =
+        (this.isBountyMode ? Math.max(0.76, 0.98 - bs.bountyPhase * 0.05) : 0.92) + extraTelegraphDelay;
+      let spawned = 0;
+      for (let i = 0; i < lanes && spawned < colCount; i++) {
+        const idx = (safeLaneA + 1 + i) % lanes;
+        if (idx === safeLaneA) continue;
+        if (idx === (safeLaneA + 2) % lanes && spawned >= 1) continue;
+        const cx = ROAD_LEFT + (idx + 0.5) * laneW;
+        this.spawnEnemyHazard('laser_col', cx, PLAYFIELD_H * 0.5, 42, 0, damage, telegraph, 0.4);
+        spawned++;
+      }
+      // On Enraged / Bounty Phase 3+, also sweep 1 staggered horizontal cross laser!
+      if ((this.isBountyMode && bs.bountyPhase >= 3) || (bs.enraged && this.rng.nextFloat() < 0.45)) {
+        const rowY = Math.max(340, Math.min(PLAYFIELD_H - 95, this.squadY + (this.rng.nextFloat() - 0.5) * 80));
+        this.spawnEnemyHazard('laser_row', ROAD_CENTER, rowY, 36, 0, damage, telegraph + 0.28, 0.34);
+      }
+    } else {
+      // Targeted Meteor Blast Rings: 1 locked directly onto squad + 2..5 spread across the combat zone!
+      const ringCount = this.isBountyMode
+        ? Math.min(5, 2 + bs.bountyPhase)
+        : bs.enraged
+          ? 4
+          : 3;
+      const telegraph =
+        (this.isBountyMode ? Math.max(0.78, 0.98 - bs.bountyPhase * 0.04) : 0.94) + extraTelegraphDelay;
+      this.spawnEnemyHazard('meteor_ring', this.squadX, this.squadY, 0, 54, damage, telegraph, 0.26);
+      for (let k = 1; k < ringCount; k++) {
+        const rx = ROAD_LEFT + 44 + this.rng.nextFloat() * (ROAD_WIDTH - 88);
+        const ry = 320 + this.rng.nextFloat() * (PLAYFIELD_H - 420);
+        this.spawnEnemyHazard('meteor_ring', rx, ry, 0, 52, damage, telegraph + k * 0.07, 0.26);
+      }
+    }
+  }
+
+  private spawnEnemyHazard(
+    kind: EnemyHazardKind,
+    x: number,
+    y: number,
+    width: number,
+    radius: number,
+    damage: number,
+    telegraphSec: number,
+    activeSec: number
+  ): void {
+    for (const eh of this.enemyHazards) {
+      if (!eh.active) {
+        eh.active = true;
+        eh.kind = kind;
+        eh.x = x;
+        eh.y = y;
+        eh.width = width;
+        eh.radius = radius;
+        eh.damage = Math.max(1, Math.round(damage));
+        eh.telegraphTimer = telegraphSec;
+        eh.maxTelegraph = telegraphSec;
+        eh.activeTimer = 0;
+        eh.maxActive = activeSec;
+        eh.hitCooldown = 0;
+        return;
+      }
+    }
+  }
+
   private fireBossProjectile(
     sx: number,
     sy: number,
@@ -3085,8 +3586,25 @@ export class CombatWorld {
     ty: number,
     speed: number,
     radius = 8,
-    bouncesLeft = 0
+    bouncesLeft = 0,
+    kind: EnemyProjKind = 'orb',
+    damage?: number,
+    homingTimer = 0,
+    turnRate = 2.6,
+    fromMonster = false
   ): void {
+    const effDmg =
+      damage !== undefined
+        ? Math.max(1, Math.round(damage))
+        : fromMonster
+          ? 1
+          : this.isBountyMode
+            ? this.boss.bountyPhase >= 4 || this.boss.demonTier >= 7
+              ? 3
+              : 2
+            : this.boss.enraged || this.stage.id >= 11
+              ? 2
+              : 1;
     for (const bp of this.bossProjectiles) {
       if (!bp.active) {
         const dx = tx - sx;
@@ -3099,6 +3617,11 @@ export class CombatWorld {
         bp.vy = (dy / len) * speed;
         bp.radius = radius;
         bp.bouncesLeft = bouncesLeft;
+        bp.kind = kind;
+        bp.damage = effDmg;
+        bp.homingTimer = homingTimer;
+        bp.turnRate = turnRate;
+        bp.fromMonster = fromMonster;
         return;
       }
     }
@@ -3148,7 +3671,7 @@ export class CombatWorld {
       this.runAtkMult = Math.max(0.6, this.runAtkMult + g.value / 100);
       label = `火力 ${g.value >= 0 ? '+' : ''}${g.value}%`;
     } else if (g.kind === 'spread') {
-      this.spreadLevel = Math.min(5, this.spreadLevel + 1);
+      this.spreadLevel = Math.min(6, this.spreadLevel + 1);
       label = '散射 +1道';
     } else if (g.kind === 'crit') {
       this.critBonus += g.value / 100;
@@ -3207,7 +3730,7 @@ export class CombatWorld {
       heroId = resolveSummonGateHero(this.save, rw.preferredHero);
       this.addFrogs(heroId, 1, false);
     } else if (rw.type === 'spread') {
-      this.spreadLevel = Math.min(5, this.spreadLevel + rw.value);
+      this.spreadLevel = Math.min(6, this.spreadLevel + rw.value);
     } else if (rw.type === 'atk') {
       this.runAtkMult += rw.value / 100;
     } else if (rw.type === 'rate') {

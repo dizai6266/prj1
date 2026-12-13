@@ -35,31 +35,50 @@ public class MainActivity extends BridgeActivity {
             webView.addJavascriptInterface(new NativeHapticsBridge(this), "NaiwaNative");
         }
 
-        // Anti-accidental exit: require two consecutive back swipes / presses within 2 seconds
+        // Smart Back handling: first ask GameApp to close modals or pause battle;
+        // ONLY on root Lobby require two consecutive back swipes / presses within 2 seconds to exit!
         getOnBackPressedDispatcher().addCallback(this, new OnBackPressedCallback(true) {
             @Override
             public void handleOnBackPressed() {
-                long now = System.currentTimeMillis();
-                if (now - lastBackPressedMs < EXIT_DOUBLE_BACK_WINDOW_MS) {
-                    if (exitToast != null) {
-                        exitToast.cancel();
-                    }
-                    finish();
-                } else {
-                    lastBackPressedMs = now;
-                    triggerNativeOneShot(14, 72);
-                    if (exitToast != null) {
-                        exitToast.cancel();
-                    }
-                    exitToast = Toast.makeText(
-                        MainActivity.this,
-                        "再滑一次退出《百变奶蛙突击》",
-                        Toast.LENGTH_SHORT
+                WebView webView = (MainActivity.this.bridge != null) ? MainActivity.this.bridge.getWebView() : null;
+                if (webView != null) {
+                    webView.evaluateJavascript(
+                        "(function(){return window.__naiwaHandleBack ? window.__naiwaHandleBack() : false;})()",
+                        value -> {
+                            if ("true".equals(value)) {
+                                triggerNativeOneShot(10, 58);
+                                return;
+                            }
+                            handleRootLobbyDoubleBackExit();
+                        }
                     );
-                    exitToast.show();
+                } else {
+                    handleRootLobbyDoubleBackExit();
                 }
             }
         });
+    }
+
+    private void handleRootLobbyDoubleBackExit() {
+        long now = System.currentTimeMillis();
+        if (now - lastBackPressedMs < EXIT_DOUBLE_BACK_WINDOW_MS) {
+            if (exitToast != null) {
+                exitToast.cancel();
+            }
+            finish();
+        } else {
+            lastBackPressedMs = now;
+            triggerNativeOneShot(14, 72);
+            if (exitToast != null) {
+                exitToast.cancel();
+            }
+            exitToast = Toast.makeText(
+                MainActivity.this,
+                "再滑一次退出《百变奶蛙突击》",
+                Toast.LENGTH_SHORT
+            );
+            exitToast.show();
+        }
     }
 
     private Vibrator resolveVibrator() {

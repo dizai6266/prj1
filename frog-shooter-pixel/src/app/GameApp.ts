@@ -32,7 +32,10 @@ import {
   MonsterSlot,
   PLAYFIELD_H,
   PLAYFIELD_W,
-  ROAD_CENTER
+  ROAD_CENTER,
+  ROAD_LEFT,
+  ROAD_RIGHT,
+  ROAD_WIDTH
 } from '../core/combat/CombatWorld';
 import { ROGUE_SKILL_DEFS, ROGUE_SKILL_ORDER, RogueSkillId } from '../core/combat/RogueSkills';
 import {
@@ -557,9 +560,15 @@ export class GameApp {
   private bottomPad = 14;
   private capsuleLeftX = 342;
 
-  // Input & UI Hit Regions
+  // Input & UI Hit Regions (Multi-touch safe: separate movement pointer vs button pointer!)
   private readonly buttons: HitRect[] = [];
   private pointerDown = false;
+  private activeMovePointerId: number | null = null;
+  private activeBtnPointerId: number | null = null;
+  private isRequestingAd = false;
+  private armoryAd3StageAnchor = 0;
+  private armoryAd3Claims = 0;
+  private armoryAd3LastMs = 0;
   private lastLogicalX = 225;
   private lastLogicalY = 400;
   private dragStartX = 0;
@@ -728,16 +737,57 @@ export class GameApp {
 
   private getLiveDps(): number {
     const ext = this.getExtWorld();
-    if (typeof ext.estimateCurrentDps === 'function') {
-      return ext.estimateCurrentDps();
-    }
     if (typeof ext.liveDps === 'number' && ext.liveDps > 0) {
       return ext.liveDps;
+    }
+    if (typeof ext.estimateCurrentDps === 'function') {
+      return ext.estimateCurrentDps();
     }
     if (typeof ext.estimateSingleTargetDps === 'function') {
       return ext.estimateSingleTargetDps();
     }
     return 0;
+  }
+
+  /**
+   * Native Android Back gesture / key handler:
+   * Closes modals first -> toggles pause during combat -> returns false ONLY on root Lobby so double-back exit fires safely!
+   */
+  public handleBackAction(): boolean {
+    if (this.adOverlay.active || this.isRequestingAd) return true;
+    if (this.showSettingsModal) {
+      this.showSettingsModal = false;
+      return true;
+    }
+    if (this.screenMode === 'playing') {
+      if (this.world.pendingDraftChoices.length > 0) return true;
+      this.isBattlePaused = !this.isBattlePaused;
+      return true;
+    }
+    if (this.screenMode === 'near_miss_revive') {
+      this.settleRun(false);
+      return true;
+    }
+    if (this.screenMode === 'result') {
+      this.isBountyRun = false;
+      this.isGoldRushRun = false;
+      this.screenMode = 'lobby';
+      return true;
+    }
+    if (this.screenMode === 'purifying') {
+      return true;
+    }
+    if (this.screenMode === 'lobby') {
+      if (this.hasBlockingLobbyModal()) {
+        this.closeAllLobbyModals();
+        return true;
+      }
+      if (this.lobbyTab !== 'battle') {
+        this.lobbyTab = 'battle';
+        return true;
+      }
+    }
+    return false;
   }
 
   private closeAllLobbyModals(): void {
@@ -979,10 +1029,25 @@ export class GameApp {
     const lx = (ev.screenX / Math.max(1, m.screenWidth)) * this.viewW;
     const ly = (ev.screenY / Math.max(1, m.screenHeight)) * this.viewH;
 
-    if (this.adOverlay.active) return;
+    if (this.adOverlay.active || this.isRequestingAd) return;
 
     if (ev.type === 'down') {
+      // 1. Check top-to-bottom UI hit regions first (independent pointerId so tapping Ult never breaks Left-Thumb drag!)
+      for (let i = this.buttons.length - 1; i >= 0; i--) {
+        const b = this.buttons[i];
+        if (lx >= b.x && lx <= b.x + b.w && ly >= b.y && ly <= b.y + b.h) {
+          this.pressedBtnId = b.id;
+          this.activeBtnPointerId = ev.pointerId;
+          // Tactile press-down micro-snap on real interactive buttons (skip passive modal backdrop/panel catchers)
+          if (!b.id.endsWith('_backdrop') && !b.id.endsWith('_panel')) {
+            this.platform.vibrate('tick');
+          }
+          return;
+        }
+      }
+
       this.pointerDown = true;
+      this.activeMovePointerId = ev.pointerId;
       this.lastLogicalX = lx;
       this.lastLogicalY = ly;
       this.dragStartX = lx;
@@ -991,20 +1056,6 @@ export class GameApp {
       this.scrollDragDist = 0;
       this.dragPointerX = lx;
       this.dragPointerY = ly;
-
-      // 1. Check top-to-bottom UI hit regions first (preserves selectedArmoryIdx when tapping Inspector Strip buttons!)
-      this.pressedBtnId = '';
-      for (let i = this.buttons.length - 1; i >= 0; i--) {
-        const b = this.buttons[i];
-        if (lx >= b.x && lx <= b.x + b.w && ly >= b.y && ly <= b.y + b.h) {
-          this.pressedBtnId = b.id;
-          // Tactile press-down micro-snap on real interactive buttons (skip passive modal backdrop/panel catchers)
-          if (!b.id.endsWith('_backdrop') && !b.id.endsWith('_panel')) {
-            this.platform.vibrate('tick');
-          }
-          return;
-        }
-      }
 
       // 2. Check Armory 3x4 Merge Workbench tap-to-select & item pickup
       if (!this.hasBlockingLobbyModal() && this.screenMode === 'lobby' && this.lobbyTab === 'armory') {
@@ -1044,7 +1095,7 @@ export class GameApp {
         this.world.setTargetPos(this.world.targetX + stepX, this.world.targetY + stepY);
         this.recordTutorial2DMove(Math.abs(stepX) + Math.abs(stepY));
       }
-    } else if (ev.type === 'move' && this.pointerDown) {
+    } else if (ev.type === 'move' && this.pointerDown && (this.activeMovePointerId === null || ev.pointerId === this.activeMovePointerId)) {
       const dx = lx - this.lastLogicalX;
       const dy = ly - this.lastLogicalY;
       this.scrollDragDist += Math.abs(dx) + Math.abs(dy);
@@ -1079,53 +1130,60 @@ export class GameApp {
         if (this.scrollDragDist > 14) this.pressedBtnId = '';
       }
     } else if (ev.type === 'up' || ev.type === 'cancel') {
-      if (this.dragArmoryIdx >= 0) {
+      if (this.dragArmoryIdx >= 0 && (this.activeMovePointerId === null || ev.pointerId === this.activeMovePointerId)) {
         if (ev.type === 'up') {
           this.finishArmoryDrop(lx, ly);
         }
         this.dragArmoryIdx = -1;
         this.dragMoved = false;
         this.pointerDown = false;
-        this.pressedBtnId = '';
+        this.activeMovePointerId = null;
         return;
       }
 
-      if (ev.type === 'up' && this.pressedBtnId) {
-        for (let i = this.buttons.length - 1; i >= 0; i--) {
-          const b = this.buttons[i];
-          if (b.id === this.pressedBtnId && lx >= b.x && lx <= b.x + b.w && ly >= b.y && ly <= b.y + b.h) {
-            const isPassive = b.id.endsWith('_backdrop') || b.id.endsWith('_panel');
-            if (!isPassive) {
-              this.platform.playSfx('click');
-              const isHeavyBtn = b.id === 'btn_cast_ult';
-              const isConfirmBtn =
-                b.id === 'btn_start_battle' ||
-                b.id === 'btn_res_next' ||
-                b.id.startsWith('buy_') ||
-                b.id.startsWith('pick_rogue_') ||
-                b.id === 'btn_armory_craft' ||
-                b.id === 'btn_armory_quick' ||
-                b.id === 'btn_armory_ad3' ||
-                b.id === 'btn_armory_sel_equip' ||
-                b.id === 'btn_armory_sel_disassemble' ||
-                b.id === 'btn_orb_free_supply' ||
-                b.id === 'btn_patrol_claim' ||
-                b.id === 'btn_patrol_double' ||
-                b.id === 'btn_trial_gold_rush' ||
-                b.id === 'btn_trial_bounty' ||
-                b.id === 'btn_detail_upgrade' ||
-                b.id.startsWith('btn_upgrade_ult_') ||
-                b.id === 'btn_revive_now' ||
-                b.id === 'btn_res_triple';
-              this.platform.vibrate(isHeavyBtn ? 'heavy' : isConfirmBtn ? 'confirm' : 'light');
+      if (this.pressedBtnId && (this.activeBtnPointerId === null || ev.pointerId === this.activeBtnPointerId)) {
+        if (ev.type === 'up') {
+          for (let i = this.buttons.length - 1; i >= 0; i--) {
+            const b = this.buttons[i];
+            if (b.id === this.pressedBtnId && lx >= b.x && lx <= b.x + b.w && ly >= b.y && ly <= b.y + b.h) {
+              const isPassive = b.id.endsWith('_backdrop') || b.id.endsWith('_panel');
+              if (!isPassive) {
+                this.platform.playSfx('click');
+                const isHeavyBtn = b.id === 'btn_cast_ult';
+                const isConfirmBtn =
+                  b.id === 'btn_start_battle' ||
+                  b.id === 'btn_res_next' ||
+                  b.id.startsWith('buy_') ||
+                  b.id.startsWith('pick_rogue_') ||
+                  b.id === 'btn_armory_craft' ||
+                  b.id === 'btn_armory_quick' ||
+                  b.id === 'btn_armory_ad3' ||
+                  b.id === 'btn_armory_sel_equip' ||
+                  b.id === 'btn_armory_sel_disassemble' ||
+                  b.id === 'btn_orb_free_supply' ||
+                  b.id === 'btn_patrol_claim' ||
+                  b.id === 'btn_patrol_double' ||
+                  b.id === 'btn_trial_gold_rush' ||
+                  b.id === 'btn_trial_bounty' ||
+                  b.id === 'btn_detail_upgrade' ||
+                  b.id.startsWith('btn_upgrade_ult_') ||
+                  b.id === 'btn_revive_now' ||
+                  b.id === 'btn_triple';
+                this.platform.vibrate(isHeavyBtn ? 'heavy' : isConfirmBtn ? 'confirm' : 'light');
+              }
+              b.onClick();
+              break;
             }
-            b.onClick();
-            break;
           }
         }
+        this.pressedBtnId = '';
+        this.activeBtnPointerId = null;
       }
-      this.pointerDown = false;
-      this.pressedBtnId = '';
+
+      if (this.activeMovePointerId === null || ev.pointerId === this.activeMovePointerId) {
+        this.pointerDown = false;
+        this.activeMovePointerId = null;
+      }
     }
   }
 
@@ -1144,11 +1202,16 @@ export class GameApp {
       return;
     }
 
-    // 1. Check drop onto Top Equipment Slots!
+    // 1. Check drop onto Top Equipment Slots (strictly respecting slot unlock stage!)
+    const unlockedSlots = getUnlockedArmorySlots(this.save);
     for (const slot of EQUIP_SLOT_ORDER) {
       const rect = this.armoryEquipRects[slot];
       if (this.hitBox(rect, lx, ly)) {
-        const res = dragGridToEquipSlot(this.save.armory, fromIdx, slot);
+        if (!unlockedSlots.includes(slot)) {
+          this.showToast(`该装备槽位尚未解锁！推进关卡即可开启`);
+          return;
+        }
+        const res = dragGridToEquipSlot(this.save.armory, fromIdx, slot, unlockedSlots);
         if (res === 'merged') {
           const eq = this.save.armory.equipped[slot]!;
           const info = getItemSummary(eq);
@@ -1378,6 +1441,11 @@ export class GameApp {
     this.isBattlePaused = false;
     this.isGoldRushRun = false;
     this.isBountyRun = false;
+    this.bossIntro.active = false;
+    this.bossIntro.timer = 0;
+    this.bossDeathFx.active = false;
+    this.bossDeathFx.timer = 0;
+    for (const sh of this.bossShards) sh.active = false;
     const earnedCoins = this.world.runCoins;
     const earnedCrates = this.world.runKills >= 5 ? 1 : 0;
     this.save.coins += earnedCoins;
@@ -1679,11 +1747,11 @@ export class GameApp {
     this.isBattlePaused = false;
     const stg = this.world.stage;
 
-    // Dedicated Echo Boss Bounty Settlement (never alters campaign stage progress!)
+    // Dedicated Echo Boss Bounty Settlement (anti-suicide scaled by actual damage & survival time!)
     if (this.isBountyRun || isBountyStageId(stg.id)) {
-      this.platform.playSfx('victory');
       const totalDmg = Math.max(0, Math.round(this.world.bountyTotalDamage));
-      const summary = evalBountyResult(this.save, totalDmg);
+      const summary = evalBountyResult(this.save, totalDmg, this.world.time);
+      this.platform.playSfx(victory || summary.rankIdx >= 0 ? 'victory' : 'defeat');
       this.lastBountyDamage = totalDmg;
       this.lastBountySummary = summary;
       if (summary.isNewRecord) {
@@ -1703,11 +1771,12 @@ export class GameApp {
       return;
     }
 
-    // Dedicated Gold Rush Farming Harvest Settlement (never alters campaign stage progress!)
+    // Dedicated Gold Rush Farming Harvest Settlement (defeat scales with progress — no 3s suicide farming!)
     if (this.isGoldRushRun || (stg.id >= 9000 && !isBountyStageId(stg.id))) {
-      this.platform.playSfx('victory');
-      const harvestBonus = victory ? stg.clearBonus : Math.round(stg.clearBonus * 0.5);
-      const harvestCrates = victory ? 2 : 1;
+      const progRatio = Math.min(1, this.world.time / Math.max(1, stg.duration));
+      this.platform.playSfx(victory || progRatio >= 0.45 ? 'victory' : 'defeat');
+      const harvestBonus = victory ? stg.clearBonus : Math.round(stg.clearBonus * 0.45 * progRatio);
+      const harvestCrates = victory ? 2 : progRatio >= 0.4 || this.world.runKills >= 15 ? 1 : 0;
       this.lastDroppedCrates = harvestCrates;
       this.save.armory.pendingCrates += harvestCrates;
       this.lastSettleCoins = this.world.runCoins + harvestBonus;
@@ -1850,135 +1919,135 @@ export class GameApp {
     }
 
     if (this.toast.timer > 0) this.toast.timer = Math.max(0, this.toast.timer - dt);
-    if (this.bossIntro.active) {
-      this.bossIntro.timer = Math.max(0, this.bossIntro.timer - dt);
-      const elapsed = this.bossIntro.duration - this.bossIntro.timer;
-      if (!this.bossIntro.slamTriggered && elapsed >= 0.46 && this.world.boss.active) {
-        this.bossIntro.slamTriggered = true;
-        const bx = this.world.boss.x;
-        const by = this.world.boss.y + this.playOffsetY;
-        this.screenShake = Math.max(this.screenShake, this.bossIntro.isDarkHero ? 15 : 10);
-        this.platform.vibrate('heavy');
-        this.spawnRing(
-          bx,
-          by + 16,
-          this.bossIntro.isDarkHero ? 'vfx_fire_ring' : 'vfx_shield_ring',
-          this.bossIntro.isDarkHero ? 220 : 170,
-          0.45
-        );
-        this.spawnPuff(bx - 36, by + 28, 1.9);
-        this.spawnPuff(bx + 36, by + 28, 1.9);
-        this.spawnPuff(bx - 16, by + 36, 1.5);
-        this.spawnPuff(bx + 16, by + 36, 1.5);
-      }
-      if (this.bossIntro.timer <= 0) {
-        this.bossIntro.active = false;
-      }
-    }
-    if (this.bossDeathFx.active) {
-      const df = this.bossDeathFx;
-      df.timer = Math.max(0, df.timer - dt);
-      const elapsed = df.duration - df.timer;
-
-      // Phase 1 (0.00s..0.72s): Rapid chain-reaction mini-explosions across convulsing Boss body!
-      if (!df.shattered && elapsed < 0.72) {
-        df.nextPopTimer -= dt;
-        if (df.nextPopTimer <= 0) {
-          df.nextPopTimer = 0.13;
-          const ang = elapsed * 23.0;
-          const rad = df.targetSpan * (0.18 + ((elapsed * 7) % 0.28));
-          const px = df.x + Math.cos(ang) * rad;
-          const py = df.y + Math.sin(ang) * rad * 0.85;
-          this.spawnPuff(px, py, 2.0);
-          this.spawnRing(px, py, df.isDarkHero ? 'vfx_fire_ring' : 'vfx_shield_ring', 92, 0.28);
-          this.screenShake = Math.max(this.screenShake, 6.5);
-          this.platform.playSfx('barrel_break');
-          this.platform.vibrate('confirm');
-        }
-      }
-
-      // Phase 2 (0.72s): Cataclysmic 4x4 = 16-Piece Real Pixel-Sprite Shatter & Coin Fountain!
-      if (!df.shattered && elapsed >= 0.72) {
-        df.shattered = true;
-        this.screenShake = Math.max(this.screenShake, df.isDarkHero ? 18 : 14);
-        this.platform.vibrate('heavy');
-        this.platform.playSfx(df.isDarkHero ? 'purify_win' : 'victory');
-        this.spawnRing(df.x, df.y, 'vfx_fire_ring', df.targetSpan * 2.3, 0.52);
-        this.spawnRing(df.x, df.y, 'vfx_shield_ring', df.targetSpan * 1.8, 0.42);
-        for (let p = 0; p < 6; p++) {
-          const a = (p / 6) * Math.PI * 2;
-          this.spawnPuff(df.x + Math.cos(a) * 38, df.y + Math.sin(a) * 32, 2.4);
-        }
-        // Spray golden coin drops outward from shattered Boss
-        let coinsSpawned = 0;
-        for (const dp of this.dropPool) {
-          if (!dp.active && coinsSpawned < 10) {
-            dp.active = true;
-            dp.sprite = 'vfx_coin';
-            const a = (coinsSpawned / 10) * Math.PI * 2;
-            dp.x = df.x + Math.cos(a) * (24 + (coinsSpawned % 3) * 18);
-            dp.y = df.y + Math.sin(a) * (18 + (coinsSpawned % 3) * 14);
-            dp.life = 0.85;
-            coinsSpawned++;
-          }
-        }
-        // Slice actual Boss sprite into 4x4 grid = 16 flying, spinning physical chunks!
-        const fr = this.batcher.getFrame(df.spriteKey);
-        const maxSide = fr ? Math.max(1, fr.w, fr.h) : 100;
-        const drawW = fr ? (fr.w / maxSide) * df.targetSpan : df.targetSpan;
-        const drawH = fr ? (fr.h / maxSide) * df.targetSpan : df.targetSpan;
-        const cellW = drawW * 0.25;
-        const cellH = drawH * 0.25;
-        for (let row = 0; row < 4; row++) {
-          for (let col = 0; col < 4; col++) {
-            const idx = row * 4 + col;
-            const sh = this.bossShards[idx];
-            const ox = (col - 1.5) * cellW;
-            const oy = (row - 1.5) * cellH;
-            const dirLen = Math.max(1, Math.hypot(ox, oy));
-            const speed = 155 + ((idx * 47) % 140);
-            sh.active = true;
-            sh.subX0 = col * 0.25;
-            sh.subY0 = row * 0.25;
-            sh.subX1 = (col + 1) * 0.25;
-            sh.subY1 = (row + 1) * 0.25;
-            sh.x = df.x + ox;
-            sh.y = df.y + oy;
-            sh.vx = (ox / dirLen) * speed + Math.sin(idx * 2.7) * 45;
-            sh.vy = (oy / dirLen) * speed - 135 - (idx % 4) * 28;
-            sh.w = cellW * 1.08;
-            sh.h = cellH * 1.08;
-            sh.rot = 0;
-            sh.vRot = (col < 2 ? -1 : 1) * (5.5 + (idx % 5) * 2.1);
-            sh.life = 1.1;
-            sh.maxLife = 1.1;
-          }
-        }
-      }
-
-      // Physics step for flying Boss sprite shards (gravity + air drag + spin)
-      if (df.shattered) {
-        for (const sh of this.bossShards) {
-          if (!sh.active) continue;
-          sh.life = Math.max(0, sh.life - dt);
-          sh.x += sh.vx * dt;
-          sh.y += sh.vy * dt;
-          sh.vy += 490 * dt;
-          sh.vx *= 1 - Math.min(0.4, dt * 1.2);
-          sh.rot += sh.vRot * dt;
-          if (sh.life <= 0) sh.active = false;
-        }
-      }
-      if (df.timer <= 0) {
-        df.active = false;
-        for (const sh of this.bossShards) sh.active = false;
-      }
-    }
     if (this.screenShake > 0) this.screenShake = Math.max(0, this.screenShake - dt * 28);
 
-    if (this.screenMode === 'playing' && !this.adOverlay.active && !this.showSettingsModal) {
-      // Freeze combat physics cleanly while Tactical Pause Modal or Roguelike 3-Card Draft is open!
+    if (this.screenMode === 'playing' && !this.adOverlay.active && !this.isRequestingAd && !this.showSettingsModal) {
+      // Freeze combat physics & Boss intro/shatter animations cleanly while Pause or Supply Draft is open!
       if (!this.isBattlePaused && this.world.pendingDraftChoices.length === 0) {
+        if (this.bossIntro.active) {
+          this.bossIntro.timer = Math.max(0, this.bossIntro.timer - dt);
+          const elapsed = this.bossIntro.duration - this.bossIntro.timer;
+          if (
+            !this.bossIntro.slamTriggered &&
+            this.world.boss.active &&
+            elapsed >= 0.46 &&
+            this.world.boss.y >= this.world.boss.targetY - 18
+          ) {
+            this.bossIntro.slamTriggered = true;
+            const bx = this.world.boss.x;
+            const by = Math.max(85, this.world.boss.y) + this.playOffsetY;
+            this.screenShake = Math.max(this.screenShake, this.bossIntro.isDarkHero ? 15 : 10);
+            this.platform.vibrate('heavy');
+            this.spawnRing(
+              bx,
+              by + 16,
+              this.bossIntro.isDarkHero ? 'vfx_fire_ring' : 'vfx_shield_ring',
+              this.bossIntro.isDarkHero ? 220 : 170,
+              0.45
+            );
+            this.spawnPuff(bx - 36, by + 28, 1.9);
+            this.spawnPuff(bx + 36, by + 28, 1.9);
+            this.spawnPuff(bx - 16, by + 36, 1.5);
+            this.spawnPuff(bx + 16, by + 36, 1.5);
+          }
+          if (this.bossIntro.timer <= 0) {
+            this.bossIntro.active = false;
+          }
+        }
+        if (this.bossDeathFx.active) {
+          const df = this.bossDeathFx;
+          df.timer = Math.max(0, df.timer - dt);
+          const elapsed = df.duration - df.timer;
+
+          if (!df.shattered && elapsed < 0.72) {
+            df.nextPopTimer -= dt;
+            if (df.nextPopTimer <= 0) {
+              df.nextPopTimer = 0.13;
+              const ang = elapsed * 23.0;
+              const rad = df.targetSpan * (0.18 + ((elapsed * 7) % 0.28));
+              const px = df.x + Math.cos(ang) * rad;
+              const py = df.y + Math.sin(ang) * rad * 0.85;
+              this.spawnPuff(px, py, 2.0);
+              this.spawnRing(px, py, df.isDarkHero ? 'vfx_fire_ring' : 'vfx_shield_ring', 92, 0.28);
+              this.screenShake = Math.max(this.screenShake, 6.5);
+              this.platform.playSfx('barrel_break');
+              this.platform.vibrate('confirm');
+            }
+          }
+
+          if (!df.shattered && elapsed >= 0.72) {
+            df.shattered = true;
+            this.screenShake = Math.max(this.screenShake, df.isDarkHero ? 18 : 14);
+            this.platform.vibrate('heavy');
+            this.platform.playSfx(df.isDarkHero ? 'purify_win' : 'victory');
+            this.spawnRing(df.x, df.y, 'vfx_fire_ring', df.targetSpan * 2.3, 0.52);
+            this.spawnRing(df.x, df.y, 'vfx_shield_ring', df.targetSpan * 1.8, 0.42);
+            for (let p = 0; p < 6; p++) {
+              const a = (p / 6) * Math.PI * 2;
+              this.spawnPuff(df.x + Math.cos(a) * 38, df.y + Math.sin(a) * 32, 2.4);
+            }
+            let coinsSpawned = 0;
+            for (const dp of this.dropPool) {
+              if (!dp.active && coinsSpawned < 10) {
+                dp.active = true;
+                dp.sprite = 'vfx_coin';
+                const a = (coinsSpawned / 10) * Math.PI * 2;
+                dp.x = df.x + Math.cos(a) * (24 + (coinsSpawned % 3) * 18);
+                dp.y = df.y + Math.sin(a) * (18 + (coinsSpawned % 3) * 14);
+                dp.life = 0.85;
+                coinsSpawned++;
+              }
+            }
+            const fr = this.batcher.getFrame(df.spriteKey);
+            const maxSide = fr ? Math.max(1, fr.w, fr.h) : 100;
+            const drawW = fr ? (fr.w / maxSide) * df.targetSpan : df.targetSpan;
+            const drawH = fr ? (fr.h / maxSide) * df.targetSpan : df.targetSpan;
+            const cellW = drawW * 0.25;
+            const cellH = drawH * 0.25;
+            for (let row = 0; row < 4; row++) {
+              for (let col = 0; col < 4; col++) {
+                const idx = row * 4 + col;
+                const sh = this.bossShards[idx];
+                const ox = (col - 1.5) * cellW;
+                const oy = (row - 1.5) * cellH;
+                const dirLen = Math.max(1, Math.hypot(ox, oy));
+                const speed = 155 + ((idx * 47) % 140);
+                sh.active = true;
+                sh.subX0 = col * 0.25;
+                sh.subY0 = row * 0.25;
+                sh.subX1 = (col + 1) * 0.25;
+                sh.subY1 = (row + 1) * 0.25;
+                sh.x = df.x + ox;
+                sh.y = df.y + oy;
+                sh.vx = (ox / dirLen) * speed + Math.sin(idx * 2.7) * 45;
+                sh.vy = (oy / dirLen) * speed - 135 - (idx % 4) * 28;
+                sh.w = cellW * 1.08;
+                sh.h = cellH * 1.08;
+                sh.rot = 0;
+                sh.vRot = (col < 2 ? -1 : 1) * (5.5 + (idx % 5) * 2.1);
+                sh.life = 1.1;
+                sh.maxLife = 1.1;
+              }
+            }
+          }
+
+          if (df.shattered) {
+            for (const sh of this.bossShards) {
+              if (!sh.active) continue;
+              sh.life = Math.max(0, sh.life - dt);
+              sh.x += sh.vx * dt;
+              sh.y += sh.vy * dt;
+              sh.vy += 490 * dt;
+              sh.vx *= 1 - Math.min(0.4, dt * 1.2);
+              sh.rot += sh.vRot * dt;
+              if (sh.life <= 0) sh.active = false;
+            }
+          }
+          if (df.timer <= 0) {
+            df.active = false;
+            for (const sh of this.bossShards) sh.active = false;
+          }
+        }
         if (this.coinHudWakeTimer > 0) {
           this.coinHudWakeTimer = Math.max(0, this.coinHudWakeTimer - dt);
         }
@@ -2044,7 +2113,7 @@ export class GameApp {
       this.roadScroll += 48 * dt;
       this.updateLobbyDiorama(dt);
       this.updateVisualFx(dt);
-    } else if (this.screenMode === 'near_miss_revive' && !this.adOverlay.active) {
+    } else if (this.screenMode === 'near_miss_revive' && !this.adOverlay.active && !this.isRequestingAd) {
       this.nearMissTimer -= dt;
       if (this.nearMissTimer <= 0) {
         this.settleRun(false);
@@ -2631,7 +2700,13 @@ export class GameApp {
     }
 
     // 5. Simulated Rewarded Ad Overlay & Cinematic Boss Entrance Intro (100% WebGL)
-    if (this.bossIntro.active && this.screenMode === 'playing' && !this.isBattlePaused) {
+    if (
+      this.bossIntro.active &&
+      this.screenMode === 'playing' &&
+      !this.isBattlePaused &&
+      this.world.pendingDraftChoices.length === 0 &&
+      this.world.memeUltPendingImpactTimer <= 0
+    ) {
       this.renderBossIntroOverlay();
     }
     if (this.adOverlay.active) {
@@ -2905,6 +2980,16 @@ export class GameApp {
         this.pushPropGlow('vfx_glow_orb', mx, shY, shW * 1.12, 17, 0, 0.2, 0.9, 1.0, 0.52);
       }
 
+      if (m.dashState === 1) {
+        // Flashing crimson lock-on sightline before high-speed lunge!
+        const pulse = 0.55 + Math.sin(this.animTime * 36) * 0.35;
+        b.setAdditive(true);
+        b.drawLine(mx, my, m.aimX + shakeX, m.aimY + oy, 3, 1.0, 0.22, 0.28, pulse);
+        b.drawSprite('vfx_fire_ring', mx, my, 46, 46, 0.5, 0.5, this.animTime * 10, 1.0, 0.25, 0.25, pulse);
+        b.setAdditive(false);
+        b.drawLabel('!', mx, my - m.radius - 16, 16, '#FF5252');
+      }
+
       if (m.hp < m.maxHp || isMutatedElite) {
         const bw = isMutatedElite ? 38 : 30;
         const barTop = my - m.radius * (isMutatedElite ? 1.15 : 1.0) - 12;
@@ -3150,10 +3235,88 @@ export class GameApp {
       }
     }
 
-    // Boss Fireballs
+    // Full-Screen Telegraphed Enemy Arena Hazards (Crimson Laser Columns / Cross Beams / Targeted Meteor Rings!)
+    for (const eh of w.enemyHazards) {
+      if (!eh.active) continue;
+      if (eh.telegraphTimer > 0) {
+        const prog = 1 - eh.telegraphTimer / Math.max(0.05, eh.maxTelegraph);
+        const pulse = 0.5 + Math.sin(this.animTime * 34) * 0.35;
+        if (eh.kind === 'laser_col') {
+          const lx = eh.x + shakeX;
+          b.drawRect(lx - eh.width * 0.5, 0, eh.width, this.viewH, 0.96, 0.12, 0.22, 0.16 + prog * 0.22);
+          b.setAdditive(true);
+          b.drawLine(lx - eh.width * 0.5, 0, lx - eh.width * 0.5, this.viewH, 2, 1.0, 0.32, 0.38, 0.72 * pulse);
+          b.drawLine(lx + eh.width * 0.5, 0, lx + eh.width * 0.5, this.viewH, 2, 1.0, 0.32, 0.38, 0.72 * pulse);
+          b.drawLine(lx, 0, lx, this.viewH, 3 + prog * 4, 1.0, 0.85, 0.35, 0.65 * pulse);
+          b.setAdditive(false);
+          b.drawLabel('!', lx, Math.max(120, this.topHudY + 128), 20, '#FDE047');
+        } else if (eh.kind === 'laser_row') {
+          const ly = eh.y + oy + shakeY;
+          b.drawRect(ROAD_LEFT, ly - eh.width * 0.5, ROAD_WIDTH, eh.width, 0.96, 0.12, 0.22, 0.16 + prog * 0.22);
+          b.setAdditive(true);
+          b.drawLine(ROAD_LEFT, ly, ROAD_RIGHT, ly, 3 + prog * 4, 1.0, 0.85, 0.35, 0.68 * pulse);
+          b.setAdditive(false);
+        } else {
+          const rx = eh.x + shakeX;
+          const ry = eh.y + oy + shakeY;
+          const d = eh.radius * 2;
+          b.setAdditive(true);
+          b.drawSprite('vfx_fire_ring', rx, ry, d, d, 0.5, 0.5, this.animTime * 7, 1.0, 0.22, 0.28, 0.78);
+          b.drawSprite('vfx_glow_orb', rx, ry, d * (0.2 + prog * 0.8), d * (0.2 + prog * 0.8), 0.5, 0.5, 0, 1.0, 0.3, 0.18, 0.34 + prog * 0.34);
+          b.setAdditive(false);
+        }
+      } else {
+        const activeFade = Math.min(1, eh.activeTimer / Math.max(0.05, eh.maxActive * 0.4));
+        if (eh.kind === 'laser_col') {
+          const lx = eh.x + shakeX;
+          b.setAdditive(true);
+          b.drawRect(lx - eh.width * 0.58, 0, eh.width * 1.16, this.viewH, 1.0, 0.14, 0.28, 0.78 * activeFade);
+          b.drawRect(lx - eh.width * 0.24, 0, eh.width * 0.48, this.viewH, 1.0, 0.96, 0.82, 0.95 * activeFade);
+          b.setAdditive(false);
+        } else if (eh.kind === 'laser_row') {
+          const ly = eh.y + oy + shakeY;
+          b.setAdditive(true);
+          b.drawRect(ROAD_LEFT - 10, ly - eh.width * 0.58, ROAD_WIDTH + 20, eh.width * 1.16, 1.0, 0.14, 0.28, 0.78 * activeFade);
+          b.drawRect(ROAD_LEFT - 10, ly - eh.width * 0.22, ROAD_WIDTH + 20, eh.width * 0.44, 1.0, 0.96, 0.82, 0.95 * activeFade);
+          b.setAdditive(false);
+        } else {
+          const rx = eh.x + shakeX;
+          const ry = eh.y + oy + shakeY;
+          const d = eh.radius * 2.25;
+          b.setAdditive(true);
+          b.drawSprite('vfx_fire_ring', rx, ry, d, d, 0.5, 0.5, this.animTime * 14, 1.0, 0.55, 0.18, 0.96 * activeFade);
+          b.drawSprite('vfx_glow_orb', rx, ry, d * 0.85, d * 0.85, 0.5, 0.5, 0, 1.0, 0.88, 0.42, 0.85 * activeFade);
+          b.setAdditive(false);
+        }
+      }
+    }
+
+    // Enemy & Boss Projectiles (Distinct visuals for Homing Missiles, 360° Spiral Orbs, Toxic Spores, & Heavy Artillery!)
     for (const bp of w.bossProjectiles) {
       if (!bp.active) continue;
-      b.drawSprite('proj_boss', bp.x + shakeX, bp.y + oy, 18, 18, 0.5, 0.5, this.animTime * 8);
+      const px = bp.x + shakeX;
+      const py = bp.y + oy;
+      if (bp.kind === 'homing') {
+        const ang = Math.atan2(bp.vy, bp.vx);
+        const tailX = px - Math.cos(ang) * 16;
+        const tailY = py - Math.sin(ang) * 16;
+        b.setAdditive(true);
+        b.drawLine(tailX, tailY, px, py, 6, 0.92, 0.25, 1.0, 0.82);
+        b.drawSprite('vfx_glow_orb', px, py, 24, 24, 0.5, 0.5, 0, 0.95, 0.32, 1.0, 0.65);
+        b.setAdditive(false);
+        b.drawSprite('proj_boss', px, py, 19, 19, 0.5, 0.5, this.animTime * 12, 0.95, 0.45, 1.0, 1);
+      } else if (bp.kind === 'spiral') {
+        b.drawSprite('proj_boss', px, py, 18, 18, 0.5, 0.5, this.animTime * 10, 1.0, 0.82, 0.25, 1);
+      } else if (bp.kind === 'spore') {
+        b.drawSprite('proj_boss', px, py, 15, 15, 0.5, 0.5, -this.animTime * 9, 0.45, 1.0, 0.55, 1);
+      } else if (bp.kind === 'heavy' || bp.damage >= 2) {
+        b.setAdditive(true);
+        b.drawSprite('vfx_glow_orb', px, py, 28, 28, 0.5, 0.5, 0, 1.0, 0.28, 0.16, 0.58);
+        b.setAdditive(false);
+        b.drawSprite('proj_boss', px, py, 22, 22, 0.5, 0.5, this.animTime * 9, 1.0, 0.38, 0.25, 1);
+      } else {
+        b.drawSprite('proj_boss', px, py, 18, 18, 0.5, 0.5, this.animTime * 8);
+      }
     }
 
     // Player Bullets (All 11 hero projectiles with graceful fallback)
@@ -3321,7 +3484,7 @@ export class GameApp {
       b.setAdditive(true);
       b.drawLine(-20, cy - 18, this.viewW + 20, cy - 90, 5, ar, ag, ab, 0.9 * fadeOut);
       b.drawLine(-20, cy + 90, this.viewW + 20, cy + 18, 5, ar, ag, ab, 0.9 * fadeOut);
-      b.drawSprite('vfx_glow_orb', cx, cy, 240 * scPop, 240 * scPop, 0, ar, ag, ab, 0.52 * fadeOut);
+      b.drawSprite('vfx_glow_orb', cx, cy, 240 * scPop, 240 * scPop, 0.5, 0.5, 0, ar, ag, ab, 0.52 * fadeOut);
       b.setAdditive(false);
 
       // Unique portrait motion per meme
@@ -3386,7 +3549,7 @@ export class GameApp {
           const rSz = 70 + wp * 680;
           const wa = Math.sin(wp * Math.PI) * 0.92 * mapFade;
           b.drawSprite('vfx_shield_ring', sqX, sqY - 20, rSz, rSz * 0.88, 0.5, 0.5, t * (w % 2 === 0 ? 4 : -4), 1.0, 0.88, 0.18, wa);
-          b.drawSprite('vfx_glow_orb', sqX, sqY - 20, rSz * 0.48, rSz * 0.48, 0, 1.0, 0.92, 0.35, wa * 0.45);
+          b.drawSprite('vfx_glow_orb', sqX, sqY - 20, rSz * 0.48, rSz * 0.48, 0.5, 0.5, 0, 1.0, 0.92, 0.35, wa * 0.45);
         }
       }
       // Protective golden holy dome around squad
@@ -3397,11 +3560,11 @@ export class GameApp {
       for (let c = 0; c < 10; c++) {
         const cp = (mp * 1.35 + c * 0.13) % 1;
         const cxCoin = 44 + ((c * 79) % 362);
-        const cyCoin = 80 + cp * 610;
+        const cyCoin = oy + 80 + cp * 610;
         b.drawSprite('vfx_coin', cxCoin, cyCoin, 18, 18, 0.5, 0.5, t * 7 + c, 1, 1, 1, Math.sin(cp * Math.PI) * mapFade);
       }
       const laughSpots: readonly [number, number][] = [
-        [108, 220], [336, 250], [160, 380], [295, 420], [225, 170]
+        [108, 220 + oy], [336, 250 + oy], [160, 380 + oy], [295, 420 + oy], [225, 170 + oy]
       ];
       for (let k = 0; k < laughSpots.length; k++) {
         const lp = Math.max(0, Math.min(1, mp * 1.8 - k * 0.14));
@@ -3419,7 +3582,7 @@ export class GameApp {
         if (lp <= 0 || lp >= 1) continue;
         const isLeft = k % 2 === 0;
         const lx = isLeft ? 132 : 318;
-        const ly = 560 - lp * 430;
+        const ly = oy + 560 - lp * 430;
         const la = Math.sin(lp * Math.PI) * mapFade;
         const sz = 92 + lp * 96;
 
@@ -3428,9 +3591,9 @@ export class GameApp {
         b.drawLine(lx, ly + 85, lx, ly - 25, 22 * la + 6, 1.0, 0.35, 0.12, 0.72 * la);
         b.drawLine(lx, ly + 70, lx, ly - 35, 9 * la + 2, 1.0, 0.92, 0.42, 0.95 * la);
         b.drawSprite('vfx_fire_ring', lx, ly, sz, sz * 0.62, 0.5, 0.5, t * 12 * (isLeft ? 1 : -1), 1.0, 0.36, 0.12, 0.95 * la);
-        b.drawSprite('vfx_glow_orb', lx, ly, sz * 0.85, sz * 0.85, 0, 1.0, 0.72, 0.18, 0.68 * la);
-        b.drawSprite('vfx_sparkle_4pt', lx - 28, ly - 10, 26, 26, t * 9, 1.0, 0.94, 0.45, la);
-        b.drawSprite('vfx_sparkle_4pt', lx + 28, ly - 10, 26, 26, -t * 9, 1.0, 0.94, 0.45, la);
+        b.drawSprite('vfx_glow_orb', lx, ly, sz * 0.85, sz * 0.85, 0.5, 0.5, 0, 1.0, 0.72, 0.18, 0.68 * la);
+        b.drawSprite('vfx_sparkle_4pt', lx - 28, ly - 10, 26, 26, 0.5, 0.5, t * 9, 1.0, 0.94, 0.45, la);
+        b.drawSprite('vfx_sparkle_4pt', lx + 28, ly - 10, 26, 26, 0.5, 0.5, -t * 9, 1.0, 0.94, 0.45, la);
         b.setAdditive(false);
 
         const puffIdx = Math.min(2, Math.floor(lp * 3));
@@ -3440,12 +3603,12 @@ export class GameApp {
       // 3. 惊鸿一瞥: Deep-violet psychic time-freeze + 6 sequential razor-sharp diagonal neon laser slashes across the whole map!
       b.drawRect(0, 0, this.viewW, this.viewH, 0.08, 0.03, 0.22, 0.32 * mapFade);
       const slashes: readonly [number, number, number, number][] = [
-        [24, 150, 426, 360],
-        [426, 165, 24, 410],
-        [30, 320, 420, 520],
-        [420, 280, 30, 540],
-        [60, 110, 390, 560],
-        [390, 110, 60, 560]
+        [24, 150 + oy, 426, 360 + oy],
+        [426, 165 + oy, 24, 410 + oy],
+        [30, 320 + oy, 420, 520 + oy],
+        [420, 280 + oy, 30, 540 + oy],
+        [60, 110 + oy, 390, 560 + oy],
+        [390, 110 + oy, 60, 560 + oy]
       ];
       b.setAdditive(true);
       for (let k = 0; k < slashes.length; k++) {
@@ -3458,14 +3621,14 @@ export class GameApp {
         // Outer violet plasma slash + bright white-cyan razor core!
         b.drawLine(x1, y1, mx, my, 20 * sa + 4, 0.72, 0.28, 1.0, 0.88 * sa);
         b.drawLine(x1, y1, mx, my, 7 * sa + 2, 0.65, 0.98, 1.0, 1.0 * sa);
-        b.drawSprite('vfx_lightning_mini', mx, my, 46, 46, t * 18 + k, 0.82, 0.96, 1.0, sa);
+        b.drawSprite('vfx_lightning_mini', mx, my, 46, 46, 0.5, 0.5, t * 18 + k, 0.82, 0.96, 1.0, sa);
         b.drawSprite('vfx_ice_ring', (x1 + x2) * 0.5, (y1 + y2) * 0.5, 76 + sp * 64, 76 + sp * 64, 0.5, 0.5, t * 6, 0.78, 0.42, 1.0, 0.72 * sa);
       }
       b.setAdditive(false);
     } else if (ultId === 'stare') {
       // 4. 抱胸审视: Arctic frost storm across entire arena + twin sweeping icy-cyan death-gaze laser beams marching bottom-to-top!
       b.drawRect(0, 0, this.viewW, this.viewH, 0.05, 0.24, 0.42, 0.28 * mapFade);
-      const sweepY = 640 - mp * 550;
+      const sweepY = oy + 640 - mp * 550;
       b.setAdditive(true);
       // Twin sweeping horizontal frost-gaze beams cutting all the way across the road!
       b.drawRect(18, sweepY - 14, this.viewW - 36, 28, 0.16, 0.88, 1.0, 0.52 * mapFade);
@@ -3479,8 +3642,8 @@ export class GameApp {
       // 14 drifting arctic snowflakes/ice crystals across the battlefield
       for (let f = 0; f < 14; f++) {
         const fx = 32 + ((f * 67 + Math.sin(t * 3 + f) * 26) % 386);
-        const fy = 70 + (((f * 97) + t * 120) % 620);
-        b.drawSprite('vfx_sparkle_4pt', fx, fy, 18 + (f % 3) * 6, 18 + (f % 3) * 6, t * 4 + f, 0.58, 0.96, 1.0, 0.85 * mapFade);
+        const fy = oy + 70 + (((f * 97) + t * 120) % 620);
+        b.drawSprite('vfx_sparkle_4pt', fx, fy, 18 + (f % 3) * 6, 18 + (f % 3) * 6, 0.5, 0.5, t * 4 + f, 0.58, 0.96, 1.0, 0.85 * mapFade);
       }
       b.setAdditive(false);
     } else {
@@ -3492,15 +3655,15 @@ export class GameApp {
         [0.32, 0.98, 0.52]
       ];
       const bossTx = this.world.boss.active ? this.world.boss.x : 225;
-      const bossTy = this.world.boss.active ? this.world.boss.y + oy : 240;
+      const bossTy = this.world.boss.active ? this.world.boss.y + oy : 240 + oy;
       const targets: readonly [number, number][] = [
-        [115, 290],
-        [335, 320],
+        [115, 290 + oy],
+        [335, 320 + oy],
         [bossTx, bossTy],
-        [170, 440],
-        [290, 220],
+        [170, 440 + oy],
+        [290, 220 + oy],
         [bossTx - 28, bossTy + 18],
-        [135, 190],
+        [135, 190 + oy],
         [bossTx + 24, bossTy - 10]
       ];
 
@@ -3522,7 +3685,7 @@ export class GameApp {
           // Thick blazing orbital meteor trail & glowing core
           b.drawLine(sx + 58, sy - 118, sx, sy, 18, cr, cg, cb, 0.88 * mapFade);
           b.drawLine(sx + 44, sy - 90, sx, sy, 8, 1.0, 0.98, 0.88, 1.0 * mapFade);
-          b.drawSprite('vfx_glow_orb', sx, sy, 52, 52, 0, cr, cg, cb, 0.95 * mapFade);
+          b.drawSprite('vfx_glow_orb', sx, sy, 52, 52, 0.5, 0.5, 0, cr, cg, cb, 0.95 * mapFade);
           b.setAdditive(false);
         } else {
           // Cataclysmic rainbow impact explosion on target!
@@ -3531,8 +3694,8 @@ export class GameApp {
           const rSz = 60 + expT * 170;
           b.setAdditive(true);
           b.drawSprite('vfx_fire_ring', tx, ty, rSz, rSz * 0.82, 0.5, 0.5, t * 10 + k, cr, cg, cb, 0.96 * ea);
-          b.drawSprite('vfx_glow_orb', tx, ty, rSz * 0.78, rSz * 0.78, 0, 1.0, 0.94, 0.55, 0.72 * ea);
-          b.drawSprite('vfx_sparkle_4pt', tx, ty - expT * 28, 34, 34, t * 12, cr, cg, cb, ea);
+          b.drawSprite('vfx_glow_orb', tx, ty, rSz * 0.78, rSz * 0.78, 0.5, 0.5, 0, 1.0, 0.94, 0.55, 0.72 * ea);
+          b.drawSprite('vfx_sparkle_4pt', tx, ty - expT * 28, 34, 34, 0.5, 0.5, t * 12, cr, cg, cb, ea);
           b.setAdditive(false);
           const pIdx = Math.min(2, Math.floor(expT * 3));
           b.drawSprite(`vfx_puff_${pIdx}`, tx, ty, 54 + expT * 28, 54 + expT * 28, 0.5, 0.5, 0, 1, 0.9, 0.7, ea * 0.82);
@@ -3927,8 +4090,9 @@ export class GameApp {
     b.drawNineSlice('ui_panel_dark', 10, y + (pSet ? 2 : 0), 52, h, 6, 2);
     b.drawLabel('设置', 36, y + 22 + (pSet ? 2 : 0), 15, '#FFF9DB');
 
-    // Middle-Left Coin Pill & Combat Power Pill (leaving right >= 108px clear for WeChat/Douyin capsule!)
-    const rightLimit = Math.min(this.viewW - 108, this.capsuleLeftX);
+    // Middle-Left Coin Pill & Combat Power Pill (expands cleanly on native Android APK where capsule is hidden!)
+    const hasCapsule = (this.platform.getViewportMetrics().capsuleRect?.width ?? 0) > 0;
+    const rightLimit = hasCapsule ? Math.min(this.viewW - 108, this.capsuleLeftX) : this.viewW - 10;
     const availW = Math.max(220, rightLimit - 68);
     const coinW = Math.floor((availW - 6) * 0.49);
     const pwrW = availW - 6 - coinW;
@@ -3943,8 +4107,8 @@ export class GameApp {
     b.drawNineSlice('ui_panel_dark', pwrX, y, pwrW, h, 6, 2);
     this.drawIconLabel('ui_bolt', formatCompactNum(power), pwrX + pwrW * 0.5, y + 22, 16, '#67E8F9');
 
-    // Simulated Mini-Game Capsule indicator on Web preview
-    if (this.platform.platformId === 'web') {
+    // Simulated Mini-Game Capsule indicator ONLY on Web preview (hidden on native Android APK!)
+    if (this.platform.platformId === 'web' && hasCapsule) {
       b.drawNineSlice('ui_panel_dark', this.viewW - 96, y + 5, 86, 34, 6, 1.5, 1, 1, 1, 0.52);
       b.drawLabel('••• | ◎', this.viewW - 53, y + 22, 13, '#C0CBDC');
     }
@@ -4519,7 +4683,8 @@ export class GameApp {
       b.drawSprite(selSp, 38, stripY + 28, 30, 30);
 
       const eqCur = arm.equipped[selItem.slot];
-      const canQuickEquip = !eqCur || selItem.level > eqCur.level;
+      const unlockedSlots = getUnlockedArmorySlots(this.save);
+      const canQuickEquip = unlockedSlots.includes(selItem.slot) && (!eqCur || selItem.level > eqCur.level);
       const maxStatChars = canQuickEquip ? 13 : 17;
       const shortStat =
         selInfo.effectText.length > maxStatChars
@@ -4537,8 +4702,13 @@ export class GameApp {
             this.selectedArmoryIdx = -1;
             return;
           }
+          const curUnlocked = getUnlockedArmorySlots(this.save);
+          if (!curUnlocked.includes(targetItem.slot)) {
+            this.showToast('该装备槽位尚未解锁！');
+            return;
+          }
           const info = getItemSummary(targetItem);
-          const res = dragGridToEquipSlot(arm, sIdx, targetItem.slot);
+          const res = dragGridToEquipSlot(arm, sIdx, targetItem.slot, curUnlocked);
           if (res === 'equipped' || res === 'merged') {
             this.platform.playSfx('upgrade');
             this.inspectedLine1 = `已穿戴【${info.title}】`;
@@ -4755,11 +4925,14 @@ export class GameApp {
       );
     }
 
-    // Quick Auto-Merge / Full-Workbench Auto-Recycle Button
-    const isFullUnmergeable = countEmptyGridCells(arm) === 0 && findFirstMergePair(arm) === null;
+    // Quick Auto-Merge / Full-Workbench Auto-Recycle Button (respecting unlocked slots & chapter-scaled coin refund!)
+    const unlockedSlotsForBtn = getUnlockedArmorySlots(this.save);
+    const isFullUnmergeable =
+      countEmptyGridCells(arm) === 0 && findFirstMergePair(arm, unlockedSlotsForBtn) === null;
     const pQuick = this.registerButton('btn_armory_quick', 170, actionY, 120, actionH, () => {
-      if (countEmptyGridCells(arm) === 0 && findFirstMergePair(arm) === null) {
-        const res = recycleRedundantGridItems(arm);
+      const curUnlocked = getUnlockedArmorySlots(this.save);
+      if (countEmptyGridCells(arm) === 0 && findFirstMergePair(arm, curUnlocked) === null) {
+        const res = recycleRedundantGridItems(arm, this.save.unlockedStage, curUnlocked);
         if (this.selectedArmoryIdx >= 0 && !arm.grid[this.selectedArmoryIdx]) {
           this.selectedArmoryIdx = -1;
         }
@@ -4778,7 +4951,7 @@ export class GameApp {
         return;
       }
 
-      const cnt = quickMergeAndEquipAll(arm);
+      const cnt = quickMergeAndEquipAll(arm, curUnlocked);
       if (this.selectedArmoryIdx >= 0 && !arm.grid[this.selectedArmoryIdx]) {
         this.selectedArmoryIdx = -1;
       }
@@ -4801,26 +4974,50 @@ export class GameApp {
       isFullUnmergeable ? '#181425' : '#FFFFFF'
     );
 
-    // Ad 3x High-Tier Chest Drop Button (spawns 3 items at Math.min(12, minLv + 1)!)
+    // Ad High-Tier Chest Drop Button (strictly respects unlocked slots & 2 full claims/stage or 3-min reset!)
+    const nowMsAd3 = Date.now();
+    if (
+      this.save.unlockedStage > this.armoryAd3StageAnchor ||
+      (this.armoryAd3LastMs > 0 && nowMsAd3 - this.armoryAd3LastMs >= 180_000)
+    ) {
+      this.armoryAd3StageAnchor = this.save.unlockedStage;
+      this.armoryAd3Claims = 0;
+    }
+    const ad3FullLeft = Math.max(0, 2 - this.armoryAd3Claims);
     const pAdChest = this.registerButton('btn_armory_ad3', 296, actionY, 136, actionH, () => {
-      void this.platform.requestRewardedAd('lobby_free_coins').then((ok) => {
-        if (ok) {
-          const floorLv = getChapterMinDropLevel(this.save.unlockedStage);
-          const highLv = Math.min(MAX_EQUIP_LEVEL, floorLv + 1);
-          if (countEmptyGridCells(arm) < 3) quickMergeAndEquipAll(arm);
-          let spawned = 0;
-          for (let k = 0; k < 3; k++) {
-            const r = spawnArmoryItem(arm, (Date.now() + k * 7919) | 0, highLv);
-            if (r) spawned++;
+      if (this.isRequestingAd) return;
+      if (this.armoryAd3Claims >= 2) {
+        this.showToast('本关高阶补给箱已领满 2 次，推关或稍后再领！');
+        return;
+      }
+      this.isRequestingAd = true;
+      void this.platform
+        .requestRewardedAd('lobby_free_coins')
+        .then((ok) => {
+          if (ok) {
+            const floorLv = getChapterMinDropLevel(this.save.unlockedStage);
+            const highLv = Math.min(MAX_EQUIP_LEVEL, floorLv + 1);
+            const curUnlocked = getUnlockedArmorySlots(this.save);
+            if (countEmptyGridCells(arm) < 3) quickMergeAndEquipAll(arm, curUnlocked);
+            let spawned = 0;
+            for (let k = 0; k < 3; k++) {
+              const r = spawnArmoryItem(arm, (Date.now() + k * 7919) | 0, highLv, curUnlocked);
+              if (r) spawned++;
+            }
+            this.armoryAd3StageAnchor = this.save.unlockedStage;
+            this.armoryAd3Claims++;
+            this.armoryAd3LastMs = Date.now();
+            this.platform.playSfx('upgrade');
+            this.showToast(`三连高阶箱开出 ${spawned} 件 Lv.${highLv} 装备！`);
+            this.persistSave();
           }
-          this.platform.playSfx('upgrade');
-          this.showToast(`三连高阶箱开出 ${spawned} 件 Lv.${highLv} 装备！`);
-          this.persistSave();
-        }
-      });
+        })
+        .finally(() => {
+          this.isRequestingAd = false;
+        });
     });
-    b.drawNineSlice('ui_btn_purple', 296, actionY + (pAdChest ? 2 : 0), 136, actionH, 6, 2);
-    this.drawIconLabel('ui_chest', '三连高阶箱', 364, actionY + 30, 16, '#FFF9DB');
+    b.drawNineSlice(ad3FullLeft > 0 ? 'ui_btn_purple' : 'ui_btn_gray', 296, actionY + (pAdChest ? 2 : 0), 136, actionH, 6, 2);
+    this.drawIconLabel('ui_chest', ad3FullLeft > 0 ? `高阶箱(${ad3FullLeft})` : '已领完', 364, actionY + 30, 16, '#FFF9DB');
 
     for (const p of this.puffPool) {
       if (p.active) {
@@ -5316,17 +5513,43 @@ export class GameApp {
     const b = this.batcher;
     const w = this.world;
     const topSafeY = this.topHudY;
+    const isBounty = this.isBountyRun || w.isBountyMode;
+    const bountyLimit = Math.max(1, w.bountyTimeLimit || 45);
+    const bountyRemSec = Math.ceil(Math.max(0, bountyLimit - w.time));
+    const stgPct = isBounty
+      ? Math.min(1, w.time / bountyLimit)
+      : w.boss.active
+        ? 1
+        : Math.min(1, w.time / Math.max(1, w.stage.duration));
 
-    // 1. Top Edge-Flush Frameless XP Ribbon (y = topSafeY, x = 0..W, h = 10px)
-    const xpPct = Math.min(1, w.runXp / Math.max(1, w.nextLevelXp));
-    b.drawRect(0, topSafeY, this.viewW, 10, 0.04, 0.07, 0.12, 0.72);
-    const fillW = Math.max(6, this.viewW * xpPct);
-    b.drawRect(0, topSafeY, fillW, 10, 0.13, 0.85, 0.96, 0.94);
-    b.drawRect(0, topSafeY, fillW, 3, 1.0, 0.92, 0.38, 0.85);
-    b.drawLabel(`LV.${w.runLevel}`, 10, topSafeY + 5, 14, '#FFF9DB', 'left');
+    // 1. Top Edge-Flush STAGE PROGRESS Ribbon (y = topSafeY, h = 12px) with 2 Supply Milestone Markers & Boss Skull!
+    b.drawRect(0, topSafeY, this.viewW, 12, 0.04, 0.07, 0.12, 0.84);
+    const fillW = Math.max(8, this.viewW * stgPct);
+    const barR = isBounty ? 0.96 : this.isGoldRushRun ? 0.98 : w.boss.active ? 0.98 : 0.28;
+    const barG = isBounty ? 0.36 : this.isGoldRushRun ? 0.82 : w.boss.active ? 0.26 : 0.88;
+    const barB = isBounty ? 0.72 : this.isGoldRushRun ? 0.18 : w.boss.active ? 0.34 : 0.56;
+    b.drawRect(0, topSafeY, fillW, 12, barR, barG, barB, 0.96);
+    b.drawRect(0, topSafeY, fillW, 3, 1.0, 0.96, 0.55, 0.85);
 
-    // 2. Single 44px Core Battle Row (y = topSafeY + 14)
-    const rowY = topSafeY + 14;
+    // Draw Supply Milestone markers along the top Stage Progress bar!
+    const milestones = isBounty ? [0.31, 0.62] : w.supplyMilestonePcts;
+    for (let mi = 0; mi < milestones.length; mi++) {
+      const mx = Math.round(this.viewW * milestones[mi]);
+      const reached = stgPct >= milestones[mi];
+      b.drawRect(mx - 4, topSafeY + 1, 8, 10, reached ? 1.0 : 0.18, reached ? 0.88 : 0.24, reached ? 0.22 : 0.34, 0.98);
+      b.drawRect(mx - 2, topSafeY + 3, 4, 6, reached ? 1.0 : 0.95, reached ? 1.0 : 0.82, reached ? 0.72 : 0.32, 1);
+    }
+    // Right-end Boss Skull checkpoint icon
+    this.drawPixelIcon('ui_skull', this.viewW - 12, topSafeY + 6, 14);
+    const topBarTag = isBounty
+      ? `LV.${w.boss.demonTier}魔王 · 阶段${['I', 'II', 'III', 'IV'][(w.boss.bountyPhase || 1) - 1]}`
+      : w.boss.active
+        ? 'BOSS 决战!'
+        : `关卡进度 ${Math.round(stgPct * 100)}%`;
+    b.drawLabel(topBarTag, 10, topSafeY + 6, 13, '#FFF9DB', 'left');
+
+    // 2. Single 44px Core Battle Row (y = topSafeY + 16)
+    const rowY = topSafeY + 16;
 
     // Left: Pause Button (52 x 46px, crisp ui_pause pixel icon)
     const pPause = this.registerButton('btn_battle_pause', 10, rowY, 52, 46, () => {
@@ -5338,8 +5561,9 @@ export class GameApp {
     this.drawPixelIcon('ui_pause', 36, rowY + 23 + (pPause ? 2 : 0), 22);
 
     // Right: Squad counter pill with crisp pixel Naiwa sprite (18px font, respecting mini-game capsule offset)
+    const hasCapsuleHud = (this.platform.getViewportMetrics().capsuleRect?.width ?? 0) > 0;
     const rightEdge =
-      this.platform.platformId === 'web'
+      this.platform.platformId === 'web' || !hasCapsuleHud
         ? this.viewW - 10
         : Math.min(this.viewW - 10, this.capsuleLeftX - 4);
     const squadPillW = 102;
@@ -5347,16 +5571,11 @@ export class GameApp {
     b.drawNineSlice('ui_panel_dark', squadPillX, rowY + 1, squadPillW, 44, 6, 1.5, 1, 1, 1, 0.82);
     this.drawIconLabel('hero_basic_0', `× ${w.totalFrogCount}`, squadPillX + squadPillW * 0.5, rowY + 23, 18, '#8FD18E', 'center', 22);
 
-    // Center: Stage / Gold Rush / Bounty + clean progress bar (16px crisp text)
-    const isBounty = this.isBountyRun || w.isBountyMode;
+    // Center: Stage / Gold Rush / Bounty + quantized label (zero per-frame label cache thrash!)
     const midX = 68;
     const midW = Math.max(120, squadPillX - midX - 6);
     b.drawNineSlice('ui_panel_dark', midX, rowY + 1, midW, 44, 6, 1.5, 1, 1, 1, 0.72);
-    const bountyLimit = Math.max(1, w.bountyTimeLimit || 45);
-    const bountyRem = Math.max(0, bountyLimit - w.time);
-    const stgPct = isBounty
-      ? Math.min(1, w.time / bountyLimit)
-      : Math.min(1, w.time / Math.max(1, w.stage.duration));
+    const bountyRem = bountyRemSec;
     b.drawRect(midX + 12, rowY + 33, midW - 24, 6, 0.08, 0.11, 0.16, 0.92);
     b.drawRect(
       midX + 12,
@@ -5369,7 +5588,7 @@ export class GameApp {
       1
     );
     const topMidText = isBounty
-      ? `魔王悬赏 · ${bountyRem.toFixed(1)}s`
+      ? `魔王悬赏 · ${bountyRemSec}s`
       : this.isGoldRushRun
         ? '暴富淘金窟'
         : w.boss.active
@@ -5550,6 +5769,9 @@ export class GameApp {
     const ext = this.getExtWorld();
 
     b.drawRect(0, 0, this.viewW, this.viewH, 0.03, 0.05, 0.1, 0.82);
+    this.registerButton('pause_backdrop', 0, 0, this.viewW, this.viewH, () => {
+      /* block click-through */
+    });
 
     const pw = 390;
     const ph = 470;
@@ -5671,13 +5893,17 @@ export class GameApp {
     const choices = this.world.pendingDraftChoices;
     const ext = this.getExtWorld();
     b.drawRect(0, 0, this.viewW, this.viewH, 0.04, 0.06, 0.12, 0.84);
+    this.registerButton('draft_backdrop', 0, 0, this.viewW, this.viewH, () => {
+      /* block click-through */
+    });
 
     const panelH = 414;
     const panelY = Math.round((this.viewH - panelH) * 0.5);
     b.drawNineSlice('ui_panel_dark', 14, panelY, 422, panelH, 6, 2);
     b.drawNineSlice('ui_btn_gold', 65, panelY - 18, 320, 38, 6, 2);
-    this.drawIconLabel('ui_spark', `升至 LV.${this.world.runLevel} · 肉鸽三选一`, 225, panelY + 1, 18, '#181425');
-    b.drawLabel('选择一项本局流派进化（可无限叠加套路！）', 225, panelY + 38, 14, '#67E8F9');
+    const waveTag = this.world.supplyMilestonesClaimed <= 1 ? '中场战备补给' : '决战前终极补给';
+    this.drawIconLabel('ui_spark', `${waveTag} · 强力流派三选一`, 225, panelY + 1, 18, '#181425');
+    b.drawLabel('高倍率核心进化，一选即质变！', 225, panelY + 38, 14, '#67E8F9');
 
     for (let i = 0; i < choices.length; i++) {
       const sid = choices[i];
@@ -6538,6 +6764,9 @@ export class GameApp {
     const b = this.batcher;
     const w = this.world;
     b.drawRect(0, 0, this.viewW, this.viewH, 0.04, 0.05, 0.09, 0.82);
+    this.registerButton('revive_backdrop', 0, 0, this.viewW, this.viewH, () => {
+      /* block click-through */
+    });
 
     const cy = Math.round(this.viewH * 0.5) - 148;
     b.drawNineSlice('ui_panel_dark', 26, cy, 398, 296, 6, 2);
@@ -6555,16 +6784,23 @@ export class GameApp {
     b.drawBitmapNumber(`${Math.ceil(this.nearMissTimer)}S`, 225, cy + 108, 4.2, 1, 0.35, 0.35, 1);
 
     const pRev = this.registerButton('btn_revive_now', 44, cy + 158, 362, 64, () => {
-      void this.platform.requestRewardedAd('near_miss_revive').then((ok) => {
-        if (ok) {
-          this.revivedThisRun = true;
-          this.world.reviveRun();
-          this.world.ultCharge = 100;
-          this.screenMode = 'playing';
-          this.platform.playSfx('upgrade');
-          this.showToast('满编复活 + 表情包大招已充满！');
-        }
-      });
+      if (this.isRequestingAd || this.screenMode !== 'near_miss_revive') return;
+      this.isRequestingAd = true;
+      void this.platform
+        .requestRewardedAd('near_miss_revive')
+        .then((ok) => {
+          if (ok && this.screenMode === 'near_miss_revive') {
+            this.revivedThisRun = true;
+            this.world.reviveRun();
+            this.world.ultCharge = 100;
+            this.screenMode = 'playing';
+            this.platform.playSfx('upgrade');
+            this.showToast('满编复活 + 表情包大招已充满！');
+          }
+        })
+        .finally(() => {
+          this.isRequestingAd = false;
+        });
     });
     b.drawNineSlice('ui_btn_gold', 44, cy + 158 + (pRev ? 2 : 0), 362, 64, 6, 2);
     this.drawIconLabel('ui_play', '满编复活 + 充满表情包大招', 225, cy + 190, 20, '#181425');
@@ -6654,6 +6890,8 @@ export class GameApp {
             cy + Math.sin(sa) * sr,
             22 * (1 - p2 * 0.5),
             22 * (1 - p2 * 0.5),
+            0.5,
+            0.5,
             postT * 6,
             1,
             0.95,
@@ -6800,19 +7038,26 @@ export class GameApp {
         this.drawIconLabel('ui_star', '已制霸全悬赏段位！去奶蛙图鉴调羁绊继续冲榜！', 225, cy + 210, 14, '#FDE047');
       }
 
-      // 3x Ad Multiplier CTA
+      // 3x Ad Multiplier CTA (re-entrancy protected!)
       if (!this.tripleClaimed && this.lastSettleCoins > 0) {
         this.registerButton('btn_triple', 38, cy + 230, 374, 60, () => {
-          void this.platform.requestRewardedAd('triple_settle_coins').then((ok) => {
-            if (ok) {
-              this.tripleClaimed = true;
-              this.save.coins += this.lastSettleCoins * 2;
-              this.save.armory.pendingCrates += 1;
-              this.persistSave();
-              this.platform.playSfx('upgrade');
-              this.showToast(`三倍悬赏金币 (+${formatCompactNum(this.lastSettleCoins * 3)}) +1盲盒到账！`);
-            }
-          });
+          if (this.isRequestingAd || this.tripleClaimed) return;
+          this.isRequestingAd = true;
+          void this.platform
+            .requestRewardedAd('triple_settle_coins')
+            .then((ok) => {
+              if (ok && !this.tripleClaimed && this.screenMode === 'result') {
+                this.tripleClaimed = true;
+                this.save.coins += this.lastSettleCoins * 2;
+                this.save.armory.pendingCrates += 1;
+                this.persistSave();
+                this.platform.playSfx('upgrade');
+                this.showToast(`三倍悬赏金币 (+${formatCompactNum(this.lastSettleCoins * 3)}) +1盲盒到账！`);
+              }
+            })
+            .finally(() => {
+              this.isRequestingAd = false;
+            });
         });
       }
       b.drawNineSlice(this.tripleClaimed ? 'ui_btn_gray' : 'ui_btn_gold', 38, cy + 230, 374, 60, 6, 2);
@@ -6894,19 +7139,26 @@ export class GameApp {
     const shownCoins = this.tripleClaimed ? this.lastSettleCoins * 3 : this.lastSettleCoins;
     b.drawLabel(`+${formatCompactNum(shownCoins)}`, 350, cy + 148, 20, '#FDE047');
 
-    // 3x Ad Multiplier CTA (h = 60px, 18px font)
+    // 3x Ad Multiplier CTA (h = 60px, 18px font, re-entrancy protected!)
     if (!this.tripleClaimed && this.lastSettleCoins > 0) {
       this.registerButton('btn_triple', 38, cy + 192, 374, 60, () => {
-        void this.platform.requestRewardedAd('triple_settle_coins').then((ok) => {
-          if (ok) {
-            this.tripleClaimed = true;
-            this.save.coins += this.lastSettleCoins * 2;
-            this.save.armory.pendingCrates += 1;
-            this.persistSave();
-            this.platform.playSfx('upgrade');
-            this.showToast(`三倍金币 (+${formatCompactNum(this.lastSettleCoins * 3)}) +1盲盒到账！`);
-          }
-        });
+        if (this.isRequestingAd || this.tripleClaimed) return;
+        this.isRequestingAd = true;
+        void this.platform
+          .requestRewardedAd('triple_settle_coins')
+          .then((ok) => {
+            if (ok && !this.tripleClaimed && this.screenMode === 'result') {
+              this.tripleClaimed = true;
+              this.save.coins += this.lastSettleCoins * 2;
+              this.save.armory.pendingCrates += 1;
+              this.persistSave();
+              this.platform.playSfx('upgrade');
+              this.showToast(`三倍金币 (+${formatCompactNum(this.lastSettleCoins * 3)}) +1盲盒到账！`);
+            }
+          })
+          .finally(() => {
+            this.isRequestingAd = false;
+          });
       });
     }
     b.drawNineSlice(this.tripleClaimed ? 'ui_btn_gray' : 'ui_btn_gold', 38, cy + 192, 374, 60, 6, 2);
