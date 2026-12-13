@@ -356,6 +356,47 @@ export class PixelBatcher {
     }
   }
 
+  /**
+   * 切片绘制精灵的子矩形区域（用于 Boss 被击败时的真实 4x4 像素碎片爆炸散架演出！）
+   */
+  public drawSpriteSubRect(
+    frameName: string,
+    subX0: number,
+    subY0: number,
+    subX1: number,
+    subY1: number,
+    x: number,
+    y: number,
+    w: number,
+    h: number,
+    rotation = 0,
+    r = 1,
+    g = 1,
+    b = 1,
+    a = 1,
+    flash = 0
+  ): void {
+    const fr = this.manifest.frames[frameName];
+    if (!fr) return;
+    const u0 = (fr.x + fr.w * subX0) / this.manifest.width;
+    const v0 = (fr.y + fr.h * subY0) / this.manifest.height;
+    const u1 = (fr.x + fr.w * subX1) / this.manifest.width;
+    const v1 = (fr.y + fr.h * subY1) / this.manifest.height;
+
+    const hw = w * 0.5;
+    const hh = h * 0.5;
+    const c = Math.cos(rotation);
+    const s = Math.sin(rotation);
+    this.pushRawQuad(
+      x - hw * c + hh * s, y - hw * s - hh * c,
+      x + hw * c + hh * s, y + hw * s - hh * c,
+      x + hw * c - hh * s, y + hw * s + hh * c,
+      x - hw * c - hh * s, y - hw * s + hh * c,
+      u0, v0, u1, v1,
+      r, g, b, a, flash, 0
+    );
+  }
+
   public drawRect(
     x: number,
     y: number,

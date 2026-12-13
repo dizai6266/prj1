@@ -22,6 +22,7 @@ export type CombatEventKind =
   | 'ULTIMATE_CAST'
   | 'BOSS_WARNING'
   | 'BOSS_ENRAGED'
+  | 'BOSS_DEFEATED'
   | 'RUN_ENDED';
 
 export interface CombatEvent {

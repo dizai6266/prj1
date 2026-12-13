@@ -324,10 +324,13 @@ export class CombatWorld {
   public ultCastCount = 0;
   public activeUltimateId: UltimateMemeId = 'laugh';
   public memeUltCutinTimer = 0;
-  public memeUltMaxTimer = 1.35;
+  public memeUltMaxTimer = 1.95;
   public memeUltWaveTimer = 0;
   public memeUltFreezeTimer = 0;
   public memeUltPendingImpactTimer = 0;
+  public memeUltAftershockWaves = 0;
+  public memeUltAftershockTimer = 0;
+  public memeUltBossDmgBudget = 0;
   public bossVictoryDelayTimer = 0;
 
   public readonly bullets: BulletSlot[] = [];
@@ -590,10 +593,13 @@ export class CombatWorld {
         ? save.selectedUltimate
         : 'laugh';
     this.memeUltCutinTimer = 0;
-    this.memeUltMaxTimer = 1.35;
+    this.memeUltMaxTimer = 1.95;
     this.memeUltWaveTimer = 0;
     this.memeUltFreezeTimer = 0;
     this.memeUltPendingImpactTimer = 0;
+    this.memeUltAftershockWaves = 0;
+    this.memeUltAftershockTimer = 0;
+    this.memeUltBossDmgBudget = 0;
     this.bossVictoryDelayTimer = 0;
 
     for (const b of this.bullets) b.active = false;
@@ -768,18 +774,22 @@ export class CombatWorld {
     const ultId = this.activeUltimateId;
     this.ultCharge = 0;
     this.ultCastCount++;
-    // Play animated pixel meme cut-in FIRST (0.72s dramatic freeze), THEN detonate damage at peak climax!
-    this.memeUltCutinTimer = 1.35;
-    this.memeUltMaxTimer = 1.35;
-    this.memeUltWaveTimer = 1.35;
-    this.memeUltPendingImpactTimer = 0.72;
+    // Act 1 (0.00s..0.68s): Snappy Pixel Meme Cut-In popup;
+    // Act 2 (0.68s..1.95s): Popup clears & Full-Map Unique Battlefield Bombardment (3 staggered damage waves)!
+    this.memeUltCutinTimer = 1.95;
+    this.memeUltMaxTimer = 1.95;
+    this.memeUltWaveTimer = 1.95;
+    this.memeUltPendingImpactTimer = 0.68;
+    this.memeUltAftershockWaves = 0;
+    this.memeUltAftershockTimer = 0;
+    this.memeUltBossDmgBudget = 0;
 
     // Immediately clear incoming Boss projectiles so player is 100% safe during cut-in!
     for (const bp of this.bossProjectiles) bp.active = false;
 
     const previewDmg = Math.max(
       90,
-      this.estimateSingleTargetDps() * 2.6 * this.gearBonuses.ultDamageMult * this.ultPowerMult
+      this.estimateSingleTargetDps() * 1.65 * this.gearBonuses.ultDamageMult * this.ultPowerMult
     );
     this.events.push(
       'ULTIMATE_CAST',
@@ -793,7 +803,7 @@ export class CombatWorld {
     return true;
   }
 
-  private executePendingUltimateImpact(): void {
+  private executePendingUltimateImpact(waveIdx = 0): void {
     const ultId = this.activeUltimateId;
     for (const bp of this.bossProjectiles) bp.active = false;
 
@@ -802,33 +812,40 @@ export class CombatWorld {
     const bossCapPct = getUltimateBossHpCapPct(this.save, ultId);
     const dps = this.estimateSingleTargetDps();
 
-    // Balanced dual-scaling: crisp AoE swarm clearing for mobs, controlled non-one-shot burst for Bosses!
-    const baseUltDmg = Math.max(
-      85,
-      dps * 1.65 * ultLvMult * this.gearBonuses.ultDamageMult * this.ultPowerMult
-    );
-    const bossBaseUltDmg = Math.max(
-      70,
-      dps * 1.1 * ultLvMult * this.gearBonuses.ultDamageMult * this.ultPowerMult
-    );
+    // Split total Ultimate burst cleanly across 3 synced on-map bombardment waves (40% + 32% + 28%)!
+    const waveFrac = waveIdx === 0 ? 0.4 : waveIdx === 1 ? 0.32 : 0.28;
+    if (waveIdx === 0) {
+      this.memeUltAftershockWaves = 2;
+      this.memeUltAftershockTimer = 0.36;
+      this.memeUltBossDmgBudget = this.isBountyMode
+        ? Number.MAX_SAFE_INTEGER
+        : Math.max(120, Math.round(this.boss.maxHp * bossCapPct));
+    }
+
+    const baseUltDmg =
+      Math.max(85, dps * 1.65 * ultLvMult * this.gearBonuses.ultDamageMult * this.ultPowerMult) * waveFrac;
+    const bossBaseUltDmg =
+      Math.max(70, dps * 1.1 * ultLvMult * this.gearBonuses.ultDamageMult * this.ultPowerMult) * waveFrac;
     const capBossBurst = (raw: number): number => {
       if (this.isBountyMode) return raw;
-      const maxAllowed = Math.max(120, Math.round(this.boss.maxHp * bossCapPct));
-      return Math.min(raw, maxAllowed);
+      const allowed = Math.max(0, Math.min(raw, this.memeUltBossDmgBudget));
+      this.memeUltBossDmgBudget = Math.max(0, this.memeUltBossDmgBudget - allowed);
+      return allowed;
     };
     const gearOverdriveBonus = Math.max(0, this.gearBonuses.ultOverdriveSec - 4.0) + ultLvOverdriveBonus;
 
     if (ultId === 'laugh') {
-      // 捧腹大笑: 1.0x AoE shockwave + +1 squad shield (up to 3) + overdrive + instant bonus coins
-      this.overdriveTimer = Math.max(this.overdriveTimer, 4.2 + gearOverdriveBonus);
-      if (this.shieldCharges < 3) {
-        this.shieldCharges = Math.min(3, this.shieldCharges + 1);
-        this.events.push('SHIELD_GAINED', this.squadX, this.squadY, this.shieldCharges, true, 'angel');
+      if (waveIdx === 0) {
+        this.overdriveTimer = Math.max(this.overdriveTimer, 4.2 + gearOverdriveBonus);
+        if (this.shieldCharges < 3) {
+          this.shieldCharges = Math.min(3, this.shieldCharges + 1);
+          this.events.push('SHIELD_GAINED', this.squadX, this.squadY, this.shieldCharges, true, 'angel');
+        }
       }
-      const bonusCoins = Math.max(1, Math.round(this.getStageCoinUnit() * 14));
+      const bonusCoins = Math.max(1, Math.round(this.getStageCoinUnit() * 5));
       this.runCoins += bonusCoins;
-      this.events.push('COIN_PICKUP', ROAD_CENTER, 340, bonusCoins, true);
-      this.events.push('AOE_RING', ROAD_CENTER, 360, 180, true, 'angel');
+      this.events.push('COIN_PICKUP', ROAD_CENTER + (waveIdx - 1) * 55, 320 - waveIdx * 40, bonusCoins, true);
+      this.events.push('AOE_RING', this.squadX, this.squadY - 30, 210 + waveIdx * 35, true, 'angel');
 
       for (const m of this.monsters) {
         if (m.active && m.hp > 0) {
@@ -841,16 +858,21 @@ export class CombatWorld {
       }
       if (this.boss.active && this.boss.hp > 0) {
         const bDmg = capBossBurst(bossBaseUltDmg * 1.0 * this.getEffectiveBossDmgMult());
-        this.applyBossDamage(bDmg);
-        this.boss.hitFlash = 0.16;
-        this.events.push('ENTITY_DAMAGED', this.boss.x, this.boss.y, Math.round(bDmg), true, 'angel');
+        if (bDmg > 0) {
+          this.applyBossDamage(bDmg);
+          this.boss.hitFlash = 0.16;
+          this.events.push('ENTITY_DAMAGED', this.boss.x, this.boss.y, Math.round(bDmg), true, 'angel');
+        }
       }
     } else if (ultId === 'boxing') {
-      // 摆架势·奶蛙拳: 1.15x damage (2.0x vs front_shield elites & lockHp gates), knockback 85px, overdrive
-      this.overdriveTimer = Math.max(this.overdriveTimer, 5.2 + gearOverdriveBonus);
-      this.events.push('EXPLOSION', ROAD_CENTER, 360, 140, true, 'wukong');
+      if (waveIdx === 0) {
+        this.overdriveTimer = Math.max(this.overdriveTimer, 5.2 + gearOverdriveBonus);
+      }
+      const punchX = waveIdx % 2 === 0 ? ROAD_CENTER - 76 : ROAD_CENTER + 76;
+      const punchY = 440 - waveIdx * 105;
+      this.events.push('EXPLOSION', punchX, punchY, 130, true, 'wukong');
 
-      const lockDmg = baseUltDmg * 2.0 * this.getEffectiveBossDmgMult();
+      const lockDmg = baseUltDmg * 2.1 * this.getEffectiveBossDmgMult();
       for (const gp of this.gatePairs) {
         if (!gp.active) continue;
         for (const g of gp.gates) {
@@ -873,21 +895,25 @@ export class CombatWorld {
           this.recordLiveDamage(Math.min(m.hp, mDmg));
           m.hp -= mDmg;
           m.hitFlash = 0.18;
-          m.y = Math.max(36, m.y - 85);
+          // Wave 1 punches hard (-60px), follow-up waves keep juggling mobs back!
+          m.y = Math.max(36, m.y - (waveIdx === 0 ? 64 : 28));
           this.events.push('ENTITY_DAMAGED', m.x, m.y, Math.round(mDmg), true, 'wukong');
         }
       }
       if (this.boss.active && this.boss.hp > 0) {
         const bDmg = capBossBurst(bossBaseUltDmg * 1.15 * this.getEffectiveBossDmgMult());
-        this.applyBossDamage(bDmg);
-        this.boss.hitFlash = 0.18;
-        this.events.push('ENTITY_DAMAGED', this.boss.x, this.boss.y, Math.round(bDmg), true, 'wukong');
+        if (bDmg > 0) {
+          this.applyBossDamage(bDmg);
+          this.boss.hitFlash = 0.18;
+          this.events.push('ENTITY_DAMAGED', this.boss.x, this.boss.y, Math.round(bDmg), true, 'wukong');
+        }
       }
     } else if (ultId === 'glance') {
-      // 惊鸿一瞥: 3.0s full-screen freeze/stun + psychic burst (2.2x execute on non-boss weak fodder) + overdrive
-      this.memeUltFreezeTimer = 3.0 + ultLvOverdriveBonus * 0.45;
-      this.overdriveTimer = Math.max(this.overdriveTimer, 3.8 + gearOverdriveBonus);
-      this.events.push('FROST_RING', ROAD_CENTER, 340, 190, true, 'wizard');
+      if (waveIdx === 0) {
+        this.memeUltFreezeTimer = 3.0 + ultLvOverdriveBonus * 0.45;
+        this.overdriveTimer = Math.max(this.overdriveTimer, 3.8 + gearOverdriveBonus);
+      }
+      this.events.push('FROST_RING', ROAD_CENTER + (waveIdx - 1) * 70, 310 - waveIdx * 55, 165, true, 'wizard');
 
       for (const m of this.monsters) {
         if (m.active && m.hp > 0) {
@@ -902,16 +928,19 @@ export class CombatWorld {
       }
       if (this.boss.active && this.boss.hp > 0) {
         const bDmg = capBossBurst(bossBaseUltDmg * 1.2 * this.getEffectiveBossDmgMult());
-        this.applyBossDamage(bDmg);
-        this.boss.hitFlash = 0.18;
-        this.boss.chillTimer = Math.max(this.boss.chillTimer, 3.0 + ultLvOverdriveBonus * 0.45);
-        this.events.push('ENTITY_DAMAGED', this.boss.x, this.boss.y, Math.round(bDmg), true, 'wizard');
+        if (bDmg > 0) {
+          this.applyBossDamage(bDmg);
+          this.boss.hitFlash = 0.18;
+          this.boss.chillTimer = Math.max(this.boss.chillTimer, 3.0 + ultLvOverdriveBonus * 0.45);
+          this.events.push('ENTITY_DAMAGED', this.boss.x, this.boss.y, Math.round(bDmg), true, 'wizard');
+        }
       }
     } else if (ultId === 'stare') {
-      // 抱胸审视: 5.0s+ 65% chill domain + burn DOT + AoE + overdrive
-      this.memeUltFreezeTimer = 5.0 + ultLvOverdriveBonus * 0.5;
-      this.overdriveTimer = Math.max(this.overdriveTimer, 4.5 + gearOverdriveBonus);
-      this.events.push('FROST_RING', ROAD_CENTER, 340, 200, true, 'astro');
+      if (waveIdx === 0) {
+        this.memeUltFreezeTimer = 5.0 + ultLvOverdriveBonus * 0.5;
+        this.overdriveTimer = Math.max(this.overdriveTimer, 4.5 + gearOverdriveBonus);
+      }
+      this.events.push('FROST_RING', ROAD_CENTER, 460 - waveIdx * 130, 210, true, 'astro');
 
       for (const m of this.monsters) {
         if (m.active && m.hp > 0) {
@@ -926,16 +955,21 @@ export class CombatWorld {
       }
       if (this.boss.active && this.boss.hp > 0) {
         const bDmg = capBossBurst(bossBaseUltDmg * 0.95 * this.getEffectiveBossDmgMult());
-        this.applyBossDamage(bDmg);
-        this.boss.hitFlash = 0.16;
-        this.boss.chillTimer = Math.max(this.boss.chillTimer, 5.0 + ultLvOverdriveBonus * 0.5);
-        this.boss.burnTimer = Math.max(this.boss.burnTimer, 4.5 + ultLvOverdriveBonus * 0.5);
-        this.events.push('ENTITY_DAMAGED', this.boss.x, this.boss.y, Math.round(bDmg), true, 'astro');
+        if (bDmg > 0) {
+          this.applyBossDamage(bDmg);
+          this.boss.hitFlash = 0.16;
+          this.boss.chillTimer = Math.max(this.boss.chillTimer, 5.0 + ultLvOverdriveBonus * 0.5);
+          this.boss.burnTimer = Math.max(this.boss.burnTimer, 4.5 + ultLvOverdriveBonus * 0.5);
+          this.events.push('ENTITY_DAMAGED', this.boss.x, this.boss.y, Math.round(bDmg), true, 'astro');
+        }
       }
     } else {
-      // 奶蛋·安迪 (rare_beam): highest Boss burst cap + hyper overdrive!
-      this.overdriveTimer = Math.max(this.overdriveTimer, 6.0 + gearOverdriveBonus);
-      this.events.push('AOE_RING', ROAD_CENTER, 320, 170, true, 'mecha');
+      if (waveIdx === 0) {
+        this.overdriveTimer = Math.max(this.overdriveTimer, 6.0 + gearOverdriveBonus);
+      }
+      const impactX = this.boss.active ? this.boss.x + (waveIdx - 1) * 32 : ROAD_CENTER + (waveIdx - 1) * 75;
+      const impactY = this.boss.active ? this.boss.y : 340 - waveIdx * 60;
+      this.events.push('EXPLOSION', impactX, impactY, 175, true, 'mecha');
 
       for (const m of this.monsters) {
         if (m.active && m.hp > 0) {
@@ -949,9 +983,11 @@ export class CombatWorld {
       }
       if (this.boss.active && this.boss.hp > 0) {
         const bDmg = capBossBurst(bossBaseUltDmg * 1.45 * this.getEffectiveBossDmgMult());
-        this.applyBossDamage(bDmg);
-        this.boss.hitFlash = 0.22;
-        this.events.push('ENTITY_DAMAGED', this.boss.x, this.boss.y, Math.round(bDmg), true, 'mecha');
+        if (bDmg > 0) {
+          this.applyBossDamage(bDmg);
+          this.boss.hitFlash = 0.22;
+          this.events.push('ENTITY_DAMAGED', this.boss.x, this.boss.y, Math.round(bDmg), true, 'mecha');
+        }
       }
     }
   }
@@ -2068,13 +2104,21 @@ export class CombatWorld {
       return;
     }
 
-    // Play Ultimate Cut-In Animation FIRST (0.72s dramatic freeze) before detonating damage!
+    // Play Ultimate Cut-In Animation FIRST (0.68s dramatic freeze), THEN launch 3 staggered on-map bombardment waves!
     if (this.memeUltPendingImpactTimer > 0) {
       this.memeUltPendingImpactTimer = Math.max(0, this.memeUltPendingImpactTimer - dt);
       if (this.memeUltPendingImpactTimer <= 0) {
-        this.executePendingUltimateImpact();
+        this.executePendingUltimateImpact(0);
       } else {
         return;
+      }
+    } else if (this.memeUltAftershockWaves > 0) {
+      this.memeUltAftershockTimer -= dt;
+      if (this.memeUltAftershockTimer <= 0) {
+        const waveIdx = 3 - this.memeUltAftershockWaves;
+        this.memeUltAftershockWaves--;
+        this.memeUltAftershockTimer = 0.36;
+        this.executePendingUltimateImpact(waveIdx);
       }
     }
 
@@ -2636,14 +2680,21 @@ export class CombatWorld {
       if (!this.isBountyMode && bs.hp <= 0) {
         bs.hp = 0;
         bs.active = false;
+        // Clear all remaining hazards/projectiles/minions so player is 100% safe during the Boss shatter buffer!
+        for (const bp of this.bossProjectiles) bp.active = false;
+        for (const m of this.monsters) {
+          if (m.active) {
+            m.active = false;
+            this.events.push('MONSTER_KILLED', m.x, m.y, 0, false);
+          }
+        }
         const bossCoinDrop = Math.max(28, Math.round(26 * this.getStageCoinUnit() * this.lineupSynergy.coinMult));
         this.runCoins += bossCoinDrop;
-        this.events.push('EXPLOSION', bs.x, bs.y, 120, true, 'mecha');
-        if (this.memeUltCutinTimer > 0.08) {
-          this.bossVictoryDelayTimer = Math.min(0.55, this.memeUltCutinTimer);
-        } else {
-          this.finishRun(true);
-        }
+        const isDark = bCfg.bossTier === 'dark_hero';
+        this.events.push('EXPLOSION', bs.x, bs.y, 140, true, 'mecha');
+        this.events.push('BOSS_DEFEATED', bs.x, bs.y, bossCoinDrop, isDark, 'basic', bs.bossId);
+        // Always hold 1.85s for ALL bosses (regular Chieftains & Dark Heroes) for full shatter explosion + breathing buffer!
+        this.bossVictoryDelayTimer = Math.max(1.85, this.memeUltCutinTimer + 0.35);
         return;
       }
 

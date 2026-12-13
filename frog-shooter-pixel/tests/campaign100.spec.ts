@@ -673,6 +673,27 @@ describe('v4.0 100-Stage Campaign, Anti-Inflation Math, 20-Boss Variety & Max-Ga
       bWorld.events.clear();
     }
     expect(bWorld.boss.hp).toBeGreaterThanOrEqual(8400); // Lv.1 laugh cap = 14% -> >= 8600 HP remaining!
+    expect(bWorld.memeUltAftershockWaves).toBe(2); // 2 additional on-map bombardment waves queued after cut-in!
     expect(MAX_ULTIMATE_LEVEL).toBe(10);
+
+    // 6. v4.6.2 ALL bosses (both regular Chieftain & Dark Hero) trigger BOSS_DEFEATED + 1.85s shatter explosion buffer!
+    bWorld.boss.hp = 1;
+    bWorld.memeUltAftershockWaves = 0;
+    bWorld.boss.hp = 0;
+    bWorld.events.clear();
+    bWorld.step(FIXED_DT);
+    let sawBossDefeated = false;
+    for (let i = 0; i < bWorld.events.length; i++) {
+      if (bWorld.events.at(i).kind === 'BOSS_DEFEATED') sawBossDefeated = true;
+    }
+    expect(sawBossDefeated).toBe(true);
+    expect(bWorld.isFinished).toBe(false); // MUST buffer for explosion & shatter animation!
+    expect(bWorld.bossVictoryDelayTimer).toBeGreaterThanOrEqual(1.8);
+    for (let f = 0; f < 130 && !bWorld.isFinished; f++) {
+      bWorld.step(FIXED_DT);
+      bWorld.events.clear();
+    }
+    expect(bWorld.isFinished).toBe(true);
+    expect(bWorld.isVictory).toBe(true);
   });
 });

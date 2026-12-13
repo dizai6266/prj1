@@ -489,6 +489,53 @@ export class GameApp {
     purifyHeroName: '',
     slamTriggered: false
   };
+  private bossDeathFx = {
+    active: false,
+    timer: 0,
+    duration: 1.85,
+    x: 225,
+    y: 180,
+    bossId: 'mutant_slime' as BossId,
+    bossName: '',
+    spriteKey: 'boss_mutant_slime_0',
+    isDarkHero: false,
+    targetSpan: 120,
+    shattered: false,
+    nextPopTimer: 0
+  };
+  private readonly bossShards: {
+    active: boolean;
+    subX0: number;
+    subY0: number;
+    subX1: number;
+    subY1: number;
+    x: number;
+    y: number;
+    vx: number;
+    vy: number;
+    w: number;
+    h: number;
+    rot: number;
+    vRot: number;
+    life: number;
+    maxLife: number;
+  }[] = Array.from({ length: 16 }, () => ({
+    active: false,
+    subX0: 0,
+    subY0: 0,
+    subX1: 0.25,
+    subY1: 0.25,
+    x: 0,
+    y: 0,
+    vx: 0,
+    vy: 0,
+    w: 24,
+    h: 24,
+    rot: 0,
+    vRot: 0,
+    life: 0,
+    maxLife: 1.1
+  }));
 
   // Timing & Telemetry
   private paused = false;
@@ -1296,6 +1343,10 @@ export class GameApp {
     this.bossIntro.active = false;
     this.bossIntro.timer = 0;
     this.bossIntro.slamTriggered = false;
+    this.bossDeathFx.active = false;
+    this.bossDeathFx.timer = 0;
+    this.bossDeathFx.shattered = false;
+    for (const sh of this.bossShards) sh.active = false;
     this.screenMode = 'playing';
     this.platform.playSfx('stage_start');
 
@@ -1564,6 +1615,32 @@ export class GameApp {
           this.screenShake = 6;
           this.showToast('魔王进入狂暴阶段！小心弹幕！');
           break;
+        case 'BOSS_DEFEATED': {
+          const bId = (ev.text || this.world.boss.bossId) as BossId;
+          const bCfg = ConfigRegistry.bundle.bosses[bId] ?? ConfigRegistry.bundle.bosses.mutant_slime;
+          const isDark = ev.flag || bCfg.bossTier === 'dark_hero';
+          const span = isDark
+            ? Math.max(134, Math.round(bCfg.radius * 2.22))
+            : Math.max(114, Math.round(bCfg.radius * 2.15));
+          this.bossIntro.active = false;
+          this.bossDeathFx.active = true;
+          this.bossDeathFx.duration = 1.85;
+          this.bossDeathFx.timer = 1.85;
+          this.bossDeathFx.x = ev.x;
+          this.bossDeathFx.y = ev.y + oy;
+          this.bossDeathFx.bossId = bId;
+          this.bossDeathFx.bossName = bCfg.name;
+          this.bossDeathFx.spriteKey = this.resolveBossSprite(bId, 0);
+          this.bossDeathFx.isDarkHero = isDark;
+          this.bossDeathFx.targetSpan = span;
+          this.bossDeathFx.shattered = false;
+          this.bossDeathFx.nextPopTimer = 0.02;
+          for (const sh of this.bossShards) sh.active = false;
+          this.screenShake = Math.max(this.screenShake, 10);
+          this.platform.playSfx('barrel_break');
+          this.platform.vibrate('heavy');
+          break;
+        }
         case 'RUN_ENDED':
           this.handleRunEnded(ev.flag);
           break;
@@ -1796,6 +1873,105 @@ export class GameApp {
       }
       if (this.bossIntro.timer <= 0) {
         this.bossIntro.active = false;
+      }
+    }
+    if (this.bossDeathFx.active) {
+      const df = this.bossDeathFx;
+      df.timer = Math.max(0, df.timer - dt);
+      const elapsed = df.duration - df.timer;
+
+      // Phase 1 (0.00s..0.72s): Rapid chain-reaction mini-explosions across convulsing Boss body!
+      if (!df.shattered && elapsed < 0.72) {
+        df.nextPopTimer -= dt;
+        if (df.nextPopTimer <= 0) {
+          df.nextPopTimer = 0.13;
+          const ang = elapsed * 23.0;
+          const rad = df.targetSpan * (0.18 + ((elapsed * 7) % 0.28));
+          const px = df.x + Math.cos(ang) * rad;
+          const py = df.y + Math.sin(ang) * rad * 0.85;
+          this.spawnPuff(px, py, 2.0);
+          this.spawnRing(px, py, df.isDarkHero ? 'vfx_fire_ring' : 'vfx_shield_ring', 92, 0.28);
+          this.screenShake = Math.max(this.screenShake, 6.5);
+          this.platform.playSfx('barrel_break');
+          this.platform.vibrate('confirm');
+        }
+      }
+
+      // Phase 2 (0.72s): Cataclysmic 4x4 = 16-Piece Real Pixel-Sprite Shatter & Coin Fountain!
+      if (!df.shattered && elapsed >= 0.72) {
+        df.shattered = true;
+        this.screenShake = Math.max(this.screenShake, df.isDarkHero ? 18 : 14);
+        this.platform.vibrate('heavy');
+        this.platform.playSfx(df.isDarkHero ? 'purify_win' : 'victory');
+        this.spawnRing(df.x, df.y, 'vfx_fire_ring', df.targetSpan * 2.3, 0.52);
+        this.spawnRing(df.x, df.y, 'vfx_shield_ring', df.targetSpan * 1.8, 0.42);
+        for (let p = 0; p < 6; p++) {
+          const a = (p / 6) * Math.PI * 2;
+          this.spawnPuff(df.x + Math.cos(a) * 38, df.y + Math.sin(a) * 32, 2.4);
+        }
+        // Spray golden coin drops outward from shattered Boss
+        let coinsSpawned = 0;
+        for (const dp of this.dropPool) {
+          if (!dp.active && coinsSpawned < 10) {
+            dp.active = true;
+            dp.sprite = 'vfx_coin';
+            const a = (coinsSpawned / 10) * Math.PI * 2;
+            dp.x = df.x + Math.cos(a) * (24 + (coinsSpawned % 3) * 18);
+            dp.y = df.y + Math.sin(a) * (18 + (coinsSpawned % 3) * 14);
+            dp.life = 0.85;
+            coinsSpawned++;
+          }
+        }
+        // Slice actual Boss sprite into 4x4 grid = 16 flying, spinning physical chunks!
+        const fr = this.batcher.getFrame(df.spriteKey);
+        const maxSide = fr ? Math.max(1, fr.w, fr.h) : 100;
+        const drawW = fr ? (fr.w / maxSide) * df.targetSpan : df.targetSpan;
+        const drawH = fr ? (fr.h / maxSide) * df.targetSpan : df.targetSpan;
+        const cellW = drawW * 0.25;
+        const cellH = drawH * 0.25;
+        for (let row = 0; row < 4; row++) {
+          for (let col = 0; col < 4; col++) {
+            const idx = row * 4 + col;
+            const sh = this.bossShards[idx];
+            const ox = (col - 1.5) * cellW;
+            const oy = (row - 1.5) * cellH;
+            const dirLen = Math.max(1, Math.hypot(ox, oy));
+            const speed = 155 + ((idx * 47) % 140);
+            sh.active = true;
+            sh.subX0 = col * 0.25;
+            sh.subY0 = row * 0.25;
+            sh.subX1 = (col + 1) * 0.25;
+            sh.subY1 = (row + 1) * 0.25;
+            sh.x = df.x + ox;
+            sh.y = df.y + oy;
+            sh.vx = (ox / dirLen) * speed + Math.sin(idx * 2.7) * 45;
+            sh.vy = (oy / dirLen) * speed - 135 - (idx % 4) * 28;
+            sh.w = cellW * 1.08;
+            sh.h = cellH * 1.08;
+            sh.rot = 0;
+            sh.vRot = (col < 2 ? -1 : 1) * (5.5 + (idx % 5) * 2.1);
+            sh.life = 1.1;
+            sh.maxLife = 1.1;
+          }
+        }
+      }
+
+      // Physics step for flying Boss sprite shards (gravity + air drag + spin)
+      if (df.shattered) {
+        for (const sh of this.bossShards) {
+          if (!sh.active) continue;
+          sh.life = Math.max(0, sh.life - dt);
+          sh.x += sh.vx * dt;
+          sh.y += sh.vy * dt;
+          sh.vy += 490 * dt;
+          sh.vx *= 1 - Math.min(0.4, dt * 1.2);
+          sh.rot += sh.vRot * dt;
+          if (sh.life <= 0) sh.active = false;
+        }
+      }
+      if (df.timer <= 0) {
+        df.active = false;
+        for (const sh of this.bossShards) sh.active = false;
       }
     }
     if (this.screenShake > 0) this.screenShake = Math.max(0, this.screenShake - dt * 28);
@@ -2867,6 +3043,113 @@ export class GameApp {
       }
     }
 
+    // Boss Defeated Multi-Stage Explosion & 16-Piece Real Pixel-Sprite Shatter Animation (ALL Bosses!)
+    if (this.bossDeathFx.active) {
+      const df = this.bossDeathFx;
+      const elapsed = df.duration - df.timer;
+      if (!df.shattered) {
+        // Phase 1 (0.00s..0.72s): Boss swells & violently trembles with crackling golden/crimson fissure sparks
+        const buildT = Math.min(1, elapsed / 0.72);
+        const bx = df.x + shakeX + Math.sin(this.animTime * 95) * (4 + buildT * 6);
+        const by = df.y + shakeY + Math.cos(this.animTime * 82) * (3 + buildT * 4);
+        const swell = 1.0 + buildT * 0.22 + Math.sin(this.animTime * 42) * 0.05;
+        const fr = b.getFrame(df.spriteKey);
+        if (fr) {
+          const maxSide = Math.max(1, fr.w, fr.h);
+          const sc = (df.targetSpan / maxSide) * swell;
+          b.drawSprite(
+            df.spriteKey,
+            bx,
+            by,
+            fr.w * sc,
+            fr.h * sc,
+            0.5,
+            0.55,
+            Math.sin(this.animTime * 48) * (0.1 + buildT * 0.18),
+            1.0,
+            1.0 - buildT * 0.25,
+            1.0 - buildT * 0.35,
+            1.0,
+            0
+          );
+        }
+        // Crackling energy core & spark stars erupting from fractures (without washing sprite white!)
+        this.pushPropGlow(
+          'vfx_glow_orb',
+          bx,
+          by,
+          df.targetSpan * (0.65 + buildT * 0.8),
+          df.targetSpan * (0.65 + buildT * 0.8),
+          0,
+          df.isDarkHero ? 0.95 : 1.0,
+          df.isDarkHero ? 0.45 : 0.72,
+          df.isDarkHero ? 1.0 : 0.2,
+          0.42 + buildT * 0.38
+        );
+        for (let s = 0; s < 4; s++) {
+          const a = this.animTime * 9 + s * 1.57;
+          const r = df.targetSpan * (0.28 + buildT * 0.22);
+          this.pushPropGlow(
+            'vfx_sparkle_4pt',
+            bx + Math.cos(a) * r,
+            by + Math.sin(a) * r,
+            24 + buildT * 18,
+            24 + buildT * 18,
+            this.animTime * 14 + s,
+            1.0,
+            0.94,
+            0.45,
+            0.95
+          );
+        }
+      } else {
+        // Phase 2 (0.72s..1.85s): 16 REAL sliced Boss sprite chunks flying & spinning outward under gravity!
+        const postT = Math.min(1, (elapsed - 0.72) / 1.13);
+        for (const sh of this.bossShards) {
+          if (!sh.active) continue;
+          const a = Math.min(1, (sh.life / sh.maxLife) * 1.45);
+          b.drawSpriteSubRect(
+            df.spriteKey,
+            sh.subX0,
+            sh.subY0,
+            sh.subX1,
+            sh.subY1,
+            sh.x + shakeX,
+            sh.y + shakeY,
+            sh.w,
+            sh.h,
+            sh.rot,
+            1,
+            1,
+            1,
+            a,
+            0
+          );
+        }
+        // Expanding glowing victory flash + triumphant pixel banner during breathing buffer
+        if (postT < 0.35) {
+          const flashA = (1 - postT / 0.35) * 0.42;
+          this.pushPropGlow('vfx_glow_orb', df.x, df.y, df.targetSpan * 2.8, df.targetSpan * 2.8, 0, 1.0, 0.92, 0.45, flashA);
+        }
+        const banIn = Math.min(1, postT / 0.22);
+        const banOut = postT > 0.78 ? Math.max(0, 1 - (postT - 0.78) / 0.22) : 1;
+        const banA = banIn * banOut;
+        if (banA > 0.02) {
+          const banY = Math.round(df.y + 42);
+          b.drawNineSlice(df.isDarkHero ? 'ui_btn_purple' : 'ui_btn_gold', 95, banY - 22, 260, 44, 6, 2, 1, 1, 1, 0.95 * banA);
+          b.drawLabel(
+            df.isDarkHero ? '魔王破灭 · 净化就绪!' : '首领击破 · 大获全胜!',
+            225,
+            banY,
+            18,
+            df.isDarkHero ? '#FDE047' : '#181425',
+            'center',
+            banA
+          );
+        }
+      }
+    }
+
     // Boss Fireballs
     for (const bp of w.bossProjectiles) {
       if (!bp.active) continue;
@@ -2971,6 +3254,12 @@ export class GameApp {
     this.renderUltimateMemeOverlay();
   }
 
+  /**
+   * 两段式表情包大招演出：
+   * - Act 1 (0.00s..0.68s): 干脆利落的像素表情包特写弹窗（弹窗归弹窗，0.68s 干脆收起！）
+   * - Act 2 (0.68s..1.95s): 弹窗彻底消失后，5 款大招各自在战场地图上爆发截然不同的全图专属轰炸/斩击/声波/寒域特效，
+   *   并与 CombatWorld 的 3 波分阶段打击同步结算！
+   */
   private renderUltimateMemeOverlay(): void {
     const b = this.batcher;
     const extW = this.getExtWorld();
@@ -2982,244 +3271,274 @@ export class GameApp {
     const ultId = extW.activeUltimateId ?? this.save.selectedUltimate ?? 'laugh';
     const def = ULTIMATE_MEME_DEFS[ultId] ?? ULTIMATE_MEME_DEFS.laugh;
     const t = this.animTime;
+    const oy = this.playOffsetY;
 
     // Persistent cool blue freeze tint while enemies are time-frozen / chilled by meme ult
     if (freezeTimer > 0) {
-      const freezeAlpha = Math.min(0.26, 0.08 + freezeTimer * 0.09);
-      b.drawRect(0, 0, this.viewW, this.viewH, 0.12, 0.44, 0.92, freezeAlpha);
+      const freezeAlpha = Math.min(0.24, 0.07 + freezeTimer * 0.08);
+      b.drawRect(0, 0, this.viewW, this.viewH, 0.1, 0.38, 0.88, freezeAlpha);
       b.setAdditive(true);
       const frostPulse = 0.72 + 0.28 * Math.sin(t * 7);
-      b.drawSprite('vfx_ice_ring', 52, 190, 96, 96, 0.5, 0.5, t * 1.4, 0.45, 0.92, 1.0, 0.28 * frostPulse);
-      b.drawSprite('vfx_ice_ring', 398, 220, 96, 96, 0.5, 0.5, -t * 1.4, 0.45, 0.92, 1.0, 0.28 * frostPulse);
+      b.drawSprite('vfx_ice_ring', 54, 190, 92, 92, 0.5, 0.5, t * 1.4, 0.45, 0.92, 1.0, 0.26 * frostPulse);
+      b.drawSprite('vfx_ice_ring', 396, 220, 92, 92, 0.5, 0.5, -t * 1.4, 0.45, 0.92, 1.0, 0.26 * frostPulse);
       b.setAdditive(false);
     }
 
     if (cutinTimer <= 0) return;
 
-    const maxT = Math.max(0.1, extW.memeUltMaxTimer ?? 1.3);
+    const maxT = Math.max(0.7, extW.memeUltMaxTimer ?? 1.95);
     const elapsed = Math.max(0, maxT - cutinTimer);
-    const progress = Math.max(0, Math.min(1, elapsed / maxT));
-    const fadeOut = progress > 0.8 ? Math.max(0, 1 - (progress - 0.8) / 0.2) : 1;
-    const scPop =
-      progress < 0.14
-        ? 0.45 + (progress / 0.14) * 0.65
-        : progress > 0.8
-          ? 1.1 * Math.max(0, 1 - (progress - 0.8) / 0.2)
-          : 1.04;
+    const act1Dur = 0.68;
 
-    const cx = 225;
-    const cy = 340;
-    const gifFrameIdx =
-      ultId === 'laugh'
-        ? Math.floor(elapsed * 11) % 4
-        : ultId === 'boxing'
-          ? Math.floor(elapsed * 11) % 4
-          : ultId === 'glance'
-            ? Math.min(3, Math.floor((elapsed / maxT) * 4.6))
+    // ==================== ACT 1 (0.00s..0.68s): Snappy Pixel Meme Cut-In Popup ====================
+    if (elapsed < act1Dur) {
+      const p1 = elapsed / act1Dur;
+      const fadeOut = p1 > 0.76 ? Math.max(0, 1 - (p1 - 0.76) / 0.24) : 1;
+      const scPop =
+        p1 < 0.18
+          ? 0.42 + (p1 / 0.18) * 0.7
+          : p1 > 0.76
+            ? 1.06 * Math.max(0, 1 - (p1 - 0.76) / 0.24)
+            : 1.06;
+
+      const cx = 225;
+      const cy = 340;
+      const gifFrameIdx =
+        ultId === 'glance' || ultId === 'stare'
+          ? Math.min(3, Math.floor(p1 * 4.4))
+          : Math.floor(elapsed * 12) % 4;
+      const spKey = this.resolveSprite(`${def.spriteKey}_${gifFrameIdx}`, this.resolveSprite(def.spriteKey, 'hero_basic_0'));
+      const baseSize = 188;
+
+      // Clean dramatic speed-ribbon backdrop tinted to each meme's signature accent
+      const hexVal = parseInt(def.accentHex.slice(1), 16) || 0xfacc15;
+      const ar = ((hexVal >> 16) & 255) / 255;
+      const ag = ((hexVal >> 8) & 255) / 255;
+      const ab = (hexVal & 255) / 255;
+      b.drawRect(0, 0, this.viewW, this.viewH, 0.03, 0.03, 0.08, 0.34 * fadeOut);
+      b.drawLine(-20, cy + 36, this.viewW + 20, cy - 36, 114, 0.08, 0.06, 0.14, 0.78 * fadeOut);
+      b.drawLine(-20, cy + 36, this.viewW + 20, cy - 36, 86, ar, ag, ab, 0.36 * fadeOut);
+      b.setAdditive(true);
+      b.drawLine(-20, cy - 18, this.viewW + 20, cy - 90, 5, ar, ag, ab, 0.9 * fadeOut);
+      b.drawLine(-20, cy + 90, this.viewW + 20, cy + 18, 5, ar, ag, ab, 0.9 * fadeOut);
+      b.drawSprite('vfx_glow_orb', cx, cy, 240 * scPop, 240 * scPop, 0, ar, ag, ab, 0.52 * fadeOut);
+      b.setAdditive(false);
+
+      // Unique portrait motion per meme
+      let pxOff = 0;
+      let pyOff = 0;
+      let pRot = 0;
+      let pScaleX = scPop;
+      let pScaleY = scPop;
+      if (ultId === 'laugh') {
+        pxOff = Math.sin(t * 54) * 7;
+        pyOff = Math.cos(t * 46) * 4;
+        const sq = 1 + Math.sin(t * 40) * 0.12;
+        pScaleX = scPop * sq;
+        pScaleY = scPop / sq;
+        pRot = Math.sin(t * 32) * 0.12;
+      } else if (ultId === 'boxing') {
+        pxOff = Math.sin(t * 46) * 22;
+        pyOff = -Math.abs(Math.cos(t * 46)) * 10;
+        pRot = Math.sin(t * 46) * 0.16;
+      } else if (ultId === 'glance' || ultId === 'stare') {
+        const loom = 0.96 + p1 * 0.22;
+        pScaleX = scPop * loom;
+        pScaleY = scPop * loom;
+      } else {
+        pRot = Math.sin(t * 14) * 0.06;
+      }
+      b.drawSprite(spKey, cx + pxOff, cy + pyOff, baseSize * pScaleX, baseSize * pScaleY, 0.5, 0.5, pRot, 1, 1, 1, fadeOut);
+
+      // Bold Shout Banner beneath cut-in portrait
+      const ribW = 368;
+      const ribH = 42;
+      const ribX = Math.round((this.viewW - ribW) * 0.5);
+      const ribY = cy + 108;
+      const ribStyle =
+        ultId === 'laugh'
+          ? 'ui_btn_gold'
+          : ultId === 'boxing'
+            ? 'ui_btn_red'
             : ultId === 'stare'
-              ? Math.min(3, Math.floor((elapsed / maxT) * 4.4))
-              : Math.floor(elapsed * 10) % 4;
-    const spKey = this.resolveSprite(`${def.spriteKey}_${gifFrameIdx}`, this.resolveSprite(def.spriteKey, 'hero_basic_0'));
-    const baseSize = 196;
-
-    if (ultId === 'laugh') {
-      // Dramatic diagonal gold speed-banner
-      b.drawLine(-20, cy + 44, this.viewW + 20, cy - 44, 108, 0.1, 0.07, 0.02, 0.68 * fadeOut);
-      b.drawLine(-20, cy + 44, this.viewW + 20, cy - 44, 88, 0.98, 0.76, 0.12, 0.36 * fadeOut);
-      b.setAdditive(true);
-      b.drawLine(-20, cy - 10, this.viewW + 20, cy - 98, 6, 1.0, 0.95, 0.45, 0.85 * fadeOut);
-      b.drawLine(-20, cy + 98, this.viewW + 20, cy + 10, 6, 1.0, 0.88, 0.32, 0.85 * fadeOut);
-
-      // 3 expanding golden sonic rings radiating across battlefield
-      for (let k = 0; k < 3; k++) {
-        const rp = (progress * 1.9 + k * 0.33) % 1;
-        const rSz = 90 + rp * 370;
-        const rAlpha = (1 - rp) * 0.88 * fadeOut;
-        b.drawSprite('vfx_shield_ring', cx, cy, rSz, rSz, 0.5, 0.5, t * (k % 2 === 0 ? 3.5 : -3.5), 1.0, 0.86, 0.2, rAlpha);
-      }
-      b.drawSprite('vfx_glow_orb', cx, cy, 240 * scPop, 240 * scPop, 0, 1.0, 0.84, 0.22, 0.48 * fadeOut);
-      b.setAdditive(false);
-
-      // Hysterically shaking belly-laugh portrait
-      const shakePx = Math.sin(t * 52) * 8;
-      const shakePy = Math.cos(t * 44) * 5;
-      const sq = 1 + Math.sin(t * 38) * 0.13;
-      const pw = baseSize * scPop * sq;
-      const ph = (baseSize * scPop) / sq;
-      const rot = Math.sin(t * 30) * 0.14;
-      b.drawSprite(spKey, cx + shakePx, cy + shakePy, pw, ph, 0.5, 0.5, rot, 1, 1, 1, fadeOut);
-
-      b.setAdditive(true);
-      b.drawSprite('vfx_sparkle_4pt', cx - 64, cy - 42, 28, 28, t * 5, 1.0, 0.95, 0.42, 0.92 * fadeOut);
-      b.drawSprite('vfx_sparkle_4pt', cx + 66, cy - 36, 26, 26, -t * 5, 1.0, 0.92, 0.35, 0.92 * fadeOut);
-      b.setAdditive(false);
-    } else if (ultId === 'boxing') {
-      // Fiery red-gold speed-banner
-      b.drawLine(-20, cy - 34, this.viewW + 20, cy + 34, 110, 0.16, 0.03, 0.04, 0.72 * fadeOut);
-      b.drawLine(-20, cy - 34, this.viewW + 20, cy + 34, 86, 0.96, 0.24, 0.14, 0.42 * fadeOut);
-      b.setAdditive(true);
-      b.drawLine(-20, cy - 82, this.viewW + 20, cy - 14, 7, 1.0, 0.82, 0.22, 0.88 * fadeOut);
-      b.drawLine(-20, cy + 16, this.viewW + 20, cy + 84, 7, 1.0, 0.42, 0.18, 0.88 * fadeOut);
-
-      // 5 crisp forward-shooting shockwave rings & impact puffs sweeping up the lanes
-      const punchLanes = [95, 160, 225, 290, 355];
-      for (let k = 0; k < punchLanes.length; k++) {
-        const laneProg = Math.max(0, Math.min(1, progress * 1.65 - k * 0.11));
-        if (laneProg > 0 && laneProg < 1) {
-          const lx = punchLanes[k];
-          const ly = 560 - laneProg * 450;
-          const rSz = 78 + laneProg * 95;
-          const la = Math.sin(laneProg * Math.PI) * 0.95 * fadeOut;
-          b.drawSprite('vfx_fire_ring', lx, ly, rSz, rSz * 0.65, 0.5, 0.5, t * 8 + k, 1.0, 0.42, 0.14, la);
-          b.drawSprite('vfx_glow_orb', lx, ly + 10, 74, 74, 0, 1.0, 0.78, 0.22, la * 0.72);
-        }
-      }
-      b.setAdditive(false);
-
-      for (let k = 0; k < punchLanes.length; k++) {
-        const laneProg = Math.max(0, Math.min(1, progress * 1.65 - k * 0.11));
-        if (laneProg > 0.08 && laneProg < 0.95) {
-          const lx = punchLanes[k];
-          const ly = 540 - laneProg * 430;
-          const puffIdx = Math.min(2, Math.floor(laneProg * 3));
-          b.drawSprite(`vfx_puff_${puffIdx}`, lx, ly, 44, 44, 0.5, 0.5, 0, 1.0, 0.85, 0.6, (1 - laneProg) * fadeOut);
-        }
-      }
-
-      // Portrait lunges left-right throwing rapid punches
-      const lungeX = Math.sin(t * 42) * 26;
-      const lungeY = -Math.abs(Math.cos(t * 42)) * 12;
-      const stretch = 1 + Math.abs(Math.sin(t * 42)) * 0.1;
-      const rot = Math.sin(t * 42) * 0.18;
-      b.drawSprite(
-        spKey,
-        cx + lungeX,
-        cy + lungeY,
-        baseSize * scPop * stretch,
-        baseSize * scPop,
-        0.5,
-        0.5,
-        rot,
-        1,
-        1,
-        1,
-        fadeOut
-      );
-    } else if (ultId === 'glance') {
-      // Dramatic dark-violet anime flash-cut diagonal stripe
-      b.drawRect(0, 0, this.viewW, this.viewH, 0.08, 0.14, 0.36, 0.28 * fadeOut);
-      b.drawLine(-20, cy + 58, this.viewW + 20, cy - 58, 120, 0.11, 0.04, 0.22, 0.84 * fadeOut);
-      b.setAdditive(true);
-      b.drawLine(-20, cy + 2, this.viewW + 20, cy - 114, 5, 0.38, 0.96, 1.0, 0.94 * fadeOut);
-      b.drawLine(-20, cy + 114, this.viewW + 20, cy - 2, 5, 0.82, 0.48, 1.0, 0.94 * fadeOut);
-      b.drawSprite('vfx_glow_orb', cx, cy, 240 * scPop, 240 * scPop, 0, 0.58, 0.36, 1.0, 0.5 * fadeOut);
-      b.setAdditive(false);
-
-      // Smooth zoom portrait (clear unobstructed deadpan face!)
-      const zoom = scPop * (0.96 + progress * 0.12);
-      b.drawSprite(spKey, cx, cy, baseSize * zoom, baseSize * zoom, 0.5, 0.5, 0, 1, 1, 1, fadeOut);
-
-      // Subtle cyan-purple anime glints flanking outside the portrait edges so the face stays 100% clear
-      b.setAdditive(true);
-      const glintPulse = 0.65 + 0.45 * Math.sin(t * 24);
-      const sideOff = 98 * zoom;
-      b.drawSprite('vfx_sparkle_4pt', cx - sideOff, cy - 36, 30 * glintPulse, 30 * glintPulse, t * 4, 0.35, 0.96, 1.0, 0.95 * fadeOut);
-      b.drawSprite('vfx_sparkle_4pt', cx + sideOff, cy - 36, 34 * glintPulse, 34 * glintPulse, -t * 4, 0.86, 0.55, 1.0, 0.95 * fadeOut);
-      b.setAdditive(false);
-    } else if (ultId === 'stare') {
-      // Icy mist tint + eerie cyan-purple expanding concentric gravity rings behind deadpan portrait
-      b.drawRect(0, 0, this.viewW, this.viewH, 0.08, 0.24, 0.44, 0.34 * fadeOut);
-      b.drawRect(0, cy - 72, this.viewW, 144, 0.05, 0.08, 0.18, 0.56 * fadeOut);
-
-      b.setAdditive(true);
-      for (let k = 0; k < 4; k++) {
-        const gp = (progress * 1.45 + k * 0.25) % 1;
-        const rSz = 110 + gp * 290;
-        const ra = (1 - gp * 0.75) * 0.76 * fadeOut;
-        const isCyan = k % 2 === 0;
-        b.drawSprite(
-          isCyan ? 'vfx_ice_ring' : 'vfx_shield_ring',
-          cx,
-          cy,
-          rSz,
-          rSz,
-          0.5,
-          0.5,
-          t * (isCyan ? 2.2 : -2.2),
-          isCyan ? 0.22 : 0.68,
-          isCyan ? 0.94 : 0.42,
-          1.0,
-          ra
-        );
-      }
-      b.drawSprite('vfx_glow_orb', cx, cy, 220 * scPop, 220 * scPop, 0, 0.25, 0.85, 1.0, 0.42 * fadeOut);
-      b.setAdditive(false);
-
-      // Deadpan staring portrait slowly looming closer (scale 1.0 -> 1.28)
-      const loom = 1.0 + progress * 0.28;
-      const sz = baseSize * scPop * loom;
-      b.drawSprite(spKey, cx, cy, sz, sz, 0.5, 0.5, 0, 0.94, 0.98, 1.0, fadeOut);
-    } else {
-      // 'rare_beam' (罕见奶蛙): Giant vertical rainbow prismatic pillar beam across x = 125..325!
-      b.drawRect(0, 0, this.viewW, this.viewH, 0.04, 0.03, 0.1, 0.38 * fadeOut);
-      b.setAdditive(true);
-      const beamPulse = 0.9 + 0.14 * Math.sin(t * 32);
-      const rainbowColors: readonly [number, number, number][] = [
-        [1.0, 0.86, 0.18], // gold
-        [0.16, 0.95, 1.0], // cyan
-        [0.98, 0.28, 0.86], // magenta
-        [0.24, 0.98, 0.54] // emerald
-      ];
-      const shift = Math.floor(t * 14) % rainbowColors.length;
-      const pillarLeft = 125;
-      const pillarW = 200;
-      const bandW = pillarW / rainbowColors.length;
-      for (let k = 0; k < rainbowColors.length; k++) {
-        const [r, g, bl] = rainbowColors[(k + shift) % rainbowColors.length];
-        const bx = pillarLeft + k * bandW;
-        b.drawRect(bx, 0, bandW * beamPulse, this.viewH, r, g, bl, 0.46 * fadeOut);
-      }
-      // Blazing white-gold central energy core straight from bottom through the Boss
-      const coreW = 72 * beamPulse;
-      b.drawRect(cx - coreW * 0.5, 0, coreW, this.viewH, 1.0, 0.98, 0.88, 0.62 * fadeOut);
-      b.drawLine(pillarLeft, 0, pillarLeft, this.viewH, 4, 1.0, 0.92, 0.45, 0.82 * fadeOut);
-      b.drawLine(pillarLeft + pillarW, 0, pillarLeft + pillarW, this.viewH, 4, 0.35, 0.98, 1.0, 0.82 * fadeOut);
-
-      // Ascending prismatic stars & radiant halo behind the rare Naiwa portrait
-      b.drawSprite('vfx_glow_orb', cx, cy, 260 * scPop, 260 * scPop, 0, 1.0, 0.9, 0.55, 0.65 * fadeOut);
-      for (let s = 0; s < 6; s++) {
-        const spY = ((this.viewH - ((t * 520 + s * 135) % (this.viewH + 60))) + this.viewH) % this.viewH;
-        const spX = 140 + ((s * 37) % 170);
-        const [sr, sg, sb] = rainbowColors[s % rainbowColors.length];
-        b.drawSprite('vfx_sparkle_4pt', spX, spY, 26, 26, t * 6 + s, sr, sg, sb, 0.95 * fadeOut);
-      }
-      b.setAdditive(false);
-
-      // Radiant Rare Naiwa portrait glowing at center
-      const sz = baseSize * scPop * (1.02 + Math.sin(t * 20) * 0.04);
-      b.drawSprite(spKey, cx, cy, sz, sz, 0.5, 0.5, Math.sin(t * 10) * 0.05, 1, 1, 1, fadeOut, 0.14);
-
-      b.setAdditive(true);
-      b.drawSprite('vfx_halo_glow', cx, cy - 78 * scPop, 92 * scPop, 34 * scPop, 0, 1.0, 0.96, 0.52, 0.92 * fadeOut);
-      b.setAdditive(false);
+              ? 'ui_panel_cyan'
+              : 'ui_btn_purple';
+      b.drawNineSlice(ribStyle, ribX - 3, ribY - 3, ribW + 6, ribH + 6, 6, 2, 1, 1, 1, 0.92 * fadeOut);
+      b.drawNineSlice('ui_panel_dark', ribX, ribY, ribW, ribH, 6, 1.5, 1, 1, 1, 0.88 * fadeOut);
+      b.drawLabel(def.shout, 225, ribY + ribH * 0.5, 18, '#FFF9DB', 'center', fadeOut);
+      return;
     }
 
-    // Bold Shout Banner right beneath the cut-in portrait (19px #FFF9DB on dark/accent 9-slice ribbon)
-    const ribW = 368;
-    const ribH = 44;
-    const ribX = Math.round((this.viewW - ribW) * 0.5);
-    const ribY = cy + 114;
-    const ribStyle =
-      ultId === 'laugh'
-        ? 'ui_btn_gold'
-        : ultId === 'boxing'
-          ? 'ui_btn_red'
-          : ultId === 'stare'
-            ? 'ui_panel_cyan'
-            : 'ui_btn_purple';
-    b.drawNineSlice(ribStyle, ribX - 3, ribY - 3, ribW + 6, ribH + 6, 6, 2, 1, 1, 1, 0.92 * fadeOut);
-    b.drawNineSlice('ui_panel_dark', ribX, ribY, ribW, ribH, 6, 1.5, 1, 1, 1, 0.88 * fadeOut);
-    b.drawLabel(def.shout, 225, ribY + ribH * 0.5, 19, '#FFF9DB', 'center', fadeOut);
+    // ==================== ACT 2 (0.68s..1.95s): Full-Map Unique Battlefield Spectacle ====================
+    const act2Dur = Math.max(0.2, maxT - act1Dur);
+    const mapElapsed = elapsed - act1Dur;
+    const mp = Math.max(0, Math.min(1, mapElapsed / act2Dur));
+    const mapFade = mp > 0.82 ? Math.max(0, 1 - (mp - 0.82) / 0.18) : 1;
+    const sqX = this.world.squadX;
+    const sqY = this.world.squadY + oy;
+
+    if (ultId === 'laugh') {
+      // 1. 捧腹大笑: 3 giant concentric golden sonic shockwaves radiating from the squad + pixel "哈!" bursts + coin shower!
+      b.setAdditive(true);
+      for (let w = 0; w < 3; w++) {
+        const wp = (mp * 1.45 - w * 0.24);
+        if (wp > 0 && wp < 1) {
+          const rSz = 70 + wp * 680;
+          const wa = Math.sin(wp * Math.PI) * 0.92 * mapFade;
+          b.drawSprite('vfx_shield_ring', sqX, sqY - 20, rSz, rSz * 0.88, 0.5, 0.5, t * (w % 2 === 0 ? 4 : -4), 1.0, 0.88, 0.18, wa);
+          b.drawSprite('vfx_glow_orb', sqX, sqY - 20, rSz * 0.48, rSz * 0.48, 0, 1.0, 0.92, 0.35, wa * 0.45);
+        }
+      }
+      // Protective golden holy dome around squad
+      b.drawSprite('vfx_shield_ring', sqX, sqY, 130 + Math.sin(t * 16) * 10, 130 + Math.sin(t * 16) * 10, 0.5, 0.5, -t * 3, 1.0, 0.95, 0.45, 0.85 * mapFade);
+      b.setAdditive(false);
+
+      // Golden coin rain + floating pixel "哈!" laugh shock-glyphs across the entire arena!
+      for (let c = 0; c < 10; c++) {
+        const cp = (mp * 1.35 + c * 0.13) % 1;
+        const cxCoin = 44 + ((c * 79) % 362);
+        const cyCoin = 80 + cp * 610;
+        b.drawSprite('vfx_coin', cxCoin, cyCoin, 18, 18, 0.5, 0.5, t * 7 + c, 1, 1, 1, Math.sin(cp * Math.PI) * mapFade);
+      }
+      const laughSpots: readonly [number, number][] = [
+        [108, 220], [336, 250], [160, 380], [295, 420], [225, 170]
+      ];
+      for (let k = 0; k < laughSpots.length; k++) {
+        const lp = Math.max(0, Math.min(1, mp * 1.8 - k * 0.14));
+        if (lp > 0 && lp < 1) {
+          const [lx, ly] = laughSpots[k];
+          const la = Math.sin(lp * Math.PI) * mapFade;
+          b.drawLabel('哈!', lx + Math.sin(t * 20 + k) * 6, ly - lp * 44, 24, '#FDE047', 'center', la);
+        }
+      }
+    } else if (ultId === 'boxing') {
+      // 2. 摆架势·奶蛙拳: 6 alternating Left/Right giant fiery crimson-gold Wing Chun fist shock-columns slamming up the lanes!
+      for (let k = 0; k < 6; k++) {
+        const start = k * 0.13;
+        const lp = (mp - start) / 0.38;
+        if (lp <= 0 || lp >= 1) continue;
+        const isLeft = k % 2 === 0;
+        const lx = isLeft ? 132 : 318;
+        const ly = 560 - lp * 430;
+        const la = Math.sin(lp * Math.PI) * mapFade;
+        const sz = 92 + lp * 96;
+
+        b.setAdditive(true);
+        // Blazing vertical fist-wind trail + massive crimson impact ring!
+        b.drawLine(lx, ly + 85, lx, ly - 25, 22 * la + 6, 1.0, 0.35, 0.12, 0.72 * la);
+        b.drawLine(lx, ly + 70, lx, ly - 35, 9 * la + 2, 1.0, 0.92, 0.42, 0.95 * la);
+        b.drawSprite('vfx_fire_ring', lx, ly, sz, sz * 0.62, 0.5, 0.5, t * 12 * (isLeft ? 1 : -1), 1.0, 0.36, 0.12, 0.95 * la);
+        b.drawSprite('vfx_glow_orb', lx, ly, sz * 0.85, sz * 0.85, 0, 1.0, 0.72, 0.18, 0.68 * la);
+        b.drawSprite('vfx_sparkle_4pt', lx - 28, ly - 10, 26, 26, t * 9, 1.0, 0.94, 0.45, la);
+        b.drawSprite('vfx_sparkle_4pt', lx + 28, ly - 10, 26, 26, -t * 9, 1.0, 0.94, 0.45, la);
+        b.setAdditive(false);
+
+        const puffIdx = Math.min(2, Math.floor(lp * 3));
+        b.drawSprite(`vfx_puff_${puffIdx}`, lx, ly + 26, 56, 56, 0.5, 0.5, 0, 1.0, 0.84, 0.62, la * 0.85);
+      }
+    } else if (ultId === 'glance') {
+      // 3. 惊鸿一瞥: Deep-violet psychic time-freeze + 6 sequential razor-sharp diagonal neon laser slashes across the whole map!
+      b.drawRect(0, 0, this.viewW, this.viewH, 0.08, 0.03, 0.22, 0.32 * mapFade);
+      const slashes: readonly [number, number, number, number][] = [
+        [24, 150, 426, 360],
+        [426, 165, 24, 410],
+        [30, 320, 420, 520],
+        [420, 280, 30, 540],
+        [60, 110, 390, 560],
+        [390, 110, 60, 560]
+      ];
+      b.setAdditive(true);
+      for (let k = 0; k < slashes.length; k++) {
+        const sp = (mp - k * 0.11) / 0.34;
+        if (sp <= 0 || sp >= 1) continue;
+        const [x1, y1, x2, y2] = slashes[k];
+        const sa = Math.sin(sp * Math.PI) * mapFade;
+        const mx = x1 + (x2 - x1) * Math.min(1, sp * 1.4);
+        const my = y1 + (y2 - y1) * Math.min(1, sp * 1.4);
+        // Outer violet plasma slash + bright white-cyan razor core!
+        b.drawLine(x1, y1, mx, my, 20 * sa + 4, 0.72, 0.28, 1.0, 0.88 * sa);
+        b.drawLine(x1, y1, mx, my, 7 * sa + 2, 0.65, 0.98, 1.0, 1.0 * sa);
+        b.drawSprite('vfx_lightning_mini', mx, my, 46, 46, t * 18 + k, 0.82, 0.96, 1.0, sa);
+        b.drawSprite('vfx_ice_ring', (x1 + x2) * 0.5, (y1 + y2) * 0.5, 76 + sp * 64, 76 + sp * 64, 0.5, 0.5, t * 6, 0.78, 0.42, 1.0, 0.72 * sa);
+      }
+      b.setAdditive(false);
+    } else if (ultId === 'stare') {
+      // 4. 抱胸审视: Arctic frost storm across entire arena + twin sweeping icy-cyan death-gaze laser beams marching bottom-to-top!
+      b.drawRect(0, 0, this.viewW, this.viewH, 0.05, 0.24, 0.42, 0.28 * mapFade);
+      const sweepY = 640 - mp * 550;
+      b.setAdditive(true);
+      // Twin sweeping horizontal frost-gaze beams cutting all the way across the road!
+      b.drawRect(18, sweepY - 14, this.viewW - 36, 28, 0.16, 0.88, 1.0, 0.52 * mapFade);
+      b.drawLine(18, sweepY - 7, this.viewW - 18, sweepY - 7, 5, 0.82, 0.98, 1.0, 0.96 * mapFade);
+      b.drawLine(18, sweepY + 7, this.viewW - 18, sweepY + 7, 5, 0.42, 0.96, 1.0, 0.92 * mapFade);
+      // Frost-burn rings erupting along the sweeping gaze frontier
+      for (let r = 0; r < 3; r++) {
+        const rx = 90 + r * 135;
+        b.drawSprite('vfx_ice_ring', rx, sweepY, 84 + Math.sin(t * 14 + r) * 14, 84, 0.5, 0.5, t * 5 * (r % 2 === 0 ? 1 : -1), 0.28, 0.96, 1.0, 0.82 * mapFade);
+      }
+      // 14 drifting arctic snowflakes/ice crystals across the battlefield
+      for (let f = 0; f < 14; f++) {
+        const fx = 32 + ((f * 67 + Math.sin(t * 3 + f) * 26) % 386);
+        const fy = 70 + (((f * 97) + t * 120) % 620);
+        b.drawSprite('vfx_sparkle_4pt', fx, fy, 18 + (f % 3) * 6, 18 + (f % 3) * 6, t * 4 + f, 0.58, 0.96, 1.0, 0.85 * mapFade);
+      }
+      b.setAdditive(false);
+    } else {
+      // 5. 奶蛋·安迪 (rare_beam): 8 colossal rainbow-gold orbital meteors streaking diagonally from sky & bombarding the battlefield + Boss!
+      const rainbow: readonly [number, number, number][] = [
+        [1.0, 0.84, 0.18],
+        [0.2, 0.96, 1.0],
+        [0.98, 0.3, 0.84],
+        [0.32, 0.98, 0.52]
+      ];
+      const bossTx = this.world.boss.active ? this.world.boss.x : 225;
+      const bossTy = this.world.boss.active ? this.world.boss.y + oy : 240;
+      const targets: readonly [number, number][] = [
+        [115, 290],
+        [335, 320],
+        [bossTx, bossTy],
+        [170, 440],
+        [290, 220],
+        [bossTx - 28, bossTy + 18],
+        [135, 190],
+        [bossTx + 24, bossTy - 10]
+      ];
+
+      for (let k = 0; k < targets.length; k++) {
+        const start = k * 0.095;
+        const mProg = (mp - start) / 0.34;
+        if (mProg <= 0 || mProg >= 1) continue;
+        const [tx, ty] = targets[k];
+        const [cr, cg, cb] = rainbow[k % rainbow.length];
+
+        if (mProg < 0.48) {
+          // Meteor streaking diagonally down from upper-right sky into target!
+          const fallT = mProg / 0.48;
+          const sx = tx + (1 - fallT) * 165;
+          const sy = ty - (1 - fallT) * 340;
+          b.setAdditive(true);
+          // Target ground lock reticle before impact
+          b.drawSprite('vfx_shield_ring', tx, ty, 74 * (1.2 - fallT * 0.4), 42 * (1.2 - fallT * 0.4), 0.5, 0.5, t * 8, cr, cg, cb, 0.8 * mapFade);
+          // Thick blazing orbital meteor trail & glowing core
+          b.drawLine(sx + 58, sy - 118, sx, sy, 18, cr, cg, cb, 0.88 * mapFade);
+          b.drawLine(sx + 44, sy - 90, sx, sy, 8, 1.0, 0.98, 0.88, 1.0 * mapFade);
+          b.drawSprite('vfx_glow_orb', sx, sy, 52, 52, 0, cr, cg, cb, 0.95 * mapFade);
+          b.setAdditive(false);
+        } else {
+          // Cataclysmic rainbow impact explosion on target!
+          const expT = (mProg - 0.48) / 0.52;
+          const ea = (1 - expT) * mapFade;
+          const rSz = 60 + expT * 170;
+          b.setAdditive(true);
+          b.drawSprite('vfx_fire_ring', tx, ty, rSz, rSz * 0.82, 0.5, 0.5, t * 10 + k, cr, cg, cb, 0.96 * ea);
+          b.drawSprite('vfx_glow_orb', tx, ty, rSz * 0.78, rSz * 0.78, 0, 1.0, 0.94, 0.55, 0.72 * ea);
+          b.drawSprite('vfx_sparkle_4pt', tx, ty - expT * 28, 34, 34, t * 12, cr, cg, cb, ea);
+          b.setAdditive(false);
+          const pIdx = Math.min(2, Math.floor(expT * 3));
+          b.drawSprite(`vfx_puff_${pIdx}`, tx, ty, 54 + expT * 28, 54 + expT * 28, 0.5, 0.5, 0, 1, 0.9, 0.7, ea * 0.82);
+        }
+      }
+    }
   }
 
   private enqueueBossPropGlows(
