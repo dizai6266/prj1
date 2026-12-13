@@ -4,7 +4,21 @@ import { WebAdapter } from '../platform/web/WebAdapter';
 const adapter = new WebAdapter('game-canvas');
 const app = new GameApp(adapter);
 
-void app.boot('./assets/combat_atlas.png', './assets/combat_atlas.json');
+async function bootWithPixelFont(): Promise<void> {
+  if (typeof document !== 'undefined' && document.fonts?.load) {
+    try {
+      await Promise.race([
+        document.fonts.load('16px "NaiwaPixel"'),
+        new Promise((resolve) => window.setTimeout(resolve, 1500))
+      ]);
+    } catch {
+      // Fall back gracefully if font fails to load
+    }
+  }
+  await app.boot('./assets/combat_atlas.png', './assets/combat_atlas.json');
+}
+
+void bootWithPixelFont();
 
 // Desktop convenience: Full 2D W/A/S/D or Arrow keys + Space for Ultimate + 1/2/3 for Roguelike Draft + mouse wheel
 const heldKeys = new Set<string>();

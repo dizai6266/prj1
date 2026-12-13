@@ -205,11 +205,18 @@ export class MiniGameAdapter implements IPlatformAdapter {
     this.audio.setMuted(muted);
   }
 
-  public vibrate(intensity: 'light' | 'medium' | 'heavy'): void {
+  public vibrate(intensity: 'tick' | 'light' | 'confirm' | 'medium' | 'heavy'): void {
     const now = Date.now();
-    if (now - this.lastVibrateMs < 65) return;
+    const minGapMs = intensity === 'tick' ? 110 : intensity === 'heavy' ? 40 : 60;
+    if (now - this.lastVibrateMs < minGapMs) return;
     this.lastVibrateMs = now;
-    this.api.vibrateShort?.({ type: intensity });
+    const mapped: 'light' | 'medium' | 'heavy' =
+      intensity === 'heavy'
+        ? 'heavy'
+        : intensity === 'medium' || intensity === 'confirm'
+          ? 'medium'
+          : 'light';
+    this.api.vibrateShort?.({ type: mapped });
   }
 
   public async requestRewardedAd(_placement: AdPlacement): Promise<boolean> {

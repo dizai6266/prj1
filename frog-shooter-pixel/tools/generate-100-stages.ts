@@ -68,7 +68,11 @@ const CHUNK_DURATIONS: Record<string, number> = {
   chk_lunar_starship: 5.7,
   chk_finisher_overdrive: 5.5,
   chk_finisher_legion: 5.5,
-  chk_finisher_spread: 5.5
+  chk_finisher_spread: 5.5,
+  chk_mid_mech_pierce: 5.5,
+  chk_mid_tactical_ult: 5.5,
+  chk_finisher_slayer: 5.5,
+  chk_finisher_awaken: 5.5
 };
 
 // Handcrafted Direct Events for Stages 1-5 (v4.0 De-Bloated Tactical Onboarding Arc)
@@ -102,7 +106,7 @@ const DIRECT_STAGE_EVENTS: RawEventRow[] = [
   { ownerType: 'stage', ownerId: '2', timeSec: 25.2, eventType: 'gate_pair', lane: 0, arg1: 'mult_frog:2', arg2: 'add_frog:1:1.1:1:4', arg3: '-', arg4: '-', note: '破开堵门怪吃×2倍增迎战黑化天使蛙' },
   { ownerType: 'stage', ownerId: '2', timeSec: 30.4, eventType: 'barrel', lane: 0, arg1: 'spread:1', arg2: '275', arg3: '-', arg4: '散射火力+1', note: '破甲检定散射木桶' },
   { ownerType: 'stage', ownerId: '2', timeSec: 30.8, eventType: 'monsters', lane: 1, arg1: 'shroom', arg2: '3', arg3: '70', arg4: '28', note: '右道护航怪群' },
-  { ownerType: 'stage', ownerId: '2', timeSec: 35.4, eventType: 'gate_pair', lane: 0, arg1: 'atk:10:1.1:10:50', arg2: 'crit:25', arg3: '-', arg4: '-', note: '净化天使蛙前最终火力与暴击二选一' },
+  { ownerType: 'stage', ownerId: '2', timeSec: 35.4, eventType: 'gate_pair', lane: 0, arg1: 'boss_slayer:35', arg2: 'crit:25', arg3: '-', arg4: '-', note: '净化天使蛙前魔王破甲与暴击二选一' },
 
   // Stage 3: 迷雾紫菇洲 (recPower=215, hpScale=2.00, boss=mutant_shroom 8800 HP, trial barrel for devil)
   { ownerType: 'stage', ownerId: '3', timeSec: 0.3, eventType: 'monsters', lane: 0, arg1: 'slime', arg2: '3', arg3: '48', arg4: '24', note: '第3关开局验证新解锁天使蛙战力' },
@@ -118,7 +122,7 @@ const DIRECT_STAGE_EVENTS: RawEventRow[] = [
   { ownerType: 'stage', ownerId: '3', timeSec: 26.6, eventType: 'gate_pair', lane: 0, arg1: 'add_frog:1:1.15:1:4', arg2: 'mult_frog:2', arg3: '-', arg4: '-', note: '高战力破重甲吃×2倍增' },
   { ownerType: 'stage', ownerId: '3', timeSec: 32.0, eventType: 'barrel', lane: 1, arg1: 'spread:1', arg2: '360', arg3: '-', arg4: '散射火力+1', note: '决战散射强化桶' },
   { ownerType: 'stage', ownerId: '3', timeSec: 32.3, eventType: 'monsters', lane: 0, arg1: 'shroom', arg2: '3', arg3: '92', arg4: '28', note: '左道毒菇护卫群' },
-  { ownerType: 'stage', ownerId: '3', timeSec: 37.2, eventType: 'gate_pair', lane: 0, arg1: 'atk:10:1.15:12:60', arg2: 'crit:25', arg3: '-', arg4: '-', note: '讨伐幽晶剧毒菌皇蛙前最终强化' },
+  { ownerType: 'stage', ownerId: '3', timeSec: 37.2, eventType: 'gate_pair', lane: 0, arg1: 'pierce:1', arg2: 'boss_slayer:35', arg3: '-', arg4: '-', note: '讨伐幽晶剧毒菌皇蛙前穿透vs魔王破甲终局抉择' },
 
   // Stage 4: 铁桶拦江坝 (recPower=285, hpScale=2.40, boss=mutant_armor 11500 HP)
   { ownerType: 'stage', ownerId: '4', timeSec: 0.3, eventType: 'monsters', lane: 1, arg1: 'monkey_imp', arg2: '3', arg3: '92', arg4: '24', note: '第4关机动小妖蛙初登场' },
@@ -127,13 +131,13 @@ const DIRECT_STAGE_EVENTS: RawEventRow[] = [
   { ownerType: 'stage', ownerId: '4', timeSec: 6.0, eventType: 'monsters', lane: 1, arg1: 'slime', arg2: '5', arg3: '62', arg4: '22', note: '右道毒液蛙群补给线' },
   { ownerType: 'stage', ownerId: '4', timeSec: 11.0, eventType: 'barrel', lane: 0, arg1: 'rogue_draft:1', arg2: '350', arg3: 'crab:1:230', arg4: '战术三选一', note: '重甲护卫肉鸽三选一精英桶' },
   { ownerType: 'stage', ownerId: '4', timeSec: 11.4, eventType: 'monsters', lane: 1, arg1: 'monkey_imp', arg2: '3', arg3: '96', arg4: '24', note: '右道小妖蛙游走骚扰' },
-  { ownerType: 'stage', ownerId: '4', timeSec: 16.6, eventType: 'gate_pair', lane: 0, arg1: 'hero_unlocked:1:angel', arg2: 'atk:10:1.2:12:55', arg3: '-', arg4: '-', note: '召唤天使蛙护盾vs火力强化门' },
+  { ownerType: 'stage', ownerId: '4', timeSec: 16.6, eventType: 'gate_pair', lane: 0, arg1: 'pierce:1', arg2: 'atk:10:1.2:12:55', arg3: '-', arg4: '-', note: '中期流派抉择:全军贯通穿透破盾vs火力强化门' },
   { ownerType: 'stage', ownerId: '4', timeSec: 21.4, eventType: 'monsters', lane: 0, arg1: 'beetle', arg2: '4', arg3: '78', arg4: '22', note: '左道赤红蛙闪电冲锋' },
   { ownerType: 'stage', ownerId: '4', timeSec: 21.8, eventType: 'monsters', lane: 1, arg1: 'shroom', arg2: '3', arg3: '106', arg4: '28', note: '右道毒菇蛙厚血阻截' },
   { ownerType: 'stage', ownerId: '4', timeSec: 26.8, eventType: 'gate_pair', lane: 0, arg1: 'mult_frog:2@lock=2.4', arg2: 'add_frog:2', arg3: '-', arg4: '-', note: '初见装甲锁链×2倍增门破锁教学' },
   { ownerType: 'stage', ownerId: '4', timeSec: 32.4, eventType: 'barrel', lane: 1, arg1: 'unlocked_hero:angel', arg2: '440', arg3: 'crab:1:240', arg4: '精英百变桶', note: '破桶再添一名百变奶蛙主力' },
   { ownerType: 'stage', ownerId: '4', timeSec: 32.8, eventType: 'monsters', lane: 0, arg1: 'shroom', arg2: '3', arg3: '110', arg4: '26', note: '左道护航毒菇群' },
-  { ownerType: 'stage', ownerId: '4', timeSec: 38.0, eventType: 'gate_pair', lane: 0, arg1: 'crit:25', arg2: 'rate:15:1.2:12:52', arg3: '-', arg4: '-', note: '迎战重装防暴机兵蛙统领前冲刺强化' },
+  { ownerType: 'stage', ownerId: '4', timeSec: 38.0, eventType: 'gate_pair', lane: 0, arg1: 'ricochet:1', arg2: 'boss_slayer:40', arg3: '-', arg4: '-', note: '迎战重装防暴机兵蛙统领前折跃弹射vs魔王破甲' },
 
   // Stage 5: 赤焰恶魔滩 (recPower=360, hpScale=2.85, boss=dark_devil 14500 HP -> 净化解锁恶魔蛙!)
   { ownerType: 'stage', ownerId: '5', timeSec: 0.3, eventType: 'monsters', lane: 0, arg1: 'beetle', arg2: '3', arg3: '94', arg4: '22', note: '第5关半章魔王大考高速开场' },
@@ -142,13 +146,13 @@ const DIRECT_STAGE_EVENTS: RawEventRow[] = [
   { ownerType: 'stage', ownerId: '5', timeSec: 5.8, eventType: 'monsters', lane: 1, arg1: 'shroom', arg2: '4', arg3: '126', arg4: '26', note: '右道厚甲毒菇阵' },
   { ownerType: 'stage', ownerId: '5', timeSec: 10.8, eventType: 'barrel', lane: 1, arg1: 'rogue_draft:1', arg2: '450', arg3: 'crab:2:265', arg4: '觉醒三选一', note: '双铁桶重甲蛙护卫肉鸽觉醒木桶' },
   { ownerType: 'stage', ownerId: '5', timeSec: 11.2, eventType: 'monsters', lane: 0, arg1: 'monkey_imp', arg2: '3', arg3: '115', arg4: '24', note: '左道小妖蛙干扰线' },
-  { ownerType: 'stage', ownerId: '5', timeSec: 16.5, eventType: 'gate_pair', lane: 0, arg1: 'rate:-15:1.25:15:60', arg2: 'hero_unlocked:1:angel', arg3: '-', arg4: '-', note: '狂暴攻速逆转门vs天使圣羽编队' },
+  { ownerType: 'stage', ownerId: '5', timeSec: 16.5, eventType: 'gate_pair', lane: 0, arg1: 'rate:-15:1.25:15:60', arg2: 'shield:2', arg3: '-', arg4: '-', note: '中期战术抉择:狂暴攻速逆转门vs全队圣盾护体' },
   { ownerType: 'stage', ownerId: '5', timeSec: 21.6, eventType: 'monsters', lane: 0, arg1: 'crab', arg2: '3', arg3: '285', arg4: '30', note: '三铁桶重甲蛙装甲墙' },
   { ownerType: 'stage', ownerId: '5', timeSec: 22.0, eventType: 'monsters', lane: 1, arg1: 'slime', arg2: '6', arg3: '74', arg4: '20', note: '右道六毒液蛙爆币补给群' },
   { ownerType: 'stage', ownerId: '5', timeSec: 27.2, eventType: 'gate_pair', lane: 0, arg1: 'mult_frog:2@osc=30', arg2: 'spread:1', arg3: '-', arg4: '-', note: '横移人数翻倍vs全军散射升级' },
   { ownerType: 'stage', ownerId: '5', timeSec: 33.0, eventType: 'barrel', lane: 0, arg1: 'atk:45', arg2: '590', arg3: 'crab:2:280', arg4: '超载火力+45%', note: '决战黑化恶魔蛙前高血超载火力桶' },
   { ownerType: 'stage', ownerId: '5', timeSec: 33.4, eventType: 'monsters', lane: 1, arg1: 'beetle', arg2: '4', arg3: '104', arg4: '22', note: '右道赤红冲锋蛙' },
-  { ownerType: 'stage', ownerId: '5', timeSec: 39.2, eventType: 'gate_pair', lane: 0, arg1: 'crit:30', arg2: 'add_frog:0:1.25:1:5', arg3: '-', arg4: '-', note: '净化恶魔蛙前暴击激光vs补员冲刺' }
+  { ownerType: 'stage', ownerId: '5', timeSec: 39.2, eventType: 'gate_pair', lane: 0, arg1: 'hero_promote:40:angel', arg2: 'frenzy:30:1.25:10:50', arg3: '-', arg4: '-', note: '净化恶魔蛙前百变军团觉醒vs无损狂暴博弈' }
 ];
 
 // All 36 Modular Tactical Chunk Event Definitions (rich chapter variety & zero-repeat combinations)
@@ -173,8 +177,8 @@ const CHUNK_EVENTS: RawEventRow[] = [
   { ownerType: 'chunk', ownerId: 'chk_guard_barrel_hero', timeSec: 0.5, eventType: 'barrel', lane: 1, arg1: 'unlocked_hero:devil', arg2: '148', arg3: 'crab:2:1.12', arg4: '精英百变桶', note: '模块:双护卫百变英雄桶' },
   { ownerType: 'chunk', ownerId: 'chk_guard_barrel_hero', timeSec: 0.8, eventType: 'monsters', lane: 0, arg1: 'shroom', arg2: '3', arg3: '1.05', arg4: '26', note: '模块:左道阵地怪' },
 
-  // 6. chk_dilemma_hero_vs_atk (5.5s)
-  { ownerType: 'chunk', ownerId: 'chk_dilemma_hero_vs_atk', timeSec: 0.6, eventType: 'gate_pair', lane: 0, arg1: 'hero_unlocked:1:devil', arg2: 'atk:-5:1.15:15:55', arg3: '-', arg4: '-', note: '模块:百变召唤门vs射击火力门' },
+  // 6. chk_dilemma_hero_vs_atk (5.5s - mid-run army promotion vs shootable firepower!)
+  { ownerType: 'chunk', ownerId: 'chk_dilemma_hero_vs_atk', timeSec: 0.6, eventType: 'gate_pair', lane: 0, arg1: 'hero_promote:35', arg2: 'atk:-5:1.15:15:55', arg3: '-', arg4: '-', note: '模块:中期百变军团觉醒门vs射击火力门' },
 
   // 7. chk_dilemma_mult (6.2s)
   { ownerType: 'chunk', ownerId: 'chk_dilemma_mult', timeSec: 0.2, eventType: 'monsters', lane: 0, arg1: 'beetle', arg2: '3', arg3: '1.08', arg4: '22', note: '模块:冲锋赤红蛙拦截倍增门' },
@@ -184,8 +188,8 @@ const CHUNK_EVENTS: RawEventRow[] = [
   { ownerType: 'chunk', ownerId: 'chk_rush_beetles', timeSec: 0.3, eventType: 'monsters', lane: 0, arg1: 'beetle', arg2: '4', arg3: '1.05', arg4: '22', note: '模块:左道闪电赤红蛙突袭' },
   { ownerType: 'chunk', ownerId: 'chk_rush_beetles', timeSec: 0.6, eventType: 'monsters', lane: 1, arg1: 'crab', arg2: '2', arg3: '1.15', arg4: '30', note: '模块:右道重甲蛙压进' },
 
-  // 9. chk_finisher_crit (5.5s)
-  { ownerType: 'chunk', ownerId: 'chk_finisher_crit', timeSec: 0.6, eventType: 'gate_pair', lane: 0, arg1: 'crit:25', arg2: 'rate:10:1.15:12:48', arg3: '-', arg4: '-', note: '模块:决战前暴击vs攻速门' },
+  // 9. chk_finisher_crit (5.5s - late-run boss slayer vs crit burst)
+  { ownerType: 'chunk', ownerId: 'chk_finisher_crit', timeSec: 0.6, eventType: 'gate_pair', lane: 0, arg1: 'crit:30', arg2: 'boss_slayer:40', arg3: '-', arg4: '-', note: '模块:决战前高暴击vs魔王破甲门' },
 
   // 10. chk_bonus_gold (5.5s)
   { ownerType: 'chunk', ownerId: 'chk_bonus_gold', timeSec: 0.3, eventType: 'monsters', lane: 0, arg1: 'slime', arg2: '6', arg3: '0.8', arg4: '20', note: '模块:释放关脆皮爆金币左波' },
@@ -262,9 +266,9 @@ const CHUNK_EVENTS: RawEventRow[] = [
   { ownerType: 'chunk', ownerId: 'chk_lock_mult3', timeSec: 0.5, eventType: 'monsters', lane: 1, arg1: 'pirate_bandit', arg2: '2', arg3: '1.22', arg4: '26', note: '模块:右道海盗巨螯盾卫协防' },
   { ownerType: 'chunk', ownerId: 'chk_lock_mult3', timeSec: 1.8, eventType: 'gate_pair', lane: 0, arg1: 'mult_frog:2@lock=23.5', arg2: 'add_frog:2', arg3: '-', arg4: '-', note: '模块:终极重盾重锁×2战力大考vs保底+2' },
 
-  // 27. chk_open_beetle_blitz (5.5s)
+  // 27. chk_open_beetle_blitz (5.5s - early-run hero summon vs red-to-green squad build!)
   { ownerType: 'chunk', ownerId: 'chk_open_beetle_blitz', timeSec: 0.2, eventType: 'monsters', lane: 0, arg1: 'beetle', arg2: '3', arg3: '1.0', arg4: '22', note: '模块:赤红蛙开场急袭' },
-  { ownerType: 'chunk', ownerId: 'chk_open_beetle_blitz', timeSec: 1.3, eventType: 'gate_pair', lane: 0, arg1: 'add_frog:-2:1.05:1:4', arg2: 'rate:22', arg3: '-', arg4: '-', note: '模块:破袭逆转红门vs连射加速' },
+  { ownerType: 'chunk', ownerId: 'chk_open_beetle_blitz', timeSec: 1.3, eventType: 'gate_pair', lane: 0, arg1: 'add_frog:-2:1.05:1:4', arg2: 'hero_unlocked:1', arg3: '-', arg4: '-', note: '模块:开局红门逆转扩编vs早招王牌百变蛙' },
 
   // 28. chk_open_drone_salvo (5.5s)
   { ownerType: 'chunk', ownerId: 'chk_open_drone_salvo', timeSec: 0.3, eventType: 'monsters', lane: 1, arg1: 'cyber_drone', arg2: '3', arg3: '1.0', arg4: '24', note: '模块:机械无人机编队开场' },
@@ -291,14 +295,28 @@ const CHUNK_EVENTS: RawEventRow[] = [
   { ownerType: 'chunk', ownerId: 'chk_lunar_starship', timeSec: 0.3, eventType: 'monsters', lane: 0, arg1: 'cyber_drone', arg2: '4', arg3: '1.08', arg4: '23', note: '模块:左道母舰机械蛙齐射' },
   { ownerType: 'chunk', ownerId: 'chk_lunar_starship', timeSec: 0.6, eventType: 'monsters', lane: 1, arg1: 'void_cultist', arg2: '3', arg3: '1.08', arg4: '26', note: '模块:右道虚空邪徒分裂压制' },
 
-  // 34. chk_finisher_overdrive (5.5s)
-  { ownerType: 'chunk', ownerId: 'chk_finisher_overdrive', timeSec: 0.6, eventType: 'gate_pair', lane: 0, arg1: 'atk:12:1.15:12:56', arg2: 'crit:30', arg3: '-', arg4: '-', note: '模块:决战前超载火力vs高暴击冲刺' },
+  // 34. chk_finisher_overdrive (5.5s - late-run high-risk frenzy vs boss slayer)
+  { ownerType: 'chunk', ownerId: 'chk_finisher_overdrive', timeSec: 0.6, eventType: 'gate_pair', lane: 0, arg1: 'frenzy:30:1.15:10:55', arg2: 'boss_slayer:45', arg3: '-', arg4: '-', note: '模块:决战前无损狂暴博弈vs魔王破甲' },
 
-  // 35. chk_finisher_legion (5.5s)
-  { ownerType: 'chunk', ownerId: 'chk_finisher_legion', timeSec: 0.6, eventType: 'gate_pair', lane: 0, arg1: 'add_frog:0:1.2:1:4@osc=28', arg2: 'rate:15:1.15:12:52', arg3: '-', arg4: '-', note: '模块:决战前摆动补员vs连射强化' },
+  // 35. chk_finisher_legion (5.5s - late-run army-wide hero promotion vs ricochet)
+  { ownerType: 'chunk', ownerId: 'chk_finisher_legion', timeSec: 0.6, eventType: 'gate_pair', lane: 0, arg1: 'hero_promote:45', arg2: 'ricochet:1', arg3: '-', arg4: '-', note: '模块:决战前百变军团觉醒vs折跃弹射' },
 
-  // 36. chk_finisher_spread (5.5s)
-  { ownerType: 'chunk', ownerId: 'chk_finisher_spread', timeSec: 0.6, eventType: 'gate_pair', lane: 0, arg1: 'spread:1', arg2: 'atk:15:1.15:12:55', arg3: '-', arg4: '-', note: '模块:决战前散射弹幕vs专注火力' }
+  // 36. chk_finisher_spread (5.5s - late-run spread barrage vs double pierce)
+  { ownerType: 'chunk', ownerId: 'chk_finisher_spread', timeSec: 0.6, eventType: 'gate_pair', lane: 0, arg1: 'spread:1', arg2: 'pierce:2', arg3: '-', arg4: '-', note: '模块:决战前散射弹幕vs双倍贯通穿透' },
+
+  // 37. chk_mid_mech_pierce (5.5s - mid-run bullet mechanic evolution)
+  { ownerType: 'chunk', ownerId: 'chk_mid_mech_pierce', timeSec: 0.3, eventType: 'monsters', lane: 0, arg1: 'crab', arg2: '2', arg3: '1.1', arg4: '28', note: '模块:重盾护卫机制分化前哨' },
+  { ownerType: 'chunk', ownerId: 'chk_mid_mech_pierce', timeSec: 1.4, eventType: 'gate_pair', lane: 0, arg1: 'pierce:1', arg2: 'ricochet:1', arg3: '-', arg4: '-', note: '模块:中期流派质变贯通穿透vs折跃弹射' },
+
+  // 38. chk_mid_tactical_ult (5.5s - mid-run ultimate charge vs holy shield)
+  { ownerType: 'chunk', ownerId: 'chk_mid_tactical_ult', timeSec: 0.3, eventType: 'monsters', lane: 1, arg1: 'beetle', arg2: '4', arg3: '1.05', arg4: '22', note: '模块:高速突袭逼出战术抉择' },
+  { ownerType: 'chunk', ownerId: 'chk_mid_tactical_ult', timeSec: 1.4, eventType: 'gate_pair', lane: 0, arg1: 'ult_charge:65', arg2: 'shield:2', arg3: '-', arg4: '-', note: '模块:中期绝技满能充能vs全军圣盾护体' },
+
+  // 39. chk_finisher_slayer (5.5s - late-run shootable boss slayer vs instant meme ult)
+  { ownerType: 'chunk', ownerId: 'chk_finisher_slayer', timeSec: 0.6, eventType: 'gate_pair', lane: 0, arg1: 'boss_slayer:25:1.15:10:60', arg2: 'ult_charge:75', arg3: '-', arg4: '-', note: '模块:决战前射击魔王破甲vs绝技瞬间满能' },
+
+  // 40. chk_finisher_awaken (5.5s - late-run ultimate army awakening vs frenzy gamble)
+  { ownerType: 'chunk', ownerId: 'chk_finisher_awaken', timeSec: 0.6, eventType: 'gate_pair', lane: 0, arg1: 'hero_promote:50', arg2: 'frenzy:35:1.15:10:60', arg3: '-', arg4: '-', note: '模块:决战前全军百变觉醒vs狂暴终伤博弈' }
 ];
 
 // All 10 Giant Chapter Chieftain Bosses ordered by signature chapter 1..10
@@ -319,7 +337,9 @@ const FINISHER_RING: readonly string[] = [
   'chk_finisher_crit',
   'chk_finisher_overdrive',
   'chk_finisher_legion',
-  'chk_finisher_spread'
+  'chk_finisher_spread',
+  'chk_finisher_slayer',
+  'chk_finisher_awaken'
 ];
 
 interface ChapterMeta {
@@ -571,6 +591,7 @@ function buildChunkSequenceForChapterStage(ch: number, k: number): { chunks: str
   const [w0, w1, w2] = meta.waveChunks;
   const finisher = FINISHER_RING[(ch * 3 + k) % FINISHER_RING.length];
   const altBarrel = (ch + k) % 2 === 0 ? 'chk_guard_barrel_spread' : 'chk_guard_barrel_hero';
+  const midMech = (ch + k) % 2 === 0 ? 'chk_mid_mech_pierce' : 'chk_mid_tactical_ult';
 
   switch (k) {
     case 1:
@@ -580,8 +601,8 @@ function buildChunkSequenceForChapterStage(ch: number, k: number): { chunks: str
       };
     case 2:
       return {
-        chunks: [openB, w0, meta.eliteChunk, meta.dilemmaChunk, w1, 'chk_guard_barrel_hero', finisher],
-        goal: `${meta.chapterTitle}战术推进·横移红门与肉鸽三选一博弈`
+        chunks: [openB, w0, meta.eliteChunk, midMech, w1, 'chk_guard_barrel_hero', finisher],
+        goal: `${meta.chapterTitle}战术推进·流派机制门与肉鸽三选一博弈`
       };
     case 3:
       return {
@@ -590,8 +611,8 @@ function buildChunkSequenceForChapterStage(ch: number, k: number): { chunks: str
       };
     case 4:
       return {
-        chunks: [openA, w2, 'chk_guard_barrel_hero', meta.dilemmaChunk, w0, 'chk_dilemma_osc_mult', finisher],
-        goal: `${meta.chapterTitle}双线机动检定·灵活走位最大化编队`
+        chunks: [openA, w2, 'chk_guard_barrel_hero', midMech, w0, 'chk_dilemma_osc_mult', finisher],
+        goal: `${meta.chapterTitle}双线机动检定·流派质变与灵活走位`
       };
     case 5:
       return {
@@ -613,13 +634,13 @@ function buildChunkSequenceForChapterStage(ch: number, k: number): { chunks: str
       };
     case 7:
       return {
-        chunks: [openB, w1, meta.dilemmaChunk, meta.eliteChunk, w2, 'chk_dilemma_osc_mult', finisher],
-        goal: `${meta.chapterTitle}进阶战术博弈·盲盒摆动门与分裂潮拉扯`
+        chunks: [openB, w1, meta.dilemmaChunk, meta.eliteChunk, w2, midMech, finisher],
+        goal: `${meta.chapterTitle}进阶战术博弈·盲盒门与机制流派拉扯`
       };
     case 8:
       return {
-        chunks: [openA, w0, 'chk_shield_mummy', meta.eliteChunk, meta.lockChunk, w1, altBarrel, finisher],
-        goal: `${meta.chapterTitle}决战前重装防线·正面重盾与锁链门大考`
+        chunks: [openA, w0, 'chk_shield_mummy', midMech, meta.lockChunk, w1, altBarrel, finisher],
+        goal: `${meta.chapterTitle}决战前重装防线·穿透破盾与锁链门大考`
       };
     case 9:
       return {
@@ -637,7 +658,7 @@ function buildChunkSequenceForChapterStage(ch: number, k: number): { chunks: str
     case 10:
     default:
       return {
-        chunks: [openB, w0, meta.eliteChunk, meta.dilemmaChunk, w2, meta.lockChunk, 'chk_guard_barrel_hero', finisher],
+        chunks: [openB, w0, meta.eliteChunk, midMech, w2, meta.lockChunk, 'chk_guard_barrel_hero', finisher],
         goal: meta.finaleGoal
       };
   }
@@ -757,7 +778,7 @@ function generateAll100Stages(): { stages: StageRow[]; events: RawEventRow[] } {
       summonHp: 166,
       themeId: 'lilypad',
       chunkSequence:
-        'chk_open_red;chk_splitter_puffer;chk_guard_barrel_spread;chk_dilemma_hero_vs_atk;chk_dilemma_osc_mult;chk_guard_barrel_hero;chk_finisher_overdrive'
+        'chk_open_red;chk_splitter_puffer;chk_guard_barrel_spread;chk_mid_mech_pierce;chk_dilemma_osc_mult;chk_guard_barrel_hero;chk_finisher_slayer'
     },
     {
       id: 8,
@@ -774,7 +795,7 @@ function generateAll100Stages(): { stages: StageRow[]; events: RawEventRow[] } {
       summonHp: 200,
       themeId: 'lilypad',
       chunkSequence:
-        'chk_open_osc_red;chk_rush_beetles;chk_barrel_rogue_guard;chk_dilemma_hero_vs_atk;chk_lock_mult2;chk_guard_barrel_spread;chk_finisher_legion'
+        'chk_open_osc_red;chk_rush_beetles;chk_barrel_rogue_guard;chk_mid_tactical_ult;chk_lock_mult2;chk_guard_barrel_spread;chk_finisher_legion'
     },
     {
       id: 9,
@@ -807,7 +828,7 @@ function generateAll100Stages(): { stages: StageRow[]; events: RawEventRow[] } {
       summonHp: 286,
       themeId: 'lilypad',
       chunkSequence:
-        'chk_open_osc_red;chk_rush_beetles;chk_guard_barrel_hero;chk_splitter_puffer;chk_dilemma_hero_vs_atk;chk_lock_mult2;chk_guard_barrel_spread;chk_finisher_crit'
+        'chk_open_osc_red;chk_rush_beetles;chk_guard_barrel_hero;chk_splitter_puffer;chk_mid_mech_pierce;chk_lock_mult2;chk_guard_barrel_spread;chk_finisher_awaken'
     }
   ];
 

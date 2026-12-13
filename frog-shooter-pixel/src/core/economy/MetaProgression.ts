@@ -151,6 +151,15 @@ export interface PatrolState {
   accumulatedSec: number;
 }
 
+export interface FreeSupplyState {
+  stageAnchor: number;
+  claimsAtStage: number;
+  lastClaimAtMs: number;
+}
+
+export const FREE_SUPPLY_FULL_CHARGES = 3;
+export const FREE_SUPPLY_RESET_MS = 180_000; // 3分钟或推进新关卡自动恢复全额次数
+
 export interface HeroSaveState {
   unlocked: boolean;
   level: number;
@@ -175,6 +184,7 @@ export interface SaveSnapshot {
   tutorial: TutorialProgress;
   deployedLineup: HeroId[];
   patrol: PatrolState;
+  freeSupply: FreeSupplyState;
   bountyBestDamage: number;
   bountyClaimedTiers: number[];
   selectedUltimate: UltimateMemeId;
@@ -314,6 +324,7 @@ export function createInitialSave(): SaveSnapshot {
     },
     deployedLineup: ['basic'],
     patrol: { lastClaimAtMs: 0, accumulatedSec: 0 },
+    freeSupply: { stageAnchor: 1, claimsAtStage: 0, lastClaimAtMs: 0 },
     bountyBestDamage: 0,
     bountyClaimedTiers: [],
     selectedUltimate: 'laugh'
@@ -478,6 +489,20 @@ export function migrateSaveWithReport(raw: unknown, nowMs = 0): SaveMigrationRep
           ? Math.min(PATROL_MAX_SECONDS, srcRaw.patrol.accumulatedSec)
           : 0
     },
+    freeSupply: {
+      stageAnchor:
+        typeof srcRaw.freeSupply?.stageAnchor === 'number' && srcRaw.freeSupply.stageAnchor >= 1
+          ? Math.floor(srcRaw.freeSupply.stageAnchor)
+          : Math.max(1, Math.floor(srcRaw.unlockedStage ?? 1)),
+      claimsAtStage:
+        typeof srcRaw.freeSupply?.claimsAtStage === 'number' && srcRaw.freeSupply.claimsAtStage >= 0
+          ? Math.floor(srcRaw.freeSupply.claimsAtStage)
+          : 0,
+      lastClaimAtMs:
+        typeof srcRaw.freeSupply?.lastClaimAtMs === 'number' && srcRaw.freeSupply.lastClaimAtMs > 0
+          ? srcRaw.freeSupply.lastClaimAtMs
+          : 0
+    },
     bountyBestDamage:
       typeof srcRaw.bountyBestDamage === 'number' && Number.isFinite(srcRaw.bountyBestDamage)
         ? Math.max(0, Math.floor(srcRaw.bountyBestDamage))
@@ -560,22 +585,61 @@ export function calcOverloadDamageMult(totalFrogs: number, visibleFrogs: number)
   return effectiveCount / cap;
 }
 
+export interface FreeSupplyPreview {
+  coins: number;
+  baseCoins: number;
+  fullChargesLeft: number;
+  diminished: boolean;
+}
+
 /**
- * 动态激励视频金币箱金额：锚定当前最便宜可买升级项的 85%，杜绝前期白嫖跳级与后期鸡肋
+ * 免费补给收益预览（v4.6 去通胀重构）：
+ * 彻底脱钩个人科技/英雄升级花费与满级占位值，严格锚定当前进度关 unlockedStage 的标准通关收益 clearBonus * 1.45。
+ * 同关卡 3 分钟内前 3 次全额发放；超过后进入温和递减（50% -> 25%），推进新关卡或冷却满 3 分钟立即回满 3 次。
  */
-export function calcDynamicAdBoxCoins(save: Readonly<SaveSnapshot>): number {
-  const b = ConfigRegistry.bundle;
-  let minCost = Infinity;
-  for (const uid of b.upgradeOrder) {
-    const c = getUpgradeCost(save, uid);
-    if (c < minCost) minCost = c;
-  }
-  for (const hid of b.heroOrder) {
-    const c = getHeroCost(save, hid);
-    if (c > 0 && c < minCost) minCost = c;
-  }
-  if (!Number.isFinite(minCost)) minCost = 500;
-  return Math.max(60, Math.round(minCost * b.economy.adBoxMinUpgradeRatio));
+export function getFreeSupplyPreview(save: Readonly<SaveSnapshot>, nowMs = 0): FreeSupplyPreview {
+  const stageNum = Math.max(1, Math.min(100, Math.floor(save.unlockedStage || 1)));
+  const stg = ConfigRegistry.getStage(stageNum);
+  const baseCoins = Math.max(60, Math.round(stg.clearBonus * 1.45));
+
+  const fs = save.freeSupply;
+  const resetByStage = !fs || stageNum > (fs.stageAnchor || 1);
+  const resetByTime =
+    nowMs > 0 && Boolean(fs?.lastClaimAtMs) && nowMs - (fs?.lastClaimAtMs ?? 0) >= FREE_SUPPLY_RESET_MS;
+  const effectiveClaims = resetByStage || resetByTime ? 0 : Math.max(0, fs?.claimsAtStage ?? 0);
+
+  let mult = 1.0;
+  if (effectiveClaims === FREE_SUPPLY_FULL_CHARGES) mult = 0.5;
+  else if (effectiveClaims > FREE_SUPPLY_FULL_CHARGES) mult = 0.25;
+
+  const coins = Math.max(30, Math.round(baseCoins * mult));
+  return {
+    coins,
+    baseCoins,
+    fullChargesLeft: Math.max(0, FREE_SUPPLY_FULL_CHARGES - effectiveClaims),
+    diminished: effectiveClaims >= FREE_SUPPLY_FULL_CHARGES
+  };
+}
+
+export function calcDynamicAdBoxCoins(save: Readonly<SaveSnapshot>, nowMs = 0): number {
+  return getFreeSupplyPreview(save, nowMs).coins;
+}
+
+export function claimFreeSupply(save: SaveSnapshot, nowMs = 0): FreeSupplyPreview {
+  const stageNum = Math.max(1, Math.min(100, Math.floor(save.unlockedStage || 1)));
+  const preview = getFreeSupplyPreview(save, nowMs);
+  const fs = save.freeSupply ?? { stageAnchor: stageNum, claimsAtStage: 0, lastClaimAtMs: 0 };
+  const resetByStage = stageNum > (fs.stageAnchor || 1);
+  const resetByTime = nowMs > 0 && fs.lastClaimAtMs > 0 && nowMs - fs.lastClaimAtMs >= FREE_SUPPLY_RESET_MS;
+  const nextClaims = (resetByStage || resetByTime ? 0 : fs.claimsAtStage) + 1;
+
+  save.coins += preview.coins;
+  save.freeSupply = {
+    stageAnchor: stageNum,
+    claimsAtStage: nextClaims,
+    lastClaimAtMs: nowMs > 0 ? nowMs : fs.lastClaimAtMs
+  };
+  return preview;
 }
 
 export function getUnlockedSpecialHeroes(save: Readonly<SaveSnapshot>): HeroId[] {

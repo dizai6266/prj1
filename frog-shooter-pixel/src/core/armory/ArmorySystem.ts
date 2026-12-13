@@ -195,8 +195,20 @@ export function getItemSummary(item: Readonly<ArmoryItem>): {
   };
 }
 
-export function getCraftCoinCost(armory: Readonly<ArmoryState>): number {
-  return Math.min(360, 40 + armory.craftCount * 12);
+const CHAPTER_CRAFT_CAP: readonly number[] = [140, 240, 360, 520, 720, 980, 1320, 1750, 2300, 3000];
+
+/**
+ * 兵工厂金币铸造盲盒定价：与当前已解锁章节的保底掉落等级对齐，
+ * 杜绝后期 360 币买 Lv.9 神装的数值崩坏。
+ */
+export function getCraftCoinCost(armory: Readonly<ArmoryState>, unlockedStage = 1): number {
+  const ch = Math.max(1, Math.min(10, Math.ceil(Math.max(1, unlockedStage) / 10)));
+  const cap = CHAPTER_CRAFT_CAP[ch - 1];
+  if (ch === 1) {
+    return Math.min(cap, 45 + armory.craftCount * 10);
+  }
+  const ramp = Math.min(1, 0.78 + Math.min(4, armory.craftCount) * 0.055);
+  return Math.round(cap * ramp);
 }
 
 export function countEmptyGridCells(armory: Readonly<ArmoryState>): number {
@@ -297,13 +309,26 @@ function freeWorkbenchSlotOnFullGrid(armory: ArmoryState): boolean {
   return false;
 }
 
-export function getDisassembleCoinValue(item: Readonly<ArmoryItem>): number {
-  return Math.max(25, Math.round(35 * Math.pow(1.62, Math.max(0, item.level - 1))));
+/**
+ * 装备拆解返币：严格锚定章节抽盒成本的 35%（且 Ch.1 首抽基准 28 币 < 45 币），
+ * 确保任意章节、任意等级均无法通过「抽盒→拆解」倒挂刷币。
+ */
+export function getDisassembleCoinValue(item: Readonly<ArmoryItem>, unlockedStage = 1): number {
+  const ch = Math.max(1, Math.min(10, Math.ceil(Math.max(1, unlockedStage) / 10)));
+  const floorLv = getChapterMinDropLevel(unlockedStage);
+  const baseCap = CHAPTER_CRAFT_CAP[ch - 1];
+  const baseRefund = ch === 1 ? 28 : Math.max(40, Math.round(baseCap * 0.35));
+  const delta = item.level - floorLv;
+  if (delta <= 0) {
+    return Math.max(18, Math.round(baseRefund * Math.pow(0.82, Math.abs(delta))));
+  }
+  return Math.round(baseRefund * Math.pow(1.48, Math.min(6, delta)));
 }
 
 export function disassembleArmoryGridItem(
   armory: ArmoryState,
-  gridIndex: number
+  gridIndex: number,
+  unlockedStage = 1
 ): { item: ArmoryItem; coins: number } | null {
   if (!Number.isInteger(gridIndex) || gridIndex < 0 || gridIndex >= ARMORY_GRID_SIZE) {
     return null;
@@ -311,7 +336,7 @@ export function disassembleArmoryGridItem(
   const item = armory.grid[gridIndex];
   if (!item) return null;
   armory.grid[gridIndex] = null;
-  const coins = getDisassembleCoinValue(item);
+  const coins = getDisassembleCoinValue(item, unlockedStage);
   return { item, coins };
 }
 

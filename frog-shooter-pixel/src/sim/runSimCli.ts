@@ -152,7 +152,7 @@ function autoInvestProgression(save: SaveSnapshot, currentStage: number): void {
       }
     }
 
-    const craftCost = getCraftCoinCost(save.armory);
+    const craftCost = getCraftCoinCost(save.armory, currentStage);
     if (craftCost <= save.coins && save.armory.craftCount < currentStage * 2 + 4 && craftCost * 1.25 < minEffCost) {
       minEffCost = craftCost * 1.25;
       actualCost = craftCost;

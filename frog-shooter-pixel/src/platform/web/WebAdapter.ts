@@ -165,12 +165,54 @@ export class WebAdapter implements IPlatformAdapter {
     this.audio.setMuted(muted);
   }
 
-  public vibrate(intensity: 'light' | 'medium' | 'heavy'): void {
+  public vibrate(intensity: 'tick' | 'light' | 'confirm' | 'medium' | 'heavy'): void {
     const now = performance.now();
-    if (now - this.lastVibrateMs < 45) return;
+    // Priority-aware throttle: soft hit ticks pulse rhythmically (~88ms) and never block stronger UI/action haptics!
+    const minGapMs =
+      intensity === 'heavy'
+        ? 30
+        : intensity === 'medium'
+          ? 42
+          : intensity === 'confirm'
+            ? 45
+            : intensity === 'light'
+              ? 48
+              : 88;
+    if (now - this.lastVibrateMs < minGapMs) return;
     this.lastVibrateMs = now;
+
+    // 1. Prefer native Android amplitude-controlled VibrationEffect when running inside our APK
+    const nativeBridge = (
+      window as unknown as {
+        NaiwaNative?: { haptic?: (ms: number, amp: number) => void; hapticHeavy?: () => void };
+      }
+    ).NaiwaNative;
+    if (nativeBridge) {
+      try {
+        if (intensity === 'heavy' && nativeBridge.hapticHeavy) {
+          nativeBridge.hapticHeavy();
+          return;
+        }
+        if (nativeBridge.haptic) {
+          if (intensity === 'tick') nativeBridge.haptic(6, 38);
+          else if (intensity === 'light') nativeBridge.haptic(12, 78);
+          else if (intensity === 'confirm') nativeBridge.haptic(18, 128);
+          else if (intensity === 'medium') nativeBridge.haptic(24, 172);
+          else nativeBridge.haptic(48, 255);
+          return;
+        }
+      } catch {
+        // fall through to navigator.vibrate
+      }
+    }
+
+    // 2. Fallback to standard Web Vibration API
     if (typeof navigator !== 'undefined' && navigator.vibrate) {
-      navigator.vibrate(intensity === 'heavy' ? [32, 22, 52] : intensity === 'medium' ? 22 : 12);
+      if (intensity === 'heavy') navigator.vibrate([28, 22, 52]);
+      else if (intensity === 'medium') navigator.vibrate(22);
+      else if (intensity === 'confirm') navigator.vibrate(15);
+      else if (intensity === 'light') navigator.vibrate(10);
+      else navigator.vibrate(5);
     }
   }
 

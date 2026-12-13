@@ -70,13 +70,13 @@ export class LabelAtlasCache {
 
     const scale = 2;
     const px = Math.round(fontPx * scale);
-    const weight = fontPx <= 13 ? 600 : 700;
-    const fontStr = `${weight} ${px}px "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif`;
+    const fontStr = `400 ${px}px "NaiwaPixel", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", monospace`;
     this.ctx.font = fontStr;
+    this.ctx.imageSmoothingEnabled = false;
     const metrics = this.ctx.measureText(text);
     const pad = Math.ceil(effStroke * scale) + 4;
     const boxW = Math.min(this.width - 4, Math.ceil(metrics.width) + pad * 2);
-    const boxH = Math.ceil(px * 1.34) + pad * 2;
+    const boxH = Math.ceil(px * 1.38) + pad * 2;
 
     if (this.curX + boxW + 2 > this.width) {
       this.curX = 2;

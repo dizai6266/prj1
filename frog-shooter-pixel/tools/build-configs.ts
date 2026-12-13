@@ -229,7 +229,7 @@ export function compileConfigsFromDir(configDir: string): ConfigBundle {
     const initValue = parseNum(file, line, 'gateInitVal', parts[1] ?? '1');
 
     let spec: GateSpec;
-    if (kind === 'hero_unlocked') {
+    if (kind === 'hero_unlocked' || kind === 'hero_promote') {
       let preferredHero: HeroId | undefined;
       if (parts[2]) {
         const hRes = HeroIdSchema.safeParse(parts[2]);

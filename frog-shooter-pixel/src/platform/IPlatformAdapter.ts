@@ -69,6 +69,8 @@ export interface PointerSample {
   pointerId: number;
 }
 
+export type HapticIntensity = 'tick' | 'light' | 'confirm' | 'medium' | 'heavy';
+
 export interface IPlatformAdapter {
   readonly platformId: 'web' | 'wechat' | 'douyin';
   getPrimaryCanvas(): HTMLCanvasElement;
@@ -87,6 +89,6 @@ export interface IPlatformAdapter {
   setBgm(track: BgmTrack): void;
   playMemeUltAudio(memeId: UltimateMemeId): void;
   setMuted(muted: boolean): void;
-  vibrate(intensity: 'light' | 'medium' | 'heavy'): void;
+  vibrate(intensity: HapticIntensity): void;
   requestRewardedAd(placement: AdPlacement): Promise<boolean>;
 }

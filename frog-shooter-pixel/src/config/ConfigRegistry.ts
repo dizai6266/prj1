@@ -114,7 +114,7 @@ function parseRuntimeGateToken(tok: string, hpScale: number): GateSpec {
   const initValue = Number(p[1] ?? 1);
   let spec: GateSpec;
 
-  if (kind === 'hero_unlocked') {
+  if (kind === 'hero_unlocked' || kind === 'hero_promote') {
     spec = {
       kind,
       initValue,
@@ -436,22 +436,22 @@ export function buildBountyStage(chapter: number): StageConfig {
       isTrial: false,
       reward: { type: 'rogue_draft', label: '悬赏三选一' }
     },
-    // Crit + Firepower Gate Pair
+    // Pierce vs Ricochet Mechanic Gate Pair
     {
       timeSec: 21.6,
       type: 'gate_pair',
-      left: parseRuntimeGateToken('crit:25', hpScale),
-      right: parseRuntimeGateToken('atk:15:0.8:10:45', hpScale)
+      left: parseRuntimeGateToken('pierce:1', hpScale),
+      right: parseRuntimeGateToken('ricochet:1', hpScale)
     },
     // Second-half Enrage XP & Coin Wave
     { timeSec: 24.6, type: 'monsters', lane: 0, monsterId: 'monkey_imp', count: 6, exactHp: mobHp('monkey_imp', 0.62), spacingY: 20 },
     { timeSec: 25.0, type: 'monsters', lane: 1, monsterId: 'frost_crystal', count: 5, exactHp: mobHp('frost_crystal', 0.62), spacingY: 22 },
-    // Reinforcements + Rate Gate Pair
+    // Ultimate Charge vs Frenzy High-Risk Gate Pair
     {
       timeSec: 27.4,
       type: 'gate_pair',
-      left: parseRuntimeGateToken('add_frog:2:0.75:1:5', hpScale),
-      right: parseRuntimeGateToken('rate:15:0.8:10:45', hpScale)
+      left: parseRuntimeGateToken('ult_charge:65', hpScale),
+      right: parseRuntimeGateToken('frenzy:30:0.9:10:50', hpScale)
     },
     // Roguelike Draft Barrel #3 at t=30.0s
     {
@@ -472,12 +472,12 @@ export function buildBountyStage(chapter: number): StageConfig {
     // Final XP & Thief Wave
     { timeSec: 36.8, type: 'monsters', lane: 1, monsterId: 'golden_thief', count: 3, exactHp: mobHp('golden_thief', 0.56), spacingY: 24 },
     { timeSec: 37.2, type: 'monsters', lane: 0, monsterId: 'slime', count: 6, exactHp: mobHp('slime', 0.6), spacingY: 20 },
-    // Final Sprint Crit + Hero Gate Pair
+    // Final Sprint Boss Slayer + Army-Wide Hero Promotion Gate Pair
     {
       timeSec: 40.5,
       type: 'gate_pair',
-      left: parseRuntimeGateToken('crit:25', hpScale),
-      right: parseRuntimeGateToken('hero_unlocked:1', hpScale)
+      left: parseRuntimeGateToken('boss_slayer:45', hpScale),
+      right: parseRuntimeGateToken('hero_promote:40', hpScale)
     }
   ];
 

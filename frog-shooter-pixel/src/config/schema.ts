@@ -91,7 +91,14 @@ export const GateKindSchema = z.enum([
   'atk',
   'spread',
   'crit',
-  'hero_unlocked'
+  'hero_unlocked',
+  'hero_promote',
+  'pierce',
+  'ricochet',
+  'shield',
+  'ult_charge',
+  'boss_slayer',
+  'frenzy'
 ]);
 export type GateKind = z.infer<typeof GateKindSchema>;
 

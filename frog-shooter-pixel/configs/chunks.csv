@@ -32,6 +32,10 @@ chk_open_temple_curse,opener,5.6,木乃伊重装开场与攻速逆转博弈
 chk_bamboo_monkeys,speed_check,5.4,花果山双线金箍小妖高速穿插阵
 chk_volcano_eruption,hazard_zone,5.6,火山连环喷泉与重甲赤红夹击阵
 chk_lunar_starship,shield_wall,5.7,机械无人机与虚空晶刺交叉火力网
-chk_finisher_overdrive,finisher,5.5,决战前超载火力门 vs 高暴击冲刺
-chk_finisher_legion,finisher,5.5,决战前摆动补员门 vs 连射神经强化
-chk_finisher_spread,finisher,5.5,决战前散射弹幕门 vs 专注火力门
+chk_finisher_overdrive,finisher,5.5,决战前高风险狂暴终伤门 vs 魔王破甲门
+chk_finisher_legion,finisher,5.5,决战前百变军团觉醒门 vs 折跃弹射门
+chk_finisher_spread,finisher,5.5,决战前散射弹幕门 vs 贯通穿透门
+chk_mid_mech_pierce,dilemma,5.5,中期流派质变：贯通穿透门 vs 折跃弹射门
+chk_mid_tactical_ult,dilemma,5.5,中期战术博弈：大招充能门 vs 圣盾护体门
+chk_finisher_slayer,finisher,5.5,决战前射击魔王破甲门 vs 绝技满能门
+chk_finisher_awaken,finisher,5.5,决战前全军百变觉醒门 vs 狂暴博弈门

@@ -7,6 +7,7 @@ import {
   EQUIP_SLOT_ORDER,
   getArmoryItemSpriteKey,
   getChapterMinDropLevel,
+  getCraftCoinCost,
   getDisassembleCoinValue,
   MAX_EQUIP_LEVEL,
   quickMergeAndEquipAll,
@@ -20,11 +21,15 @@ import {
   autoSelectStrongestLineup,
   buildStartingSquad,
   calcCombatPower,
+  calcDynamicAdBoxCoins,
+  claimFreeSupply,
   claimPatrolRewards,
   computeLineupSynergies,
   computePatrolRewards,
   createInitialSave,
   evalBountyResult,
+  FREE_SUPPLY_FULL_CHARGES,
+  getFreeSupplyPreview,
   getHeroCost,
   getTechSpriteKey,
   getUnlockedArmorySlots,
@@ -561,5 +566,66 @@ describe('v4.0 100-Stage Campaign, Anti-Inflation Math, 20-Boss Variety & Max-Ga
     }
     expect(checkedPairs).toBeGreaterThan(20);
     expect(gateCollectedAtEdge).toBe(true);
+  });
+
+  it('enforces v4.6 anti-inflation free supply, chapter-scaled armory pricing, 7 new gate kinds, pixel font, and double-back APK guard', () => {
+    // 1. Free Supply must stay anchored to unlockedStage clearBonus (NEVER 85M when maxed!)
+    const maxedSave = createInitialSave();
+    maxedSave.unlockedStage = 10;
+    maxedSave.upgrades = { atk: 60, squad: 10, rate: 40 };
+    for (const hid of Object.keys(maxedSave.heroes) as Array<keyof typeof maxedSave.heroes>) {
+      maxedSave.heroes[hid] = { unlocked: true, level: MAX_HERO_LEVEL };
+    }
+    const s10Supply = calcDynamicAdBoxCoins(maxedSave);
+    expect(s10Supply).toBeGreaterThanOrEqual(200);
+    expect(s10Supply).toBeLessThan(400);
+
+    // Same-stage diminishing after FREE_SUPPLY_FULL_CHARGES claims, auto-reset on stage advance
+    const t0 = 1_700_000_000_000;
+    for (let i = 0; i < FREE_SUPPLY_FULL_CHARGES; i++) {
+      const c = claimFreeSupply(maxedSave, t0 + i * 1000);
+      expect(c.coins).toBe(s10Supply);
+    }
+    const dim4 = getFreeSupplyPreview(maxedSave, t0 + 5000);
+    expect(dim4.diminished).toBe(true);
+    expect(dim4.coins).toBeLessThan(s10Supply);
+    maxedSave.unlockedStage = 11;
+    expect(getFreeSupplyPreview(maxedSave, t0 + 6000).diminished).toBe(false);
+
+    // 2. Armory chapter craft pricing scales & disassemble never exceeds craft cost (zero gold arbitrage!)
+    for (const stg of [1, 15, 35, 65, 95]) {
+      const probe = createInitialSave();
+      probe.armory.craftCount = 10;
+      const craftCost = getCraftCoinCost(probe.armory, stg);
+      const floorLv = getChapterMinDropLevel(stg);
+      const disVal = getDisassembleCoinValue({ uid: 1, slot: 'blaster', level: floorLv }, stg);
+      expect(disVal, `Arbitrage exploit at stage ${stg}: dis=${disVal} >= craft=${craftCost}`).toBeLessThan(craftCost * 0.6);
+    }
+
+    // 3. New late-game scaling gates (hero_promote, pierce, ricochet, shield, ult_charge, boss_slayer, frenzy)
+    const world = new CombatWorld();
+    const save = createInitialSave();
+    save.heroes.angel = { unlocked: true, level: 3 };
+    save.deployedLineup = ['angel', 'basic'];
+    world.resetRun(5, save, 4646, false);
+    world.addFrogs('basic', 10, true);
+    const basicsBefore = world.frogs.filter((f) => f.type === 'basic').length;
+    const prom = world.promoteFrogsToHero('angel', 45);
+    expect(prom.promoted).toBeGreaterThanOrEqual(2);
+    expect(world.frogs.filter((f) => f.type === 'basic').length).toBeLessThan(basicsBefore);
+    expect(world.runHeroAuraMult).toBeGreaterThan(1.15);
+
+    // 4. Bundled Fusion Pixel font + MainActivity double-back & native haptics guard
+    const fontPath = path.resolve(process.cwd(), 'public/assets/fonts/naiwa-pixel.woff2');
+    expect(fs.existsSync(fontPath)).toBe(true);
+    expect(fs.statSync(fontPath).size).toBeGreaterThan(100_000);
+    const labelSrc = fs.readFileSync(path.resolve(process.cwd(), 'src/view/webgl/LabelAtlasCache.ts'), 'utf-8');
+    expect(labelSrc).toContain('NaiwaPixel');
+    const javaSrc = fs.readFileSync(
+      path.resolve(process.cwd(), 'platforms/android-apk/android/app/src/main/java/com/naiwa/pixelassault/MainActivity.java'),
+      'utf-8'
+    );
+    expect(javaSrc).toContain('OnBackPressedCallback');
+    expect(javaSrc).toContain('NaiwaNative');
   });
 });

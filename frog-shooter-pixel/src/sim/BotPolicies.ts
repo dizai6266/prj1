@@ -146,10 +146,22 @@ export function chooseBotTargetX(world: CombatWorld, profile: BotProfile): numbe
         if (g.kind === 'add_frog' && g.value < 0 && projVal >= 0) projVal += 1;
       }
 
-      if (g.kind === 'hero_unlocked') return 102 - penalty;
+      if (g.kind === 'hero_unlocked') {
+        const earlyWeight = world.totalFrogCount <= 6 ? 115 : Math.max(42, 95 - world.totalFrogCount * 4);
+        return earlyWeight - penalty;
+      }
+      if (g.kind === 'hero_promote') {
+        return (110 + Math.min(14, world.totalFrogCount) * 8) - penalty;
+      }
       if (g.kind === 'mult_frog') return Math.min(18, world.totalFrogCount) * 26 * Math.max(1, g.value - 1) - penalty;
       if (g.kind === 'add_frog') return projVal * 28 - penalty;
       if (g.kind === 'spread') return 92 - penalty;
+      if (g.kind === 'pierce') return (88 + projVal * 20) - penalty;
+      if (g.kind === 'ricochet') return (96 + projVal * 22) - penalty;
+      if (g.kind === 'boss_slayer') return (72 + projVal * 2.1) - penalty;
+      if (g.kind === 'frenzy') return (64 + projVal * 2.4 + (g.isMaxed ? 45 : 0)) - penalty;
+      if (g.kind === 'ult_charge') return (58 + projVal * 1.1) - penalty;
+      if (g.kind === 'shield') return (62 + (3 - world.shieldCharges) * 18) - penalty;
       if (g.kind === 'crit') return 76 - penalty;
       return projVal * 1.5 - penalty;
     };

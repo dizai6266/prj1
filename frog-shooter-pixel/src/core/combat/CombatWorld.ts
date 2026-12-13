@@ -292,6 +292,9 @@ export class CombatWorld {
   public bountyTimeLimit = 45;
   public runAtkMult = 1.0;
   public runRateMult = 1.0;
+  public runBossSlayerMult = 1.0;
+  public runHeroAuraMult = 1.0;
+  public runFinalDmgMult = 1.0;
   public spreadLevel = 0;
   public bonusPierce = 0;
   public bonusBounces = 0;
@@ -550,6 +553,9 @@ export class CombatWorld {
 
     this.runAtkMult = 1.0;
     this.runRateMult = hasAdAirdrop ? 1.25 : 1.0;
+    this.runBossSlayerMult = 1.0;
+    this.runHeroAuraMult = 1.0;
+    this.runFinalDmgMult = 1.0;
     this.spreadLevel = this.gearBonuses.bonusPellets;
     this.bonusPierce = 0;
     this.bonusBounces = this.gearBonuses.bounceCount;
@@ -998,7 +1004,7 @@ export class CombatWorld {
       effRate *
       (this.overdriveTimer > 0 ? 1.55 : 1.0);
     const overload = calcOverloadDamageMult(this.totalFrogCount, this.frogs.length);
-    const dmgScale = effAtk * overload * this.tuners.playerDmgMult;
+    const dmgScale = effAtk * overload * this.tuners.playerDmgMult * this.runFinalDmgMult;
     const rogueBonusMult = 1 + this.rogueFrostStacks * 0.12 + this.rogueThunderStacks * 0.14;
 
     let dps = 0;
@@ -1006,7 +1012,8 @@ export class CombatWorld {
       const f = this.frogs[i];
       const cfg = b.heroes[f.type];
       const captainMult = i === 0 ? this.lineupSynergy.captainDmgMult : 1.0;
-      const hDmg = base * getHeroDamageMult(this.save, f.type) * dmgScale * captainMult;
+      const heroAura = f.type !== 'basic' ? this.runHeroAuraMult : 1.0;
+      const hDmg = base * getHeroDamageMult(this.save, f.type) * dmgScale * captainMult * heroAura;
       const cc = Math.min(0.95, cfg.critChance + this.critBonus);
       const critFactor = cc > 0 ? 1 + cc * (Math.max(1.8, cfg.critMult) - 1) : 1;
 
@@ -1109,6 +1116,49 @@ export class CombatWorld {
       this.peakSquadCount = this.totalFrogCount;
     }
     this.rebuildOffsets();
+  }
+
+  /**
+   * 后期百变军团觉醒门：按比例将队伍中大批原皮奶蛙直接晋升为王牌百变奶蛙，
+   * 并激活全队百变英雄伤害光环（队伍越庞大，转化爆发越壮观，彻底解决后期召唤单只鸡肋）。
+   */
+  public promoteFrogsToHero(heroType: HeroId, pct: number): { promoted: number; spawned: number } {
+    const basicIndices: number[] = [];
+    for (let i = 0; i < this.frogs.length; i++) {
+      if (this.frogs[i].type === 'basic') {
+        basicIndices.push(i);
+      }
+    }
+    const targetCount = Math.max(2, Math.min(6, Math.round(basicIndices.length * (Math.max(20, pct) / 100))));
+    let promoted = 0;
+    let spawned = 0;
+    if (basicIndices.length >= 2) {
+      const toPromote = Math.min(basicIndices.length, targetCount);
+      for (let k = 0; k < toPromote; k++) {
+        const idx = basicIndices[basicIndices.length - 1 - k];
+        this.frogs[idx].type = heroType;
+        this.frogs[idx].skillTimer = heroType === 'angel' ? 1.5 : 0;
+        promoted++;
+      }
+    } else {
+      // Pure special squad already! Add 2 elite heroes and grant a bonus shield
+      this.addFrogs(heroType, 2, true);
+      spawned = 2;
+      if (this.shieldCharges < 3) {
+        this.shieldCharges = Math.min(3, this.shieldCharges + 1);
+        this.events.push('SHIELD_GAINED', this.squadX, this.squadY, this.shieldCharges, true, heroType);
+      }
+    }
+    this.runHeroAuraMult = Number((this.runHeroAuraMult + (spawned > 0 ? 0.25 : 0.2)).toFixed(3));
+    if (heroType === 'angel' && this.shieldCharges < 3) {
+      this.shieldCharges = Math.min(3, this.shieldCharges + 1);
+      this.events.push('SHIELD_GAINED', this.squadX, this.squadY, this.shieldCharges, true, 'angel');
+    }
+    return { promoted, spawned };
+  }
+
+  private getEffectiveBossDmgMult(): number {
+    return this.lineupSynergy.bossDmgMult * this.runBossSlayerMult;
   }
 
   private removeFrogs(count: number): void {
@@ -1306,7 +1356,7 @@ export class CombatWorld {
       inst.energyProgress = inst.energyPerStep;
     }
     inst.heroType =
-      spec.kind === 'hero_unlocked' || isMystery
+      spec.kind === 'hero_unlocked' || spec.kind === 'hero_promote' || isMystery
         ? resolveSummonGateHero(this.save, spec.preferredHero)
         : 'angel';
     inst.collected = false;
@@ -1479,9 +1529,10 @@ export class CombatWorld {
     const fx = this.squadX + frog.offsetX;
     const fy = this.squadY + frog.offsetY - 14;
     const effAtk = this.softCapMult(this.runAtkMult);
-    const dmgScale = effAtk * overloadMult * this.tuners.playerDmgMult;
+    const dmgScale = effAtk * overloadMult * this.tuners.playerDmgMult * this.runFinalDmgMult;
     const captainMult = frog === this.frogs[0] ? this.lineupSynergy.captainDmgMult : 1.0;
-    const rawDmg = baseDmg * getHeroDamageMult(this.save, frog.type) * dmgScale * captainMult;
+    const heroAura = frog.type !== 'basic' ? this.runHeroAuraMult : 1.0;
+    const rawDmg = baseDmg * getHeroDamageMult(this.save, frog.type) * dmgScale * captainMult * heroAura;
     frog.recoil = 1.0;
     this.events.push('HERO_FIRED', fx, fy, 0, false, frog.type);
 
@@ -1918,19 +1969,23 @@ export class CombatWorld {
           g.shootable = false;
           g.energyProgress = 0;
           const roll = this.rng.nextFloat();
-          if (roll < 0.34) {
+          if (roll < 0.28) {
             g.kind = 'mult_frog';
             g.value = this.rng.nextFloat() < 0.35 ? 3 : 2;
             g.maxValue = g.value;
-          } else if (roll < 0.68) {
-            g.kind = 'hero_unlocked';
+          } else if (roll < 0.54) {
+            g.kind = 'hero_promote';
+            g.value = 40;
+            g.maxValue = 40;
+            g.heroType = resolveSummonGateHero(this.save, g.heroType);
+          } else if (roll < 0.78) {
+            g.kind = 'boss_slayer';
+            g.value = 45;
+            g.maxValue = 45;
+          } else {
+            g.kind = 'ricochet';
             g.value = 1;
             g.maxValue = 1;
-            g.heroType = resolveSummonGateHero(this.save, g.heroType);
-          } else {
-            g.kind = 'crit';
-            g.value = 35;
-            g.maxValue = 35;
           }
           this.events.push('GATE_UPGRADED', g.x + g.w * 0.5, gateY, g.value, true, g.heroType, '★满级破译·穿透!');
           break;
@@ -2176,7 +2231,7 @@ export class CombatWorld {
 
             let hitDmg = b.dmg;
             if (m.trait !== 'none') {
-              hitDmg *= this.lineupSynergy.bossDmgMult;
+              hitDmg *= this.getEffectiveBossDmgMult();
             }
             if (m.trait === 'front_shield') {
               if (b.kind === 'wukong') {
@@ -2250,7 +2305,7 @@ export class CombatWorld {
 
           if (g.lockHp > 0) {
             this.recordBulletHit(b, gateHitId);
-            const lockDmg = (b.kind === 'wukong' ? b.dmg * 1.6 : b.dmg) * this.lineupSynergy.bossDmgMult;
+            const lockDmg = (b.kind === 'wukong' ? b.dmg * 1.6 : b.dmg) * this.getEffectiveBossDmgMult();
             this.recordLiveDamage(Math.min(g.lockHp, lockDmg));
             g.lockHp -= lockDmg;
             g.hitFlash = 1;
@@ -2288,7 +2343,7 @@ export class CombatWorld {
         const dy = b.y - this.boss.y;
         if (dx * dx + dy * dy <= rad * rad) {
           this.recordBulletHit(b, this.boss.id);
-          this.applyBulletHitEffects(this.boss, b.dmg * this.lineupSynergy.bossDmgMult, b.isCrit, b.kind, false);
+          this.applyBulletHitEffects(this.boss, b.dmg * this.getEffectiveBossDmgMult(), b.isCrit, b.kind, false);
 
           if (b.kind === 'pirate') {
             if (!b.isSpread && b.hitCount === 1) {
@@ -2988,12 +3043,21 @@ export class CombatWorld {
       return;
     }
 
-    const isGood = g.kind === 'hero_unlocked' || g.value >= 0;
+    const isGood = g.kind === 'hero_unlocked' || g.kind === 'hero_promote' || g.value >= 0;
     let label = '';
 
     if (g.kind === 'hero_unlocked') {
       this.addFrogs(g.heroType, 1, false);
       label = `召唤 ${ConfigRegistry.bundle.heroes[g.heroType].name}`;
+    } else if (g.kind === 'hero_promote') {
+      const pct = Math.max(25, Math.min(70, Math.round(g.value || 40)));
+      const res = this.promoteFrogsToHero(g.heroType, pct);
+      const hName = ConfigRegistry.bundle.heroes[g.heroType].name;
+      label =
+        res.promoted > 0
+          ? `军团觉醒：${res.promoted}只晋升${hName} · 百变伤+20%`
+          : `王牌全员强化：${hName}+2 · 百变伤+25%`;
+      this.events.push('AOE_RING', this.squadX, this.squadY, 120, true, g.heroType);
     } else if (g.kind === 'add_frog') {
       if (g.value > 0) {
         this.addFrogs('basic', g.value, false);
@@ -3020,6 +3084,39 @@ export class CombatWorld {
     } else if (g.kind === 'crit') {
       this.critBonus += g.value / 100;
       label = `暴击 +${g.value}%`;
+    } else if (g.kind === 'pierce') {
+      const addP = Math.max(1, Math.round(g.value));
+      this.bonusPierce = Math.min(6, this.bonusPierce + addP);
+      label = `贯通穿透 +${addP}`;
+    } else if (g.kind === 'ricochet') {
+      const addB = Math.max(1, Math.round(g.value));
+      this.bonusBounces = Math.min(5, this.bonusBounces + addB);
+      label = `折跃弹射 +${addB}次`;
+    } else if (g.kind === 'shield') {
+      const addS = Math.max(1, Math.round(g.value));
+      this.shieldCharges = Math.min(3, this.shieldCharges + addS);
+      this.runAtkMult += 0.12;
+      this.events.push('SHIELD_GAINED', this.squadX, this.squadY, this.shieldCharges, true, 'angel');
+      label = `圣盾 +${addS}层 · 火力+12%`;
+    } else if (g.kind === 'ult_charge') {
+      const pct = Math.max(25, Math.round(g.value));
+      this.ultCharge = Math.min(100, this.ultCharge + pct);
+      this.ultPowerMult = Number((this.ultPowerMult + 0.25).toFixed(2));
+      label = `大招充能 +${pct}% · 威力+25%`;
+    } else if (g.kind === 'boss_slayer') {
+      const pct = Math.max(15, Math.round(g.value));
+      this.runBossSlayerMult = Number((this.runBossSlayerMult + pct / 100).toFixed(3));
+      label = `魔王破甲 +${pct}%`;
+    } else if (g.kind === 'frenzy') {
+      const pct = Math.max(15, Math.round(g.value));
+      this.runFinalDmgMult = Number((this.runFinalDmgMult * (1 + pct / 100)).toFixed(3));
+      if (!g.isMaxed && this.totalFrogCount > 3) {
+        const sac = Math.max(1, Math.min(this.totalFrogCount - 2, Math.floor(this.totalFrogCount * 0.2)));
+        this.removeFrogs(sac);
+        label = `狂暴终伤 +${pct}% (献祭-${sac}蛙)`;
+      } else {
+        label = `无损狂暴！终伤独立 ×${(1 + pct / 100).toFixed(2)}`;
+      }
     }
 
     this.events.push('GATE_COLLECTED', cx, gateY, g.value, isGood, g.heroType, label);
@@ -3073,6 +3170,11 @@ export class CombatWorld {
     mix(this.ultCastCount);
     mix(this.runAtkMult);
     mix(this.runRateMult);
+    mix(this.runBossSlayerMult);
+    mix(this.runHeroAuraMult);
+    mix(this.runFinalDmgMult);
+    mix(this.bonusPierce);
+    mix(this.bonusBounces);
     mix(this.pickedSkillCount);
     mix(this.liveDps);
     mix(this.bountyTotalDamage);

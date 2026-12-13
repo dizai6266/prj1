@@ -41,14 +41,16 @@ import {
   autoSelectStrongestLineup,
   BOUNTY_RANK_TIERS,
   calcCombatPower,
-  calcDynamicAdBoxCoins,
   calcOverloadDamageMult,
+  claimFreeSupply,
   claimPatrolRewards,
   computeLineupSynergies,
   computePatrolRewards,
   evalBountyResult,
   evalUpgradeFormula,
+  FREE_SUPPLY_FULL_CHARGES,
   getBountyTierThreshold,
+  getFreeSupplyPreview,
   getHeroCost,
   getHeroDamageMult,
   getStageMilestoneUnlockNotices,
@@ -468,9 +470,19 @@ export class GameApp {
   }));
   private propGlowCount = 0;
 
-  // Simulated Ad Overlay & Toast (100% WebGL)
+  // Simulated Ad Overlay, Boss Entrance Intro & Toast (100% WebGL)
   private adOverlay = { active: false, remainSec: 0, placement: 'lobby_free_coins' as AdPlacement };
   private toast = { text: '', timer: 0 };
+  private bossIntro = {
+    active: false,
+    timer: 0,
+    duration: 1.55,
+    bossId: 'mutant_slime' as BossId,
+    bossName: '',
+    isDarkHero: false,
+    purifyHeroName: '',
+    slamTriggered: false
+  };
 
   // Timing & Telemetry
   private paused = false;
@@ -933,6 +945,10 @@ export class GameApp {
         const b = this.buttons[i];
         if (lx >= b.x && lx <= b.x + b.w && ly >= b.y && ly <= b.y + b.h) {
           this.pressedBtnId = b.id;
+          // Tactile press-down micro-snap on real interactive buttons (skip passive modal backdrop/panel catchers)
+          if (!b.id.endsWith('_backdrop') && !b.id.endsWith('_panel')) {
+            this.platform.vibrate('tick');
+          }
           return;
         }
       }
@@ -1025,8 +1041,30 @@ export class GameApp {
         for (let i = this.buttons.length - 1; i >= 0; i--) {
           const b = this.buttons[i];
           if (b.id === this.pressedBtnId && lx >= b.x && lx <= b.x + b.w && ly >= b.y && ly <= b.y + b.h) {
-            this.platform.playSfx('click');
-            this.platform.vibrate('light');
+            const isPassive = b.id.endsWith('_backdrop') || b.id.endsWith('_panel');
+            if (!isPassive) {
+              this.platform.playSfx('click');
+              const isHeavyBtn = b.id === 'btn_cast_ult';
+              const isConfirmBtn =
+                b.id === 'btn_start_battle' ||
+                b.id === 'btn_res_next' ||
+                b.id.startsWith('buy_') ||
+                b.id.startsWith('pick_rogue_') ||
+                b.id === 'btn_armory_craft' ||
+                b.id === 'btn_armory_quick' ||
+                b.id === 'btn_armory_ad3' ||
+                b.id === 'btn_armory_sel_equip' ||
+                b.id === 'btn_armory_sel_disassemble' ||
+                b.id === 'btn_orb_free_supply' ||
+                b.id === 'btn_patrol_claim' ||
+                b.id === 'btn_patrol_double' ||
+                b.id === 'btn_trial_gold_rush' ||
+                b.id === 'btn_trial_bounty' ||
+                b.id === 'btn_detail_upgrade' ||
+                b.id === 'btn_revive_now' ||
+                b.id === 'btn_res_triple';
+              this.platform.vibrate(isHeavyBtn ? 'heavy' : isConfirmBtn ? 'confirm' : 'light');
+            }
             b.onClick();
             break;
           }
@@ -1248,6 +1286,9 @@ export class GameApp {
     this.squadVelY = 0;
     this.redGateSlowMoTimer = 0;
     this.redGateSpotlightUsed = false;
+    this.bossIntro.active = false;
+    this.bossIntro.timer = 0;
+    this.bossIntro.slamTriggered = false;
     this.screenMode = 'playing';
     this.platform.playSfx('stage_start');
 
@@ -1330,6 +1371,7 @@ export class GameApp {
           break;
         case 'ENTITY_DAMAGED':
           this.platform.playSfx('hit');
+          this.platform.vibrate('tick');
           if (ev.flag) {
             this.spawnFloatNumber(
               ev.x,
@@ -1349,6 +1391,7 @@ export class GameApp {
           this.platform.playSfx('coin');
           this.coinHudWakeTimer = 2.2;
           if (ev.kind === 'MONSTER_KILLED') {
+            this.platform.vibrate('light');
             this.spawnPuff(ev.x, ev.y + oy, 1.6);
           }
           for (const dp of this.dropPool) {
@@ -1389,6 +1432,7 @@ export class GameApp {
         case 'GATE_UPGRADED': {
           this.platform.playSfx('upgrade');
           this.platform.playSfx('gate_good');
+          this.platform.vibrate('confirm');
           this.spawnRing(ev.x, ev.y + oy, 'vfx_shield_ring', 74, 0.32);
           this.spawnPuff(ev.x, ev.y + oy, 1.85);
           if (ev.flag && !this.save.tutorial.chargedRedGate) {
@@ -1409,6 +1453,7 @@ export class GameApp {
           break;
         case 'BARREL_BROKEN':
           this.platform.playSfx('barrel_break');
+          this.platform.vibrate('confirm');
           this.coinHudWakeTimer = 2.2;
           this.showToast(`击破木桶：${ev.text}`);
           this.spawnPuff(ev.x, ev.y + oy, 2.4);
@@ -1486,16 +1531,25 @@ export class GameApp {
         }
         case 'BOSS_WARNING': {
           const bCfg = ConfigRegistry.bundle.bosses[this.world.boss.bossId];
-          if (bCfg.bossTier === 'dark_hero' && bCfg.purifyHeroId) {
+          const isDark = bCfg.bossTier === 'dark_hero';
+          const purifyName =
+            isDark && bCfg.purifyHeroId ? ConfigRegistry.bundle.heroes[bCfg.purifyHeroId].name : '';
+          this.bossIntro.active = true;
+          this.bossIntro.duration = isDark ? 1.75 : 1.45;
+          this.bossIntro.timer = this.bossIntro.duration;
+          this.bossIntro.bossId = this.world.boss.bossId;
+          this.bossIntro.bossName = this.world.boss.name;
+          this.bossIntro.isDarkHero = isDark;
+          this.bossIntro.purifyHeroName = purifyName;
+          this.bossIntro.slamTriggered = false;
+          if (isDark) {
             this.platform.playSfx('boss_entrance_dark');
-            this.screenShake = 11;
-            const hName = ConfigRegistry.bundle.heroes[bCfg.purifyHeroId].name;
-            this.showToast(`黑化魔王降临！击败净化【${hName}】！`);
+            this.screenShake = 8;
           } else {
             this.platform.playSfx('boss_entrance_regular');
-            this.screenShake = 7;
-            this.showToast(`变异头目现身：${this.world.boss.name}`);
+            this.screenShake = 5;
           }
+          this.platform.vibrate('medium');
           break;
         }
         case 'BOSS_ENRAGED':
@@ -1712,6 +1766,31 @@ export class GameApp {
     }
 
     if (this.toast.timer > 0) this.toast.timer = Math.max(0, this.toast.timer - dt);
+    if (this.bossIntro.active) {
+      this.bossIntro.timer = Math.max(0, this.bossIntro.timer - dt);
+      const elapsed = this.bossIntro.duration - this.bossIntro.timer;
+      if (!this.bossIntro.slamTriggered && elapsed >= 0.46 && this.world.boss.active) {
+        this.bossIntro.slamTriggered = true;
+        const bx = this.world.boss.x;
+        const by = this.world.boss.y + this.playOffsetY;
+        this.screenShake = Math.max(this.screenShake, this.bossIntro.isDarkHero ? 15 : 10);
+        this.platform.vibrate('heavy');
+        this.spawnRing(
+          bx,
+          by + 16,
+          this.bossIntro.isDarkHero ? 'vfx_fire_ring' : 'vfx_shield_ring',
+          this.bossIntro.isDarkHero ? 220 : 170,
+          0.45
+        );
+        this.spawnPuff(bx - 36, by + 28, 1.9);
+        this.spawnPuff(bx + 36, by + 28, 1.9);
+        this.spawnPuff(bx - 16, by + 36, 1.5);
+        this.spawnPuff(bx + 16, by + 36, 1.5);
+      }
+      if (this.bossIntro.timer <= 0) {
+        this.bossIntro.active = false;
+      }
+    }
     if (this.screenShake > 0) this.screenShake = Math.max(0, this.screenShake - dt * 28);
 
     if (this.screenMode === 'playing' && !this.adOverlay.active && !this.showSettingsModal) {
@@ -2149,14 +2228,14 @@ export class GameApp {
       this.pushPropGlow('vfx_glow_orb', toWorldX(-6, -21), toWorldY(-6, -21), 12 * sc, 12 * sc, 0, 1.0, 0.25, 0.2, 0.42);
       this.pushPropGlow('vfx_glow_orb', toWorldX(6, -21), toWorldY(6, -21), 12 * sc, 12 * sc, 0, 1.0, 0.25, 0.2, 0.42);
     } else if (hid === 'wukong') {
-      // Golden circlet headband glint + twin glowing golden-amber Ruyi Jingu Bang staff tip flares!
-      const bandX = toWorldX(0, -19);
-      const bandY = toWorldY(0, -19);
-      this.pushPropGlow('vfx_halo_glow', bandX, bandY, 24 * sc, 10 * sc, rot, 1.0, 0.88, 0.28, 0.86 * pulse);
+      // Golden circlet headband glint aligned right on top of Wukong's forehead circlet (4, -25) + staff tip flares!
+      const bandX = toWorldX(4, -25);
+      const bandY = toWorldY(4, -25);
+      this.pushPropGlow('vfx_halo_glow', bandX, bandY, 24 * sc, 9 * sc, rot, 1.0, 0.88, 0.28, 0.86 * pulse);
       this.pushPropGlow('vfx_sparkle_4pt', bandX, bandY - 2 * sc, 13 * sc, 13 * sc, t * 3 + seedOff, 1.0, 0.96, 0.55, 0.92);
 
-      const tip1X = toWorldX(-19, -15);
-      const tip1Y = toWorldY(-19, -15);
+      const tip1X = toWorldX(-19, -10);
+      const tip1Y = toWorldY(-19, -10);
       const tip2X = toWorldX(17, 9);
       const tip2Y = toWorldY(17, 9);
       this.pushPropGlow('vfx_glow_orb', tip1X, tip1Y, 30 * sc * pulse, 30 * sc * pulse, 0, 1.0, 0.72, 0.14, 0.82);
@@ -2201,10 +2280,10 @@ export class GameApp {
         const gy = toWorldY(-3 + (sweep - 0.5) * 7, -13);
         this.pushPropGlow('vfx_sparkle_4pt', gx, gy, 15 * sc, 12 * sc, 0, 0.42, 0.96, 1.0, (sweep - 0.15) * 1.1);
       }
-      const mx = toWorldX(-21, 0);
-      const my = toWorldY(-21, 0);
-      const laserEndX = toWorldX(-63, 0);
-      const laserEndY = toWorldY(-63, 0);
+      const mx = toWorldX(-20, -3);
+      const my = toWorldY(-20, -3);
+      const laserEndX = toWorldX(-62, -3);
+      const laserEndY = toWorldY(-62, -3);
       this.pushPropGlow('vfx_glow_orb', mx, my, (20 + recoil * 12) * sc, (20 + recoil * 12) * sc, 0, 0.2, 0.88, 1.0, 0.68);
       this.pushPropLaser(mx, my, laserEndX, laserEndY, 1.8, 1.0, 0.18, 0.32, 0.45);
     } else if (hid === 'pirate') {
@@ -2315,6 +2394,7 @@ export class GameApp {
     for (let ty = -tileDrawH + scrollOff; ty < this.viewH + tileDrawH; ty += tileDrawH) {
       b.drawSprite(roadKey, 225 + shakeX, ty + tileDrawH * 0.5 + shakeY, tileDrawW, tileDrawH);
     }
+    this.renderMapFrameAndBossAura(activeStage.themeId, shakeX, shakeY);
 
     if (this.screenMode !== 'lobby') {
       this.renderBattleEntities(shakeX, shakeY);
@@ -2367,22 +2447,34 @@ export class GameApp {
       b.drawLabel(`${this.fps}FPS · ${dc}DC · ${this.currentDpr.toFixed(1)}x`, 98, ty + 13, 13, '#67E8F9');
     }
 
-    // 5. Simulated Rewarded Ad Overlay (100% WebGL)
+    // 5. Simulated Rewarded Ad Overlay & Cinematic Boss Entrance Intro (100% WebGL)
+    if (this.bossIntro.active && this.screenMode === 'playing' && !this.isBattlePaused) {
+      this.renderBossIntroOverlay();
+    }
     if (this.adOverlay.active) {
       this.renderAdOverlay();
     }
 
-    // 6. Non-Overlapping Event Toast Banner (14..16px font)
+    // 6. Non-Overlapping Event Toast Banner (strictly below fixed Coin HUD in battle, zero overlap!)
     if (this.toast.timer > 0) {
       const alpha = Math.min(1, this.toast.timer * 3);
       const inCombat = this.screenMode === 'playing' || this.screenMode === 'near_miss_revive';
       const hasTopCombatBar = this.world.boss.active || this.isBountyRun || this.world.isBountyMode;
-      const toastY = inCombat
-        ? this.topHudY + (hasTopCombatBar ? 124 : 76)
-        : this.topHudY + 54;
-      const toastFont = this.toast.text.length > 24 ? 14 : 16;
-      b.drawNineSlice('ui_panel_dark', 14, toastY, 422, 40, 6, 2, 1, 1, 1, alpha * 0.94);
-      b.drawLabel(this.toast.text, 225, toastY + 20, toastFont, '#FDE047', 'center', alpha);
+      const toastFont = this.toast.text.length > 22 ? 14 : 15;
+      if (inCombat) {
+        // Coin pill is fixed at topHudY + (hasTopCombatBar ? 122 : 66) with h = 32 (bottom = 154 or 98).
+        // Place compact battle toast cleanly below with 10px breathing room -> zero overlap & zero HUD jitter!
+        const toastY = this.topHudY + (hasTopCombatBar ? 164 : 108);
+        const toastH = 34;
+        const estW = Math.min(416, Math.max(192, Math.round(this.toast.text.length * (toastFont * 0.96) + 38)));
+        const toastX = Math.round((this.viewW - estW) * 0.5);
+        b.drawNineSlice('ui_panel_dark', toastX, toastY, estW, toastH, 6, 1.5, 1, 1, 1, alpha * 0.88);
+        b.drawLabel(this.toast.text, 225, toastY + toastH * 0.5, toastFont, '#FDE047', 'center', alpha);
+      } else {
+        const toastY = this.topHudY + 54;
+        b.drawNineSlice('ui_panel_dark', 14, toastY, 422, 40, 6, 2, 1, 1, 1, alpha * 0.94);
+        b.drawLabel(this.toast.text, 225, toastY + 20, this.toast.text.length > 24 ? 14 : 16, '#FDE047', 'center', alpha);
+      }
     }
 
     b.flush();
@@ -2584,13 +2676,15 @@ export class GameApp {
           : `mob_slime_${mobFrameBit}`;
       const fr = b.getFrame(spKey);
       if (fr) {
-        const fl = m.hitFlash > 0 ? 0.85 : 0;
-        const sq = m.hitFlash > 0 ? 1.14 : 1.0 + Math.sin(this.animTime * 9 + m.id) * 0.04;
+        const hitRatio = m.hitFlash > 0 ? Math.min(1, m.hitFlash / 0.12) : 0;
+        const hitJitterX = hitRatio > 0 ? Math.sin(this.animTime * 96 + m.id * 3.1) * hitRatio * 3.2 : 0;
+        const hitRecoilY = hitRatio > 0 ? -hitRatio * 3.4 : 0;
+        const sq = hitRatio > 0 ? 1.0 + hitRatio * 0.16 : 1.0 + Math.sin(this.animTime * 9 + m.id) * 0.04;
         const chilled = m.chillTimer > 0;
         b.drawSprite(
           spKey,
-          mx,
-          my,
+          mx + hitJitterX,
+          my + hitRecoilY,
           fr.w * mobScale * sq,
           (fr.h * mobScale) / sq,
           0.5,
@@ -2600,8 +2694,25 @@ export class GameApp {
           chilled ? 0.92 : 1,
           trait === 'treasure' && !chilled ? 0.72 : 1,
           1,
-          fl
+          0
         );
+        if (hitRatio > 0.12) {
+          const sparkX = mx + hitJitterX * 1.4;
+          const sparkY = my + m.radius * 0.34;
+          const sparkSz = (16 + hitRatio * 8) * mobScale;
+          this.pushPropGlow(
+            'vfx_sparkle_4pt',
+            sparkX,
+            sparkY,
+            sparkSz,
+            sparkSz,
+            this.animTime * 18 + m.id,
+            1.0,
+            0.94,
+            0.55,
+            0.92 * hitRatio
+          );
+        }
       }
 
       if (trait === 'front_shield') {
@@ -2638,14 +2749,48 @@ export class GameApp {
         ? Math.max(134, Math.round(bs.radius * 2.22))
         : Math.max(114, Math.round(bs.radius * 2.15));
       const bx = bs.x + shakeX;
-      const by = bs.y + oy;
+      const groundBy = bs.y + oy;
+
+      // Cinematic Boss Sky-Slam Drop during entrance intro (0.0s..0.48s)
+      let introDropY = 0;
+      let shadowScale = 1.0;
+      if (this.bossIntro.active) {
+        const elapsed = this.bossIntro.duration - this.bossIntro.timer;
+        if (elapsed < 0.48) {
+          const t = Math.max(0, Math.min(1, elapsed / 0.48));
+          const easeIn = t * t * t;
+          introDropY = -(1 - easeIn) * 230;
+          shadowScale = 0.35 + 0.65 * easeIn;
+          // Pulsing target landing ring on the ground before slam impact!
+          const warnRingSz = targetSpan * (1.35 - 0.35 * easeIn);
+          b.drawSprite(
+            isDarkHero ? 'vfx_fire_ring' : 'vfx_shield_ring',
+            bx,
+            groundBy + Math.round(targetSpan * 0.34),
+            warnRingSz,
+            warnRingSz * 0.42,
+            0.5,
+            0.5,
+            this.animTime * 4,
+            isDarkHero ? 0.95 : 1.0,
+            isDarkHero ? 0.28 : 0.62,
+            isDarkHero ? 0.68 : 0.24,
+            0.78
+          );
+        } else if (elapsed < 0.72) {
+          // Elastic landing squash bounce right after impact!
+          const bounceT = (elapsed - 0.48) / 0.24;
+          introDropY = Math.sin(bounceT * Math.PI) * 10;
+        }
+      }
+      const by = groundBy + introDropY;
 
       b.drawSprite(
         'shadow_oval',
         bx,
-        by + Math.round(targetSpan * 0.39),
-        Math.round(targetSpan * 1.04),
-        isDarkHero ? 30 : 25
+        groundBy + Math.round(targetSpan * 0.39),
+        Math.round(targetSpan * 1.04 * shadowScale),
+        Math.round((isDarkHero ? 30 : 25) * shadowScale)
       );
 
       this.enqueueBossPropGlows(bs.bossId, isDarkHero, bCfg.colorHex, bx, by, targetSpan);
@@ -2659,20 +2804,28 @@ export class GameApp {
       const bKey = this.resolveBossSprite(bs.bossId, mobFrameBit);
       const fr = b.getFrame(bKey);
       if (fr) {
-        const fl = bs.hitFlash > 0 ? 0.85 : 0;
+        const hitRatio = bs.hitFlash > 0 ? Math.min(1, bs.hitFlash / 0.16) : 0;
+        const hitJitterX = hitRatio > 0 ? Math.sin(this.animTime * 88) * hitRatio * 3.8 : 0;
+        const hitRecoilY = hitRatio > 0 ? -hitRatio * 4.5 : 0;
         const chilled = bs.chillTimer > 0;
         const tintR = chilled ? 0.55 : 1.0;
         const tintG = bs.enraged && !isDarkHero ? 0.78 : chilled ? 0.92 : 1.0;
         const tintB = bs.enraged && !chilled && !isDarkHero ? 0.78 : 1.0;
         const maxSide = Math.max(1, fr.w, fr.h);
         const baseScale = targetSpan / maxSide;
-        const breath = bs.hitFlash > 0 ? 1.07 : 1.0 + Math.sin(this.animTime * (bs.enraged ? 10.5 : 5.4)) * 0.03;
-        const drawW = fr.w * baseScale * breath;
-        const drawH = (fr.h * baseScale) / (bs.hitFlash > 0 ? 1.05 : 1.0);
+        const breath = 1.0 + Math.sin(this.animTime * (bs.enraged ? 10.5 : 5.4)) * 0.03;
+        const landSquash =
+          this.bossIntro.active &&
+          this.bossIntro.duration - this.bossIntro.timer >= 0.46 &&
+          this.bossIntro.duration - this.bossIntro.timer < 0.72
+            ? 1.14
+            : 1.0;
+        const drawW = fr.w * baseScale * (breath + hitRatio * 0.08) * landSquash;
+        const drawH = (fr.h * baseScale) / ((1 + hitRatio * 0.06) * landSquash);
         b.drawSprite(
           bKey,
-          bx,
-          by,
+          bx + hitJitterX,
+          by + hitRecoilY,
           drawW,
           drawH,
           0.5,
@@ -2682,8 +2835,28 @@ export class GameApp {
           tintG,
           tintB,
           1,
-          fl
+          0
         );
+        // Zero-whitewash kinetic impact sparks sizzling along the Boss's front edge!
+        if (hitRatio > 0.1) {
+          const sideSign = Math.sin(this.animTime * 42) >= 0 ? 1 : -1;
+          const spX = bx + sideSign * (targetSpan * 0.16) + hitJitterX * 1.3;
+          const spY = by + targetSpan * 0.24;
+          const spSz = 24 + hitRatio * 14;
+          this.pushPropGlow('vfx_sparkle_4pt', spX, spY, spSz, spSz, this.animTime * 16, 1.0, 0.94, 0.45, 0.96 * hitRatio);
+          this.pushPropGlow(
+            'vfx_glow_orb',
+            spX,
+            spY,
+            spSz * 1.15,
+            spSz * 1.15,
+            0,
+            1.0,
+            0.78,
+            0.25,
+            0.42 * hitRatio
+          );
+        }
       }
     }
 
@@ -3263,7 +3436,9 @@ export class GameApp {
       }
       b.drawLabel(`射击破译 (${stepsLeft})`, x + w * 0.5, cy + 25, 13, '#A5F3FC');
     } else {
-      const isHero = g.kind === 'hero_unlocked';
+      const isHero = g.kind === 'hero_unlocked' || g.kind === 'hero_promote';
+      const isPromote = g.kind === 'hero_promote';
+      const isFrenzyRisk = g.kind === 'frenzy' && !g.isMaxed;
       const isMaxed = Boolean(g.isMaxed);
       const pulse = 0.5 + 0.5 * Math.sin(this.animTime * 8.0 + g.lane * 1.7);
 
@@ -3298,7 +3473,15 @@ export class GameApp {
         this.pushPropGlow('vfx_sparkle_4pt', x + 9, top + 7, 18 * twL, 18 * twL, this.animTime * 3.4, 1.0, 0.95, 0.42, 0.94 * twL);
         this.pushPropGlow('vfx_sparkle_4pt', x + w - 9, top + 7, 18 * twR, 18 * twR, -this.animTime * 3.4, 0.52, 0.98, 1.0, 0.94 * twR);
       } else {
-        const panelKey = isHero ? 'gate_hero' : g.value >= 0 ? 'gate_pos' : 'gate_neg';
+        const panelKey = isHero
+          ? 'gate_hero'
+          : isFrenzyRisk
+            ? 'gate_neg'
+            : g.kind === 'boss_slayer' || g.kind === 'ult_charge'
+              ? 'ui_btn_purple'
+              : g.value >= 0
+                ? 'gate_pos'
+                : 'gate_neg';
         b.drawNineSlice(panelKey, x, top, w, h, 6, 2, 1, 1, 1, 1, flash);
       }
 
@@ -3314,8 +3497,14 @@ export class GameApp {
           b.drawSprite(spKey, x + 28, isMaxed ? cy - 3 : cy + 4, fr.w * 0.72, fr.h * 0.72);
         }
         const hName = ConfigRegistry.bundle.heroes[g.heroType]?.name ?? '百变蛙';
-        b.drawLabel('召唤助战', x + 54, isMaxed ? cy - 16 : cy - 10, 13, isMaxed ? '#FDE047' : '#FFF9DB', 'left');
-        b.drawLabel(hName, x + 54, isMaxed ? cy + 2 : cy + 11, 15, isMaxed ? '#FFF9DB' : '#FDE047', 'left');
+        if (isPromote) {
+          const pct = Math.max(25, Math.round(g.value || 40));
+          b.drawLabel(`觉醒晋升${pct}%`, x + 52, isMaxed ? cy - 16 : cy - 11, 13, '#FDE047', 'left');
+          b.drawLabel(hName, x + 52, isMaxed ? cy + 2 : cy + 10, 15, '#FFF9DB', 'left');
+        } else {
+          b.drawLabel('召唤助战', x + 54, isMaxed ? cy - 16 : cy - 10, 13, isMaxed ? '#FDE047' : '#FFF9DB', 'left');
+          b.drawLabel(hName, x + 54, isMaxed ? cy + 2 : cy + 11, 15, isMaxed ? '#FFF9DB' : '#FDE047', 'left');
+        }
       } else {
         const sign = g.value > 0 ? '+' : '';
         const valText = this.formatBitmapText(g.value);
@@ -3344,6 +3533,24 @@ export class GameApp {
         } else if (g.kind === 'crit') {
           b.drawLabel('暴击激光', x + w * 0.5, isMaxed ? titleY : cy - 11, 14, isMaxed ? '#FDE047' : '#67E8F9', 'center');
           b.drawBitmapNumber(`+${valText}%`, x + w * 0.5, isMaxed ? numY : cy + 10, isMaxed ? 2.1 : 2.2, isMaxed ? 1 : 0.6, 0.96, isMaxed ? 0.65 : 1, 1, 'center');
+        } else if (g.kind === 'pierce') {
+          b.drawLabel('贯通穿透', x + w * 0.5, titleY, 14, '#FDA4AF', 'center');
+          b.drawBitmapNumber(`+${valText}`, x + w * 0.5, numY, isMaxed ? 2.2 : 2.35, 1, 0.85, 0.88, 1, 'center');
+        } else if (g.kind === 'ricochet') {
+          b.drawLabel('折跃弹射', x + w * 0.5, titleY, 14, '#67E8F9', 'center');
+          b.drawBitmapNumber(`+${valText}`, x + w * 0.5, numY, isMaxed ? 2.2 : 2.35, 0.6, 0.96, 1, 1, 'center');
+        } else if (g.kind === 'shield') {
+          b.drawLabel('圣盾护体', x + w * 0.5, titleY, 14, '#FDE047', 'center');
+          b.drawBitmapNumber(`+${valText}`, x + w * 0.5, numY, isMaxed ? 2.2 : 2.35, 1, 0.96, 0.62, 1, 'center');
+        } else if (g.kind === 'ult_charge') {
+          b.drawLabel('绝技充能', x + w * 0.5, titleY, 14, '#FDE047', 'center');
+          b.drawBitmapNumber(`+${valText}%`, x + w * 0.5, numY, isMaxed ? 2.0 : 2.1, 1, 0.92, 0.38, 1, 'center');
+        } else if (g.kind === 'boss_slayer') {
+          b.drawLabel('魔王破甲', x + w * 0.5, titleY, 14, '#FDE047', 'center');
+          b.drawBitmapNumber(`+${valText}%`, x + w * 0.5, numY, isMaxed ? 2.05 : 2.15, 1, 0.88, 0.42, 1, 'center');
+        } else if (g.kind === 'frenzy') {
+          b.drawLabel(isMaxed ? '无损狂暴终伤' : '狂暴终伤(-20%蛙)', x + w * 0.5, titleY, 13, isMaxed ? '#FDE047' : '#FCA5A5', 'center');
+          b.drawBitmapNumber(`+${valText}%`, x + w * 0.5, numY, isMaxed ? 2.05 : 2.15, 1, isMaxed ? 0.95 : 0.78, isMaxed ? 0.42 : 0.78, 1, 'center');
         }
       }
 
@@ -3630,13 +3837,18 @@ export class GameApp {
       b.drawSprite('vfx_shield_ring', 225, centerGroundY + 14, 210, 78, 0.5, 0.5, 0, 0.45, 0.95, 0.72, 0.24);
     }
 
-    // Patrolling target dummy monster at top of open-air diorama
+    // Patrolling target dummy monster at top of open-air diorama (zero whitewash!)
     const dm = this.lobbyDummy;
     if (dm.respawnTimer <= 0) {
       b.drawSprite('shadow_oval', dm.x, dummyY + 16, 40, 11);
       const dmSp = `mob_slime_${Math.floor(this.animTime * 6) % 2}`;
-      const dSq = dm.hitFlash > 0 ? 1.22 : 1.0 + Math.sin(this.animTime * 8) * 0.06;
-      b.drawSprite(dmSp, dm.x, dummyY, 36 * dSq, 34 / dSq, 0.5, 0.5, 0, 1, 1, 1, 1, dm.hitFlash > 0 ? 0.85 : 0);
+      const dHit = dm.hitFlash > 0 ? Math.min(1, dm.hitFlash / 0.1) : 0;
+      const dSq = dHit > 0 ? 1.0 + dHit * 0.22 : 1.0 + Math.sin(this.animTime * 8) * 0.06;
+      const dJit = dHit > 0 ? Math.sin(this.animTime * 90) * dHit * 2.6 : 0;
+      b.drawSprite(dmSp, dm.x + dJit, dummyY - dHit * 2.5, 36 * dSq, 34 / dSq, 0.5, 0.5, 0, 1, 1, 1, 1, 0);
+      if (dHit > 0.15) {
+        this.pushPropGlow('vfx_sparkle_4pt', dm.x + dJit, dummyY + 8, 16 * dHit + 6, 16 * dHit + 6, this.animTime * 15, 1, 0.94, 0.5, 0.9 * dHit);
+      }
       b.drawRect(dm.x - 20, dummyY - 24, 40, 5, 0.08, 0.08, 0.12, 0.88);
       b.drawRect(dm.x - 19, dummyY - 23, 38 * Math.max(0, dm.hp / dm.maxHp), 3, 1, 0.35, 0.35, 1);
     }
@@ -3735,8 +3947,9 @@ export class GameApp {
 
     // Floating Side Quick-Supply Orbs inside Diorama Margins (68x68px easy thumb buttons!)
     const orbMidY = dy + Math.round(dh * 0.52);
-    const adCoins = calcDynamicAdBoxCoins(this.save);
-    const patrol = computePatrolRewards(this.save, Date.now());
+    const nowMs = Date.now();
+    const freeSupply = getFreeSupplyPreview(this.save, nowMs);
+    const patrol = computePatrolRewards(this.save, nowMs);
 
     // Top-Left Orb: Patrol Chest (68x68px, pulsing when ready!)
     const lx = 12;
@@ -3763,22 +3976,32 @@ export class GameApp {
       b.drawLabel(patrol.crates > 0 ? `${Math.min(99, patrol.crates)}` : '!', lx + 59, patrolOrbY + 7, 13, '#FFFFFF');
     }
 
-    // Bottom-Left Orb: Free Supply (68x68px)
+    // Bottom-Left Orb: Free Supply (68x68px, anchored to unlockedStage clearBonus with 3 full charges per stage/3min!)
     const freeOrbY = orbMidY + 6;
     const pFree = this.registerButton('btn_orb_free_supply', lx, freeOrbY, 68, 68, () => {
       void this.platform.requestRewardedAd('lobby_free_coins').then((ok) => {
         if (ok) {
-          this.save.coins += adCoins;
+          const claimed = claimFreeSupply(this.save, Date.now());
           this.persistSave();
           this.platform.playSfx('upgrade');
-          this.showToast(`免费补给到账 +${formatCompactNum(adCoins)} 金币！`);
+          const nextPreview = getFreeSupplyPreview(this.save, Date.now());
+          const extra =
+            nextPreview.fullChargesLeft > 0
+              ? `（本关全额剩余 ${nextPreview.fullChargesLeft}/${FREE_SUPPLY_FULL_CHARGES}）`
+              : '（推新关或3分钟后回满全额）';
+          this.showToast(`免费补给到账 +${formatCompactNum(claimed.coins)} 金币${extra}`);
         }
       });
     });
-    b.drawNineSlice('ui_btn_gold', lx, freeOrbY + (pFree ? 2 : 0), 68, 68, 6, 2);
+    b.drawNineSlice(freeSupply.diminished ? 'ui_panel_card' : 'ui_btn_gold', lx, freeOrbY + (pFree ? 2 : 0), 68, 68, 6, 2);
     b.drawSprite('vfx_coin', lx + 34, freeOrbY + 19, 22, 22);
-    b.drawLabel('免费补给', lx + 34, freeOrbY + 41, 13, '#181425');
-    b.drawLabel(`+${formatCompactNum(adCoins)}`, lx + 34, freeOrbY + 57, 13, '#181425');
+    const freeTextHex = freeSupply.diminished ? '#CBD5E1' : '#181425';
+    b.drawLabel('免费补给', lx + 34, freeOrbY + 41, 13, freeTextHex);
+    b.drawLabel(`+${formatCompactNum(freeSupply.coins)}`, lx + 34, freeOrbY + 57, 13, freeSupply.diminished ? '#FDE047' : '#181425');
+    if (freeSupply.fullChargesLeft > 0) {
+      b.drawNineSlice('ui_btn_green', lx + 46, freeOrbY - 4, 24, 20, 6, 1.5);
+      b.drawLabel(`${freeSupply.fullChargesLeft}`, lx + 58, freeOrbY + 6, 13, '#FFF9DB');
+    }
 
     // Right Orb(s): Crates xN (when pendingCrates > 0) & Pre-run Airdrop (68x68px)
     const rx = this.viewW - 12 - 68;
@@ -4005,7 +4228,7 @@ export class GameApp {
 
       const disX = canQuickEquip ? 314 : 298;
       const disW = canQuickEquip ? 114 : 130;
-      const disCoins = getDisassembleCoinValue(selItem);
+      const disCoins = getDisassembleCoinValue(selItem, this.save.unlockedStage);
       const pDis = this.registerButton('btn_armory_sel_disassemble', disX, stripY + 7, disW, 42, () => {
         const sIdx = this.selectedArmoryIdx;
         const targetItem = sIdx >= 0 ? arm.grid[sIdx] : null;
@@ -4014,7 +4237,7 @@ export class GameApp {
           return;
         }
         const info = getItemSummary(targetItem);
-        const res = disassembleArmoryGridItem(arm, sIdx);
+        const res = disassembleArmoryGridItem(arm, sIdx, this.save.unlockedStage);
         if (res) {
           this.save.coins += res.coins;
           this.platform.playSfx('armory_disassemble');
@@ -4141,8 +4364,8 @@ export class GameApp {
     }
     this.flushPropGlows();
 
-    // 4. Bottom Action Row (h = 60px big buttons, 16px text, chapter minDropLv guaranteed!)
-    const craftCost = getCraftCoinCost(arm);
+    // 4. Bottom Action Row (h = 60px big buttons, 16px text, chapter minDropLv & chapter craft pricing!)
+    const craftCost = getCraftCoinCost(arm, this.save.unlockedStage);
     const hasFreeCrate = arm.pendingCrates > 0;
     this.openCrateBtnRect = { x: 18, y: actionY, w: 146, h: actionH };
 
@@ -4915,7 +5138,7 @@ export class GameApp {
       );
     }
 
-    // 4. Auto-Fading Pickup Coin Pill (always bright & awake during Gold Rush so players watch coins skyrocket!)
+    // 4. Fixed-Position Auto-Fading Pickup Coin Pill (rock-steady Y, zero jump & zero overlap with combat toast!)
     const wake = this.coinHudWakeTimer;
     const coinAlpha = this.isGoldRushRun
       ? 0.98
@@ -4930,11 +5153,7 @@ export class GameApp {
     const cw = Math.round(baseCoinW * popScale);
     const ch = Math.round(baseCoinH * popScale);
     const cx = 12 - Math.round((cw - baseCoinW) * 0.5);
-    const cy =
-      topSafeY +
-      (w.boss.active || isBounty ? 124 : 66) +
-      (this.toast.timer > 0 ? 42 : 0) -
-      Math.round((ch - baseCoinH) * 0.5);
+    const cy = topSafeY + (w.boss.active || isBounty ? 122 : 66) - Math.round((ch - baseCoinH) * 0.5);
     b.drawNineSlice('ui_panel_dark', cx, cy, cw, ch, 6, 1.5, 1, 1, 1, coinAlpha * 0.85);
     this.drawIconLabel('ui_coin', formatCompactNum(w.runCoins), cx + cw * 0.5, cy + ch * 0.5, 15, '#FDE047', 'center', 17, coinAlpha);
 
@@ -6374,6 +6593,241 @@ export class GameApp {
       b.drawNineSlice('ui_btn_green', 232, cy + 268 + (pNext ? 2 : 0), 180, 62, 6, 2);
       this.drawIconLabel(win ? 'ui_play' : 'ui_recycle', win ? '下一关 ›' : '再次挑战', 322, cy + 299, 20, '#FFFFFF');
     }
+  }
+
+  /**
+   * 主题化像素地图背景框（双侧立体路肩柱、主题灯笼/符文/霓虹标柱、中线战术箭标）
+   * 并在 Boss 登场及激战期间同步激活全场魔王领域光幕、地面警示法阵与两侧红紫警报灯！
+   */
+  private renderMapFrameAndBossAura(themeId: string, shakeX: number, shakeY: number): void {
+    const b = this.batcher;
+    const inCombat = this.screenMode !== 'lobby';
+    const bossOnField = inCombat && this.world.boss.active;
+    const bossCfg = bossOnField ? ConfigRegistry.bundle.bosses[this.world.boss.bossId] : null;
+    const isDarkBoss = bossCfg?.bossTier === 'dark_hero';
+    const bossEnraged = bossOnField && this.world.boss.enraged;
+
+    // 1. Theme-specific architectural frame palette (curb body, inner bevel, glowing beacon accent)
+    let curbR = 0.16;
+    let curbG = 0.28;
+    let curbB = 0.2;
+    let trimR = 0.42;
+    let trimG = 0.78;
+    let trimB = 0.46;
+    let lampR = 0.98;
+    let lampG = 0.88;
+    let lampB = 0.36;
+
+    if (themeId === 'night_market') {
+      curbR = 0.2; curbG = 0.1; curbB = 0.26;
+      trimR = 0.96; trimG = 0.42; trimB = 0.62;
+      lampR = 1.0; lampG = 0.78; lampB = 0.22;
+    } else if (themeId === 'volcano') {
+      curbR = 0.22; curbG = 0.1; curbB = 0.1;
+      trimR = 0.95; trimG = 0.36; trimB = 0.16;
+      lampR = 1.0; lampG = 0.52; lampB = 0.15;
+    } else if (themeId === 'pirate_deck') {
+      curbR = 0.26; curbG = 0.17; curbB = 0.1;
+      trimR = 0.86; trimG = 0.66; trimB = 0.34;
+      lampR = 0.42; lampG = 0.88; lampB = 1.0;
+    } else if (themeId === 'cyber') {
+      curbR = 0.08; curbG = 0.12; curbB = 0.24;
+      trimR = 0.18; trimG = 0.92; trimB = 0.98;
+      lampR = 0.92; lampG = 0.28; lampB = 0.96;
+    } else if (themeId === 'temple') {
+      curbR = 0.3; curbG = 0.22; curbB = 0.11;
+      trimR = 0.96; trimG = 0.82; trimB = 0.34;
+      lampR = 0.28; lampG = 0.96; lampB = 0.92;
+    } else if (themeId === 'cloud_bamboo') {
+      curbR = 0.12; curbG = 0.26; curbB = 0.24;
+      trimR = 0.56; trimG = 0.94; trimB = 0.76;
+      lampR = 0.98; lampG = 0.96; lampB = 0.68;
+    } else if (themeId === 'mushroom') {
+      curbR = 0.18; curbG = 0.1; curbB = 0.28;
+      trimR = 0.74; trimG = 0.44; trimB = 0.98;
+      lampR = 0.38; lampG = 0.98; lampB = 0.74;
+    } else if (themeId === 'lunar_base') {
+      curbR = 0.16; curbG = 0.19; curbB = 0.28;
+      trimR = 0.58; trimG = 0.82; trimB = 1.0;
+      lampR = 0.42; lampG = 0.94; lampB = 1.0;
+    } else if (themeId === 'mecha_citadel') {
+      curbR = 0.16; curbG = 0.11; curbB = 0.18;
+      trimR = 0.96; trimG = 0.26; trimB = 0.4;
+      lampR = 0.22; lampG = 0.94; lampB = 1.0;
+    }
+
+    // Override side beacons into pulsing Boss Alert Strobe when Boss enters the battlefield!
+    const alertPulse = 0.5 + 0.5 * Math.sin(this.animTime * (bossEnraged ? 13.0 : 7.0));
+    if (bossOnField) {
+      lampR = isDarkBoss ? 0.88 : 1.0;
+      lampG = isDarkBoss ? 0.24 : 0.26;
+      lampB = isDarkBoss ? 0.98 : 0.3;
+    }
+
+    const frameW = 20;
+    const leftX = shakeX;
+    const rightX = this.viewW - frameW + shakeX;
+
+    // 2. Crisp Pixel Side Curb Frame Rails (outer shadow, beveled curb, inner glowing trim)
+    b.drawRect(leftX, 0, frameW, this.viewH, curbR * 0.55, curbG * 0.55, curbB * 0.55, 0.9);
+    b.drawRect(leftX + 3, 0, frameW - 6, this.viewH, curbR, curbG, curbB, 0.92);
+    b.drawRect(leftX + frameW - 3, 0, 3, this.viewH, trimR, trimG, trimB, bossOnField ? 0.55 + 0.4 * alertPulse : 0.72);
+
+    b.drawRect(rightX, 0, frameW, this.viewH, curbR * 0.55, curbG * 0.55, curbB * 0.55, 0.9);
+    b.drawRect(rightX + 3, 0, frameW - 6, this.viewH, curbR, curbG, curbB, 0.92);
+    b.drawRect(rightX, 0, 3, this.viewH, trimR, trimG, trimB, bossOnField ? 0.55 + 0.4 * alertPulse : 0.72);
+
+    // 3. Scrolling Architectural Pillars, Glowing Lanterns/Runes & Subtle Center-Lane Chevrons
+    const spacing = 128;
+    const stepOff = Math.floor(this.roadScroll) % spacing;
+    for (let py = -spacing + stepOff; py < this.viewH + spacing; py += spacing) {
+      const y = py + shakeY;
+      // Left & Right Stone/Metal Pixel Pillars
+      b.drawRect(leftX + 1, y - 14, frameW + 2, 28, 0.08, 0.07, 0.13, 0.94);
+      b.drawRect(leftX + 3, y - 12, frameW - 2, 24, curbR * 1.35, curbG * 1.35, curbB * 1.35, 0.96);
+      b.drawRect(leftX + 6, y - 5, 8, 10, lampR, lampG, lampB, bossOnField ? 0.65 + 0.35 * alertPulse : 0.88);
+
+      b.drawRect(rightX - 3, y - 14, frameW + 2, 28, 0.08, 0.07, 0.13, 0.94);
+      b.drawRect(rightX - 1, y - 12, frameW - 2, 24, curbR * 1.35, curbG * 1.35, curbB * 1.35, 0.96);
+      b.drawRect(rightX + 6, y - 5, 8, 10, lampR, lampG, lampB, bossOnField ? 0.65 + 0.35 * alertPulse : 0.88);
+
+      // Soft additive beacon halos along the road frame
+      const haloA = bossOnField ? 0.38 + 0.32 * alertPulse : 0.28;
+      this.pushPropGlow('vfx_glow_orb', leftX + 10, y, 30, 30, 0, lampR, lampG, lampB, haloA);
+      this.pushPropGlow('vfx_glow_orb', rightX + 10, y, 30, 30, 0, lampR, lampG, lampB, haloA);
+
+      // Subtle center-lane tactical divider ticks (keeps dual-lane intuition crisp!)
+      b.drawRect(ROAD_CENTER - 2 + shakeX, y - 10, 4, 20, trimR, trimG, trimB, bossOnField ? 0.32 : 0.22);
+      b.drawRect(ROAD_CENTER - 8 + shakeX, y - 4, 16, 3, trimR, trimG, trimB, 0.16);
+    }
+
+    // 4. Boss Battlefield Environmental Map Effects (Domain Vignette + Ground Magic Circle + Hazard Border!)
+    if (bossOnField) {
+      const auraR = isDarkBoss ? 0.56 : 0.92;
+      const auraG = isDarkBoss ? 0.12 : 0.18;
+      const auraB = isDarkBoss ? 0.84 : 0.22;
+      const edgeA = (bossEnraged ? 0.24 : 0.16) + 0.1 * alertPulse;
+
+      // Breathing Boss Domain side & top atmosphere pressure bands
+      b.drawRect(0, 0, 52, this.viewH, auraR, auraG, auraB, edgeA);
+      b.drawRect(this.viewW - 52, 0, 52, this.viewH, auraR, auraG, auraB, edgeA);
+      b.drawRect(0, 0, this.viewW, 118, auraR, auraG, auraB, edgeA * 0.85);
+
+      // Giant rotating Boss Summoning Magic Circle projected onto the upper arena floor
+      const bsX = this.world.boss.x + shakeX;
+      const bsY = this.world.boss.y + this.playOffsetY + shakeY;
+      const circleSpan = isDarkBoss ? 250 : 210;
+      b.drawSprite(
+        isDarkBoss ? 'vfx_fire_ring' : 'vfx_shield_ring',
+        bsX,
+        bsY + 26,
+        circleSpan,
+        circleSpan * 0.48,
+        0.5,
+        0.5,
+        this.animTime * (bossEnraged ? 2.4 : 1.1),
+        auraR,
+        auraG + 0.12,
+        auraB + 0.12,
+        0.34 + 0.16 * alertPulse
+      );
+      this.pushPropGlow('vfx_glow_orb', bsX, bsY + 22, circleSpan * 1.15, circleSpan * 0.58, 0, auraR, auraG + 0.1, auraB + 0.1, 0.26 + 0.12 * alertPulse);
+
+      // Enraged phase: rising kinetic warning sparks along both road curbs!
+      if (bossEnraged) {
+        for (let k = 0; k < 4; k++) {
+          const spT = (this.animTime * 1.6 + k * 0.25) % 1;
+          const spY = this.viewH - spT * this.viewH;
+          this.pushPropGlow('vfx_sparkle_4pt', 24 + (k % 2) * 402, spY, 16, 16, this.animTime * 8 + k, 1.0, 0.42, 0.24, Math.sin(spT * Math.PI) * 0.85);
+        }
+      }
+    }
+
+    this.flushPropGlows();
+  }
+
+  /**
+   * Boss 登场专属街机演出（警戒红紫条 + 滑入式像素立绘名片 + 净化目标预告）
+   * 位于中上部警戒带，完全不遮挡底部玩家小队走位！
+   */
+  private renderBossIntroOverlay(): void {
+    const b = this.batcher;
+    const bi = this.bossIntro;
+    const elapsed = bi.duration - bi.timer;
+    const rem = bi.timer;
+
+    // Smooth slide-in (0..0.24s), hold, slide-out (last 0.28s)
+    const enterT = Math.min(1, elapsed / 0.24);
+    const exitT = Math.min(1, rem / 0.28);
+    const alpha = Math.min(enterT, exitT);
+    const easeOut = 1 - Math.pow(1 - enterT, 3);
+    const slideOffset = elapsed < 0.24 ? (1 - easeOut) * 180 : rem < 0.28 ? -(1 - exitT) * 180 : 0;
+
+    const isDark = bi.isDarkHero;
+    const bandY = Math.round(this.viewH * 0.34);
+    const bandH = 108;
+    const pulse = 0.5 + 0.5 * Math.sin(this.animTime * 18);
+
+    // Subtle full-screen crimson/purple danger flash during initial drop
+    if (elapsed < 0.55) {
+      const fA = (1 - elapsed / 0.55) * 0.24;
+      b.drawRect(0, 0, this.viewW, this.viewH, isDark ? 0.55 : 0.95, 0.08, isDark ? 0.88 : 0.16, fA);
+    }
+
+    // Dark dramatic cinema ribbon spanning screen width
+    b.drawRect(0, bandY - 14, this.viewW, bandH + 28, 0.04, 0.03, 0.08, 0.82 * alpha);
+
+    // Top & bottom scrolling arcade hazard caution stripes
+    const stripeShift = Math.floor(this.animTime * 120) % 32;
+    for (let sx = -32 + stripeShift; sx < this.viewW + 32; sx += 32) {
+      const sr = isDark ? 0.88 : 1.0;
+      const sg = isDark ? 0.28 : 0.72;
+      const sb = isDark ? 0.96 : 0.16;
+      b.drawRect(sx, bandY - 12, 16, 7, sr, sg, sb, (0.72 + 0.28 * pulse) * alpha);
+      b.drawRect(sx + 16, bandY + bandH + 5, 16, 7, sr, sg, sb, (0.72 + 0.28 * pulse) * alpha);
+    }
+
+    // Sliding Boss Spotlight Card
+    const cardX = 18 + Math.round(slideOffset);
+    const cardW = this.viewW - 36;
+    b.drawNineSlice(isDark ? 'ui_btn_purple' : 'ui_panel_dark', cardX, bandY, cardW, bandH, 6, 2, 1, 1, 1, 0.96 * alpha);
+
+    // Left: Large Animated Boss Pixel Portrait inside glowing emblem
+    const portX = cardX + 56;
+    const portY = bandY + bandH * 0.5;
+    b.drawSprite(
+      isDark ? 'vfx_fire_ring' : 'vfx_shield_ring',
+      portX,
+      portY,
+      86,
+      86,
+      0.5,
+      0.5,
+      this.animTime * 3.2,
+      isDark ? 0.95 : 1.0,
+      isDark ? 0.35 : 0.75,
+      isDark ? 0.95 : 0.25,
+      0.78 * alpha
+    );
+    const bossFrame = Math.floor(this.animTime * 6) % 2;
+    const bossSp = this.resolveBossSprite(bi.bossId, bossFrame);
+    const bossFr = b.getFrame(bossSp);
+    if (bossFr) {
+      const pMax = Math.max(1, bossFr.w, bossFr.h);
+      const span = 76;
+      b.drawSprite(bossSp, portX, portY, (bossFr.w / pMax) * span, (bossFr.h / pMax) * span, 0.5, 0.5, 0, 1, 1, 1, alpha);
+    }
+
+    // Right: WARNING badge + Boss Name + Purification / Combat Callout
+    const tx = cardX + 112;
+    const tagText = isDark ? 'WARNING · 黑化大魔王降临' : 'WARNING · 巨型首领来袭';
+    this.drawIconLabel(isDark ? 'ui_skull' : 'ui_bolt', tagText, tx, bandY + 24, 14, isDark ? '#FDE047' : '#FDA4AF', 'left', 16, alpha);
+    b.drawLabel(bi.bossName, tx, bandY + 55, 20, '#FFFFFF', 'left', alpha);
+    const subText =
+      isDark && bi.purifyHeroName
+        ? `击败净化收编【${bi.purifyHeroName}】！`
+        : '全军集火 · 击溃首领赢取大奖！';
+    b.drawLabel(subText, tx, bandY + 84, 14, isDark ? '#67E8F9' : '#FDE047', 'left', alpha);
   }
 
   private renderAdOverlay(): void {
