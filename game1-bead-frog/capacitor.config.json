@@ -1,0 +1,9 @@
+{
+  "appId": "com.naiwa.beadfrog",
+  "appName": "蛙蛙吃拼豆",
+  "webDir": "www",
+  "backgroundColor": "#e9fbe9",
+  "android": {
+    "allowMixedContent": true
+  }
+}

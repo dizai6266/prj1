@@ -1,0 +1,968 @@
+import { ConfigRegistry } from '../../config/ConfigRegistry';
+import { HeroId, UpgradeConfig, UpgradeId } from '../../config/schema';
+import {
+  ARMORY_GRID_SIZE,
+  ArmoryState,
+  computeArmoryBonuses,
+  createInitialArmoryState,
+  EQUIP_SLOT_ORDER,
+  MAX_EQUIP_LEVEL,
+  normalizeArmoryState
+} from '../armory/ArmorySystem';
+
+export type UltimateMemeId = 'laugh' | 'boxing' | 'glance' | 'stare' | 'rare_beam';
+
+export interface UltimateMemeDef {
+  id: UltimateMemeId;
+  name: string;
+  shout: string;
+  tag: string;
+  desc: string;
+  spriteKey: string;
+  accentHex: string;
+}
+
+export const ULTIMATE_MEME_ORDER: readonly UltimateMemeId[] = [
+  'laugh',
+  'boxing',
+  'glance',
+  'stare',
+  'rare_beam'
+];
+
+export const ULTIMATE_MEME_DEFS: Record<UltimateMemeId, UltimateMemeDef> = {
+  laugh: {
+    id: 'laugh',
+    name: '捧腹大笑',
+    shout: '众宾欢也·齐齐哈尔大笑！',
+    tag: '清弹护盾',
+    desc: '经典捧腹爆笑三连声波清弹幕 + 全队圣盾 + 额外爆金币',
+    spriteKey: 'ult_laugh',
+    accentHex: '#FACC15'
+  },
+  boxing: {
+    id: 'boxing',
+    name: '摆架势·奶蛙拳',
+    shout: '摆出架势·奶蛙组合拳！',
+    tag: '破盾击退',
+    desc: '马步咏春左右推掌强力击退 + 2倍破盾破锁 + 狂暴攻速',
+    spriteKey: 'ult_boxing',
+    accentHex: '#FF4D4F'
+  },
+  glance: {
+    id: 'glance',
+    name: '惊鸿一瞥',
+    shout: '惊鸿一瞥·城府深不可测！',
+    tag: '控场斩杀',
+    desc: '侧脸死鱼眼三连逼近定身3秒 + 高暴击斩杀杂兵',
+    spriteKey: 'ult_glance',
+    accentHex: '#C084FC'
+  },
+  stare: {
+    id: 'stare',
+    name: '抱胸审视',
+    shout: '双手抱胸·死亡凝视领域！',
+    tag: '极寒领域',
+    desc: '清空弹幕 + 5秒全屏65%极寒减速与持续灼伤',
+    spriteKey: 'ult_stare',
+    accentHex: '#22D3EE'
+  },
+  rare_beam: {
+    id: 'rare_beam',
+    name: '奶蛋·安迪',
+    shout: '安迪(俺无敌)·奶蛋神力降临！',
+    tag: '至强毁灭',
+    desc: '至强者奶蛋召唤虹光陨石重创Boss + 6秒时间加速过载',
+    spriteKey: 'ult_rare_beam',
+    accentHex: '#F472B6'
+  }
+};
+
+export interface SaveMigrationReport {
+  save: SaveSnapshot;
+  refundedCoins: number;
+  clampedItems: string[];
+}
+
+export type HeroFaction = 'basic' | 'arcane' | 'martial' | 'cyber';
+
+export interface PatrolState {
+  lastClaimAtMs: number;
+  accumulatedSec: number;
+}
+
+export interface HeroSaveState {
+  unlocked: boolean;
+  level: number;
+}
+
+export interface TutorialProgress {
+  moved2D: boolean;
+  chargedRedGate: boolean;
+  castFirstUlt: boolean;
+  mergedFirstGear: boolean;
+}
+
+export interface SaveSnapshot {
+  coins: number;
+  unlockedStage: number;
+  selectedStage: number;
+  clearedStages: Record<number, boolean>;
+  muted: boolean;
+  upgrades: Record<UpgradeId, number>;
+  heroes: Record<HeroId, HeroSaveState>;
+  armory: ArmoryState;
+  tutorial: TutorialProgress;
+  deployedLineup: HeroId[];
+  patrol: PatrolState;
+  bountyBestDamage: number;
+  bountyClaimedTiers: number[];
+  selectedUltimate: UltimateMemeId;
+}
+
+export const MAX_HERO_LEVEL = 10;
+export const MAX_LINEUP_SLOTS = 4;
+export const PATROL_MAX_SECONDS = 8 * 3600;
+
+export const HERO_FACTION_MAP: Record<HeroId, HeroFaction> = {
+  basic: 'basic',
+  angel: 'arcane',
+  devil: 'arcane',
+  wizard: 'arcane',
+  pharaoh: 'arcane',
+  wukong: 'martial',
+  chef: 'martial',
+  pirate: 'martial',
+  agent: 'cyber',
+  astro: 'cyber',
+  mecha: 'cyber'
+};
+
+export interface FactionBondView {
+  faction: Exclude<HeroFaction, 'basic'>;
+  name: string;
+  count: number;
+  tier: 0 | 2 | 3;
+  desc: string;
+  colorHex: string;
+}
+
+export interface LineupSynergyBonuses {
+  atkMult: number;
+  rateMult: number;
+  critBonus: number;
+  bossDmgMult: number;
+  gateEnergyMult: number;
+  ultChargeMult: number;
+  coinMult: number;
+  bonusShields: number;
+  captainId: HeroId;
+  captainDmgMult: number;
+  activeBonds: FactionBondView[];
+}
+
+export interface PatrolRewardPreview {
+  elapsedSec: number;
+  coinsPerMin: number;
+  coins: number;
+  crates: number;
+  fillPct: number;
+  ready: boolean;
+}
+
+export interface BountyRankTier {
+  index: number;
+  name: string;
+  colorHex: string;
+  powerMult: number;
+  coinMult: number;
+  crates: number;
+}
+
+export const BOUNTY_RANK_TIERS: readonly BountyRankTier[] = [
+  { index: 0, name: '青铜见习', colorHex: '#CD7F32', powerMult: 10, coinMult: 1.5, crates: 1 },
+  { index: 1, name: '白银猎手', colorHex: '#CBD5E1', powerMult: 24, coinMult: 2.5, crates: 1 },
+  { index: 2, name: '黄金破魔', colorHex: '#FACC15', powerMult: 48, coinMult: 4.0, crates: 2 },
+  { index: 3, name: '钻石战神', colorHex: '#38BDF8', powerMult: 82, coinMult: 6.0, crates: 2 },
+  { index: 4, name: '王者蛙神', colorHex: '#F43F5E', powerMult: 130, coinMult: 9.0, crates: 3 }
+];
+
+export const ALL_HERO_IDS: readonly HeroId[] = [
+  'basic',
+  'angel',
+  'devil',
+  'wukong',
+  'chef',
+  'agent',
+  'pirate',
+  'wizard',
+  'pharaoh',
+  'astro',
+  'mecha'
+];
+
+export const SPECIAL_HERO_IDS: readonly HeroId[] = [
+  'angel',
+  'devil',
+  'wukong',
+  'chef',
+  'agent',
+  'pirate',
+  'wizard',
+  'pharaoh',
+  'astro',
+  'mecha'
+];
+
+const HERO_BASE_MULTI_FACTOR: Record<HeroId, number> = {
+  basic: 1.0,
+  angel: 2.15,
+  devil: 1.75,
+  wukong: 1.95,
+  chef: 1.9,
+  agent: 1.15,
+  pirate: 2.1,
+  wizard: 1.85,
+  pharaoh: 2.0,
+  astro: 1.95,
+  mecha: 2.15
+};
+
+export function createInitialSave(): SaveSnapshot {
+  const b = ConfigRegistry.bundle;
+  const heroes = {} as Record<HeroId, HeroSaveState>;
+  for (const hid of ALL_HERO_IDS) {
+    heroes[hid] = {
+      unlocked: b.heroes[hid]?.unlockedByDefault ?? hid === 'basic',
+      level: 1
+    };
+  }
+  return {
+    coins: b.economy.startingCoins,
+    unlockedStage: 1,
+    selectedStage: 1,
+    clearedStages: {},
+    muted: false,
+    upgrades: { atk: 1, squad: 1, rate: 1 },
+    heroes,
+    armory: createInitialArmoryState(),
+    tutorial: {
+      moved2D: false,
+      chargedRedGate: false,
+      castFirstUlt: false,
+      mergedFirstGear: false
+    },
+    deployedLineup: ['basic'],
+    patrol: { lastClaimAtMs: 0, accumulatedSec: 0 },
+    bountyBestDamage: 0,
+    bountyClaimedTiers: [],
+    selectedUltimate: 'laugh'
+  };
+}
+
+export function selectUltimateMeme(save: SaveSnapshot, id: UltimateMemeId): void {
+  save.selectedUltimate = ULTIMATE_MEME_ORDER.includes(id) ? id : 'laugh';
+}
+
+export function migrateSaveWithReport(raw: unknown, nowMs = 0): SaveMigrationReport {
+  const base = createInitialSave();
+  if (!raw || typeof raw !== 'object') {
+    base.patrol.lastClaimAtMs = nowMs;
+    return { save: base, refundedCoins: 0, clampedItems: [] };
+  }
+  const srcRaw = raw as Partial<SaveSnapshot>;
+  const bundle = ConfigRegistry.bundle;
+  let refundedCoins = 0;
+  const clampedItems: string[] = [];
+
+  // 1. Upgrades (atk, squad, rate): clamp > cfg.maxLv & auto-refund exact cumulative spend
+  const upgrades = {} as Record<UpgradeId, number>;
+  const upgradeIds: readonly UpgradeId[] = ['atk', 'squad', 'rate'];
+  for (const uid of upgradeIds) {
+    const cfg = bundle.upgrades[uid];
+    const rawVal = srcRaw.upgrades?.[uid];
+    const rawLv =
+      typeof rawVal === 'number' && Number.isFinite(rawVal)
+        ? Math.max(1, Math.floor(rawVal))
+        : base.upgrades[uid];
+    if (cfg && rawLv > cfg.maxLv) {
+      upgrades[uid] = cfg.maxLv;
+      const safeEnd = Math.min(rawLv, 200);
+      for (let lv = cfg.maxLv; lv < safeEnd; lv++) {
+        refundedCoins += Math.round(cfg.baseCost * Math.pow(cfg.costGrowth, lv - 1));
+      }
+      clampedItems.push(`${cfg.name} Lv.${rawLv}→${cfg.maxLv}`);
+    } else {
+      upgrades[uid] = rawLv;
+    }
+  }
+
+  // 2. Heroes: clamp > MAX_HERO_LEVEL & auto-refund exact cumulative spend
+  const heroes = {} as Record<HeroId, HeroSaveState>;
+  for (const hid of ALL_HERO_IDS) {
+    const src = srcRaw.heroes?.[hid];
+    const unlocked = hid === 'basic' ? true : Boolean(src?.unlocked ?? base.heroes[hid].unlocked);
+    const rawHeroLv =
+      typeof src?.level === 'number' && Number.isFinite(src.level)
+        ? Math.max(1, Math.floor(src.level))
+        : 1;
+    let level = rawHeroLv;
+    if (rawHeroLv > MAX_HERO_LEVEL) {
+      level = MAX_HERO_LEVEL;
+      const hCfg = bundle.heroes[hid];
+      if (hCfg) {
+        const safeEnd = Math.min(rawHeroLv, 200);
+        for (let lv = MAX_HERO_LEVEL; lv < safeEnd; lv++) {
+          refundedCoins += Math.round(hCfg.baseUpgradeCost * Math.pow(hCfg.upgradeCostGrowth, lv - 1));
+        }
+        clampedItems.push(`${hCfg.name} ★${rawHeroLv}→★${MAX_HERO_LEVEL}`);
+      }
+    }
+    heroes[hid] = { unlocked, level };
+  }
+
+  // 3. Armory items (equipped & grid): detect > MAX_EQUIP_LEVEL & refund 400 per excess level
+  if (srcRaw.armory && typeof srcRaw.armory === 'object') {
+    if (srcRaw.armory.equipped && typeof srcRaw.armory.equipped === 'object') {
+      for (const slot of EQUIP_SLOT_ORDER) {
+        const it = srcRaw.armory.equipped[slot];
+        if (it && typeof it.level === 'number' && Number.isFinite(it.level)) {
+          const rawItemLv = Math.floor(it.level);
+          if (rawItemLv > MAX_EQUIP_LEVEL) {
+            const safeExcess = Math.min(rawItemLv, 200) - MAX_EQUIP_LEVEL;
+            refundedCoins += Math.round(400 * safeExcess);
+            clampedItems.push(`装备 Lv.${rawItemLv}→${MAX_EQUIP_LEVEL}`);
+          }
+        }
+      }
+    }
+    if (Array.isArray(srcRaw.armory.grid)) {
+      const len = Math.min(ARMORY_GRID_SIZE, srcRaw.armory.grid.length);
+      for (let i = 0; i < len; i++) {
+        const it = srcRaw.armory.grid[i];
+        if (it && typeof it.level === 'number' && Number.isFinite(it.level)) {
+          const rawItemLv = Math.floor(it.level);
+          if (rawItemLv > MAX_EQUIP_LEVEL) {
+            const safeExcess = Math.min(rawItemLv, 200) - MAX_EQUIP_LEVEL;
+            refundedCoins += Math.round(400 * safeExcess);
+            clampedItems.push(`装备 Lv.${rawItemLv}→${MAX_EQUIP_LEVEL}`);
+          }
+        }
+      }
+    }
+  }
+
+  const clearedStages: Record<number, boolean> = {};
+  if (srcRaw.clearedStages && typeof srcRaw.clearedStages === 'object') {
+    for (const [k, v] of Object.entries(srcRaw.clearedStages)) {
+      const n = Number(k);
+      if (Number.isFinite(n) && v) clearedStages[n] = true;
+    }
+  }
+
+  const claimedSet = new Set<number>();
+  if (Array.isArray(srcRaw.bountyClaimedTiers)) {
+    for (const idx of srcRaw.bountyClaimedTiers) {
+      if (typeof idx === 'number' && Number.isInteger(idx) && idx >= 0 && idx < BOUNTY_RANK_TIERS.length) {
+        claimedSet.add(idx);
+      }
+    }
+  }
+
+  // 4. Valid selectedUltimate (default 'laugh')
+  const rawUlt = srcRaw.selectedUltimate;
+  const selectedUltimate: UltimateMemeId =
+    typeof rawUlt === 'string' && ULTIMATE_MEME_ORDER.includes(rawUlt as UltimateMemeId)
+      ? (rawUlt as UltimateMemeId)
+      : 'laugh';
+
+  const baseCoins =
+    typeof srcRaw.coins === 'number' && Number.isFinite(srcRaw.coins)
+      ? Math.max(0, Math.floor(srcRaw.coins))
+      : base.coins;
+
+  // 5. Add refundedCoins directly to save.coins
+  const merged: SaveSnapshot = {
+    coins: baseCoins + refundedCoins,
+    unlockedStage:
+      typeof srcRaw.unlockedStage === 'number' && Number.isFinite(srcRaw.unlockedStage)
+        ? Math.max(1, Math.floor(srcRaw.unlockedStage))
+        : base.unlockedStage,
+    selectedStage:
+      typeof srcRaw.selectedStage === 'number' && Number.isFinite(srcRaw.selectedStage)
+        ? Math.max(1, Math.floor(srcRaw.selectedStage))
+        : base.selectedStage,
+    clearedStages,
+    muted: Boolean(srcRaw.muted ?? base.muted),
+    upgrades,
+    heroes,
+    armory: normalizeArmoryState(srcRaw.armory),
+    tutorial: {
+      moved2D: Boolean(srcRaw.tutorial?.moved2D ?? base.tutorial.moved2D),
+      chargedRedGate: Boolean(srcRaw.tutorial?.chargedRedGate ?? base.tutorial.chargedRedGate),
+      castFirstUlt: Boolean(srcRaw.tutorial?.castFirstUlt ?? base.tutorial.castFirstUlt),
+      mergedFirstGear: Boolean(srcRaw.tutorial?.mergedFirstGear ?? base.tutorial.mergedFirstGear)
+    },
+    deployedLineup: Array.isArray(srcRaw.deployedLineup) ? srcRaw.deployedLineup.slice() : [],
+    patrol: {
+      lastClaimAtMs:
+        typeof srcRaw.patrol?.lastClaimAtMs === 'number' && srcRaw.patrol.lastClaimAtMs > 0
+          ? srcRaw.patrol.lastClaimAtMs
+          : nowMs,
+      accumulatedSec:
+        typeof srcRaw.patrol?.accumulatedSec === 'number' && srcRaw.patrol.accumulatedSec >= 0
+          ? Math.min(PATROL_MAX_SECONDS, srcRaw.patrol.accumulatedSec)
+          : 0
+    },
+    bountyBestDamage:
+      typeof srcRaw.bountyBestDamage === 'number' && Number.isFinite(srcRaw.bountyBestDamage)
+        ? Math.max(0, Math.floor(srcRaw.bountyBestDamage))
+        : 0,
+    bountyClaimedTiers: Array.from(claimedSet).sort((a, b) => a - b),
+    selectedUltimate
+  };
+
+  if (merged.deployedLineup.length > 0) {
+    merged.deployedLineup = sanitizeLineup(merged);
+  } else {
+    autoSelectStrongestLineup(merged);
+  }
+
+  return {
+    save: merged,
+    refundedCoins,
+    clampedItems
+  };
+}
+
+export function normalizeSaveSnapshot(
+  raw: unknown,
+  nowMs = 0
+): SaveSnapshot {
+  return migrateSaveWithReport(raw, nowMs).save;
+}
+
+export function evalUpgradeFormula(cfg: UpgradeConfig, level: number): number {
+  const lv = Math.max(1, level);
+  if (cfg.formula === 'exp_linear') {
+    return Number((cfg.baseVal * Math.pow(cfg.expFactor, lv - 1) + (lv - 1) * cfg.linearStep).toFixed(2));
+  }
+  return Number((cfg.baseVal + (lv - 1) * cfg.linearStep).toFixed(3));
+}
+
+export function getUpgradeCost(save: Readonly<SaveSnapshot>, id: UpgradeId): number {
+  const cfg = ConfigRegistry.bundle.upgrades[id];
+  const lv = save.upgrades[id] || 1;
+  if (lv >= cfg.maxLv) return 99999999;
+  return Math.round(cfg.baseCost * Math.pow(cfg.costGrowth, lv - 1));
+}
+
+export function getHeroCost(save: Readonly<SaveSnapshot>, heroId: HeroId): number {
+  const cfg = ConfigRegistry.bundle.heroes[heroId];
+  if (!cfg) return 0;
+  const hs = save.heroes[heroId];
+  if (!hs?.unlocked) {
+    return heroId === 'basic' ? cfg.unlockCost : 0;
+  }
+  const lv = Math.max(1, hs.level || 1);
+  if (lv >= MAX_HERO_LEVEL) return 0;
+  return Math.round(cfg.baseUpgradeCost * Math.pow(cfg.upgradeCostGrowth, lv - 1));
+}
+
+export function getBaseDamage(save: Readonly<SaveSnapshot>): number {
+  return evalUpgradeFormula(ConfigRegistry.bundle.upgrades.atk, save.upgrades.atk || 1);
+}
+
+export function getMetaFireRateMult(save: Readonly<SaveSnapshot>): number {
+  return evalUpgradeFormula(ConfigRegistry.bundle.upgrades.rate, save.upgrades.rate || 1);
+}
+
+export function getHeroDamageMult(save: Readonly<SaveSnapshot>, heroId: HeroId): number {
+  const cfg = ConfigRegistry.bundle.heroes[heroId];
+  if (!cfg) return 1.0;
+  const lv = Math.min(MAX_HERO_LEVEL, Math.max(1, save.heroes[heroId]?.level || 1));
+  return cfg.dmgMult * (1 + (lv - 1) * cfg.levelDmgGrowth);
+}
+
+/**
+ * 严格边际递减的过载光环公式（修复旧原型 +7%/只 超线性爆炸漏洞）
+ * Neff = Nvis + (N - Nvis)^0.75,  OverloadMult = Neff / Nvis
+ */
+export function calcOverloadDamageMult(totalFrogs: number, visibleFrogs: number): number {
+  const cap = ConfigRegistry.bundle.economy.visibleFrogCap;
+  if (totalFrogs <= cap || visibleFrogs <= 0) return 1.0;
+  const exp = ConfigRegistry.bundle.economy.overloadExponent;
+  const effectiveCount = cap + Math.pow(totalFrogs - cap, exp);
+  return effectiveCount / cap;
+}
+
+/**
+ * 动态激励视频金币箱金额：锚定当前最便宜可买升级项的 85%，杜绝前期白嫖跳级与后期鸡肋
+ */
+export function calcDynamicAdBoxCoins(save: Readonly<SaveSnapshot>): number {
+  const b = ConfigRegistry.bundle;
+  let minCost = Infinity;
+  for (const uid of b.upgradeOrder) {
+    const c = getUpgradeCost(save, uid);
+    if (c < minCost) minCost = c;
+  }
+  for (const hid of b.heroOrder) {
+    const c = getHeroCost(save, hid);
+    if (c > 0 && c < minCost) minCost = c;
+  }
+  if (!Number.isFinite(minCost)) minCost = 500;
+  return Math.max(60, Math.round(minCost * b.economy.adBoxMinUpgradeRatio));
+}
+
+export function getUnlockedSpecialHeroes(save: Readonly<SaveSnapshot>): HeroId[] {
+  return SPECIAL_HERO_IDS.filter((id) => save.heroes[id]?.unlocked);
+}
+
+export function sanitizeLineup(save: Readonly<SaveSnapshot>): HeroId[] {
+  const out: HeroId[] = [];
+  const seen = new Set<HeroId>();
+  const src = Array.isArray(save.deployedLineup) ? save.deployedLineup : [];
+  for (const hid of src) {
+    if (out.length >= MAX_LINEUP_SLOTS) break;
+    if (seen.has(hid)) continue;
+    if (!ALL_HERO_IDS.includes(hid)) continue;
+    if (!save.heroes?.[hid]?.unlocked) continue;
+    seen.add(hid);
+    out.push(hid);
+  }
+  if (out.length === 0) {
+    out.push('basic');
+  }
+  return out;
+}
+
+export function toggleHeroInLineup(
+  save: SaveSnapshot,
+  heroId: HeroId
+): 'added' | 'removed' | 'full' | 'locked' | 'last_one' {
+  if (!save.heroes[heroId]?.unlocked) {
+    return 'locked';
+  }
+  const lineup = sanitizeLineup(save);
+  save.deployedLineup = lineup;
+  const idx = lineup.indexOf(heroId);
+  if (idx !== -1) {
+    if (lineup.length <= 1) {
+      return 'last_one';
+    }
+    lineup.splice(idx, 1);
+    return 'removed';
+  }
+  if (lineup.length >= MAX_LINEUP_SLOTS) {
+    return 'full';
+  }
+  lineup.push(heroId);
+  return 'added';
+}
+
+export function setLineupCaptain(save: SaveSnapshot, heroId: HeroId): boolean {
+  if (!save.heroes[heroId]?.unlocked) {
+    return false;
+  }
+  const rest = sanitizeLineup(save).filter((id) => id !== heroId);
+  save.deployedLineup = [heroId, ...rest].slice(0, MAX_LINEUP_SLOTS);
+  return true;
+}
+
+export function autoSelectStrongestLineup(save: SaveSnapshot): HeroId[] {
+  const b = ConfigRegistry.bundle;
+  const unlocked = ALL_HERO_IDS.filter((hid) => save.heroes[hid]?.unlocked);
+  if (unlocked.length === 0) {
+    save.deployedLineup = ['basic'];
+    return save.deployedLineup;
+  }
+  const scored = unlocked.map((hid) => {
+    const cfg = b.heroes[hid];
+    const interval = cfg?.fireInterval || 0.45;
+    const score =
+      ((hid === 'basic' ? 0.55 : 1.0) *
+        getHeroDamageMult(save, hid) *
+        (HERO_BASE_MULTI_FACTOR[hid] ?? 1.0)) /
+      interval;
+    return { hid, score };
+  });
+  scored.sort((a, bItem) => bItem.score - a.score);
+  save.deployedLineup = scored.slice(0, MAX_LINEUP_SLOTS).map((s) => s.hid);
+  return save.deployedLineup;
+}
+
+export function computeLineupSynergies(save: Readonly<SaveSnapshot>): LineupSynergyBonuses {
+  const lineup = sanitizeLineup(save);
+  const counts: Record<Exclude<HeroFaction, 'basic'>, number> = {
+    arcane: 0,
+    martial: 0,
+    cyber: 0
+  };
+  for (const hid of lineup) {
+    const fac = HERO_FACTION_MAP[hid];
+    if (fac !== 'basic') {
+      counts[fac]++;
+    }
+  }
+
+  let atkMult = 1.0;
+  let rateMult = 1.0;
+  let critBonus = 0;
+  let bossDmgMult = 1.0;
+  let gateEnergyMult = 1.0;
+  let ultChargeMult = 1.0;
+  let coinMult = 1.0;
+  let bonusShields = 0;
+
+  const activeBonds: FactionBondView[] = [];
+
+  if (counts.arcane > 0) {
+    if (counts.arcane >= 3) {
+      atkMult *= 1.18;
+      critBonus += 0.14;
+      bonusShields += 1;
+      activeBonds.push({
+        faction: 'arcane',
+        name: '神魔幻法',
+        count: counts.arcane,
+        tier: 3,
+        desc: '全伤+18% 暴击+14% +1圣盾',
+        colorHex: '#C084FC'
+      });
+    } else if (counts.arcane === 2) {
+      atkMult *= 1.1;
+      critBonus += 0.08;
+      activeBonds.push({
+        faction: 'arcane',
+        name: '神魔幻法',
+        count: counts.arcane,
+        tier: 2,
+        desc: '全伤+10% 暴击+8%',
+        colorHex: '#C084FC'
+      });
+    } else {
+      activeBonds.push({
+        faction: 'arcane',
+        name: '神魔幻法',
+        count: counts.arcane,
+        tier: 0,
+        desc: '2件激活: 全伤+10% 暴击+8%',
+        colorHex: '#C084FC'
+      });
+    }
+  }
+
+  if (counts.martial > 0) {
+    if (counts.martial >= 3) {
+      atkMult *= 1.15;
+      bossDmgMult *= 1.38;
+      coinMult *= 1.3;
+      activeBonds.push({
+        faction: 'martial',
+        name: '奇侠猛攻',
+        count: counts.martial,
+        tier: 3,
+        desc: '全伤+15% 破盾/头目+38% 掉币+30%',
+        colorHex: '#FB923C'
+      });
+    } else if (counts.martial === 2) {
+      bossDmgMult *= 1.22;
+      coinMult *= 1.15;
+      activeBonds.push({
+        faction: 'martial',
+        name: '奇侠猛攻',
+        count: counts.martial,
+        tier: 2,
+        desc: '破盾/头目+22% 掉币+15%',
+        colorHex: '#FB923C'
+      });
+    } else {
+      activeBonds.push({
+        faction: 'martial',
+        name: '奇侠猛攻',
+        count: counts.martial,
+        tier: 0,
+        desc: '2件激活: 破盾/头目+22% 掉币+15%',
+        colorHex: '#FB923C'
+      });
+    }
+  }
+
+  if (counts.cyber > 0) {
+    if (counts.cyber >= 3) {
+      rateMult *= 1.24;
+      gateEnergyMult *= 1.35;
+      ultChargeMult *= 1.35;
+      activeBonds.push({
+        faction: 'cyber',
+        name: '赛博星际',
+        count: counts.cyber,
+        tier: 3,
+        desc: '攻速+24% 充门+35% 大招+35%',
+        colorHex: '#38BDF8'
+      });
+    } else if (counts.cyber === 2) {
+      rateMult *= 1.14;
+      gateEnergyMult *= 1.22;
+      ultChargeMult *= 1.18;
+      activeBonds.push({
+        faction: 'cyber',
+        name: '赛博星际',
+        count: counts.cyber,
+        tier: 2,
+        desc: '攻速+14% 充门+22% 大招+18%',
+        colorHex: '#38BDF8'
+      });
+    } else {
+      activeBonds.push({
+        faction: 'cyber',
+        name: '赛博星际',
+        count: counts.cyber,
+        tier: 0,
+        desc: '2件激活: 攻速+14% 充门+22% 大招+18%',
+        colorHex: '#38BDF8'
+      });
+    }
+  }
+
+  activeBonds.sort((a, b) => (b.tier !== a.tier ? b.tier - a.tier : b.count - a.count));
+
+  return {
+    atkMult,
+    rateMult,
+    critBonus,
+    bossDmgMult,
+    gateEnergyMult,
+    ultChargeMult,
+    coinMult,
+    bonusShields,
+    captainId: lineup[0] ?? 'basic',
+    captainDmgMult: 1.2,
+    activeBonds
+  };
+}
+
+export function resolveSummonGateHero(
+  save: Readonly<SaveSnapshot>,
+  preferred?: HeroId
+): HeroId {
+  const lineup = sanitizeLineup(save);
+  if (preferred && lineup.includes(preferred)) {
+    return preferred;
+  }
+  const lineupSpecial = lineup.find((id) => id !== 'basic');
+  if (lineupSpecial) {
+    return lineupSpecial;
+  }
+  if (preferred && save.heroes[preferred]?.unlocked) {
+    return preferred;
+  }
+  const pool = getUnlockedSpecialHeroes(save);
+  return pool.length > 0 ? pool[pool.length - 1] : 'angel';
+}
+
+export function buildStartingSquad(
+  save: Readonly<SaveSnapshot>,
+  hasAdAirdrop: boolean
+): HeroId[] {
+  const count = Math.max(
+    1,
+    Math.round(evalUpgradeFormula(ConfigRegistry.bundle.upgrades.squad, save.upgrades.squad || 1))
+  );
+  const lineup = sanitizeLineup(save);
+  const list: HeroId[] = [lineup[0] ?? 'basic'];
+  for (let i = 1; i < count; i++) {
+    if (i < lineup.length) {
+      list.push(lineup[i]);
+    } else {
+      list.push('basic');
+    }
+  }
+  if (hasAdAirdrop) {
+    const extras = lineup.filter((id) => id !== 'basic');
+    if (extras.length >= 2) {
+      list.push(extras[0], extras[1]);
+    } else if (extras.length === 1) {
+      list.push(extras[0], extras[0] === 'devil' ? 'angel' : 'devil');
+    } else {
+      list.push('devil', 'angel');
+    }
+  }
+  return list;
+}
+
+export function calcCombatPower(save: Readonly<SaveSnapshot>): number {
+  const b = ConfigRegistry.bundle;
+  const gear = computeArmoryBonuses(save.armory);
+  const synergy = computeLineupSynergies(save);
+  const baseDmg = getBaseDamage(save) * gear.atkMult * synergy.atkMult;
+  const rateMult = getMetaFireRateMult(save) * synergy.rateMult;
+  const bossFactor = 1 + (synergy.bossDmgMult - 1) * 0.25;
+  const squad = buildStartingSquad(save, false);
+
+  let rawBounceSeries = 0;
+  let bounceDecay = 1.0;
+  for (let i = 0; i < gear.bounceCount; i++) {
+    bounceDecay *= 0.55;
+    rawBounceSeries += bounceDecay;
+  }
+
+  let startDps = 0;
+  for (let idx = 0; idx < squad.length; idx++) {
+    const hid = squad[idx];
+    const cfg = b.heroes[hid];
+    if (!cfg) continue;
+    const hMult = getHeroDamageMult(save, hid);
+    const captainMult = idx === 0 ? synergy.captainDmgMult : 1.0;
+    const cc = Math.min(0.95, cfg.critChance + gear.critChanceBonus + synergy.critBonus);
+    const critFactor = cc > 0 ? 1 + cc * (Math.max(1.8, cfg.critMult) - 1) : 1;
+    const spreadEff = hid === 'basic' ? 0.72 : 0.45;
+    const pelletGain = gear.bonusPellets * 0.5 * spreadEff;
+    const multiFactor = (HERO_BASE_MULTI_FACTOR[hid] ?? 1.0) + pelletGain;
+    const bounceFactor = hid === 'pharaoh' || hid === 'astro' ? 1.0 : 1.0 + rawBounceSeries * 0.42;
+    startDps +=
+      ((baseDmg * hMult * captainMult * bossFactor * critFactor * multiFactor * bounceFactor) /
+        cfg.fireInterval) *
+      rateMult;
+  }
+  const unlockedBonus = getUnlockedSpecialHeroes(save).length * 30;
+  return Math.round(75 + startDps * (0.8 / 1.2) + unlockedBonus + gear.gearPowerBonus);
+}
+
+export function computePatrolRewards(
+  save: Readonly<SaveSnapshot>,
+  nowMs: number
+): PatrolRewardPreview {
+  const lastClaimAtMs = save.patrol?.lastClaimAtMs ?? 0;
+  const accumulatedSec = save.patrol?.accumulatedSec ?? 0;
+  const rawElapsed = lastClaimAtMs > 0 ? Math.max(0, (nowMs - lastClaimAtMs) / 1000) : 0;
+  const elapsedSec = Math.min(PATROL_MAX_SECONDS, Math.floor(rawElapsed + accumulatedSec));
+  const chapter = Math.max(1, Math.min(10, Math.ceil(Math.max(1, save.unlockedStage) / 10)));
+  const midStage = ConfigRegistry.getStage(Math.min(100, (chapter - 1) * 10 + 5));
+  const coinsPerMin = Math.max(12, Math.round(midStage.clearBonus * 0.22));
+  let coins = Math.floor((elapsedSec / 60) * coinsPerMin);
+  if (elapsedSec >= 45 && coins < coinsPerMin) {
+    coins = coinsPerMin;
+  }
+  const crates = Math.min(6, Math.floor(elapsedSec / (30 * 60)));
+  const fillPct = Math.min(1, elapsedSec / PATROL_MAX_SECONDS);
+  const ready = coins >= Math.max(10, Math.round(coinsPerMin * 0.75)) || crates > 0;
+  return {
+    elapsedSec,
+    coinsPerMin,
+    coins,
+    crates,
+    fillPct,
+    ready
+  };
+}
+
+export function claimPatrolRewards(
+  save: SaveSnapshot,
+  nowMs: number,
+  mult = 1
+): { coins: number; crates: number } {
+  const preview = computePatrolRewards(save, nowMs);
+  const safeMult = Math.max(1, mult);
+  const coins = Math.round(preview.coins * safeMult);
+  const crates = preview.crates;
+  save.coins += coins;
+  save.armory.pendingCrates += crates;
+  save.patrol = {
+    lastClaimAtMs: nowMs,
+    accumulatedSec: 0
+  };
+  return { coins, crates };
+}
+
+export function getBountyTierThreshold(unlockedStage: number, tierIdx: number): number {
+  const clampedIdx = Math.max(0, Math.min(BOUNTY_RANK_TIERS.length - 1, Math.floor(tierIdx)));
+  const chapter = Math.max(1, Math.min(10, Math.ceil(Math.max(1, unlockedStage) / 10)));
+  const anchor = ConfigRegistry.getStage(Math.min(100, (chapter - 1) * 10 + 5));
+  return Math.round(anchor.recPower * BOUNTY_RANK_TIERS[clampedIdx].powerMult);
+}
+
+export function evalBountyResult(
+  save: Readonly<SaveSnapshot>,
+  totalDamage: number
+): {
+  rankIdx: number;
+  rankName: string;
+  rankColor: string;
+  nextTierIdx: number;
+  nextTargetDamage: number;
+  baseCoins: number;
+  newlyUnlockedTiers: number[];
+  milestoneCoins: number;
+  totalCrates: number;
+  isNewRecord: boolean;
+} {
+  const dmg = Math.max(0, Math.round(totalDamage));
+  const chapter = Math.max(1, Math.min(10, Math.ceil(Math.max(1, save.unlockedStage) / 10)));
+  const anchor = ConfigRegistry.getStage(Math.min(100, (chapter - 1) * 10 + 5));
+
+  let rankIdx = -1;
+  for (let i = 0; i < BOUNTY_RANK_TIERS.length; i++) {
+    if (dmg >= getBountyTierThreshold(save.unlockedStage, i)) {
+      rankIdx = i;
+    }
+  }
+
+  const rankName = rankIdx >= 0 ? BOUNTY_RANK_TIERS[rankIdx].name : '未入阶';
+  const rankColor = rankIdx >= 0 ? BOUNTY_RANK_TIERS[rankIdx].colorHex : '#94A3B8';
+  const nextTierIdx = rankIdx + 1 < BOUNTY_RANK_TIERS.length ? rankIdx + 1 : -1;
+  const nextTargetDamage =
+    nextTierIdx >= 0 ? getBountyTierThreshold(save.unlockedStage, nextTierIdx) : 0;
+
+  const baseCoins = Math.round(anchor.clearBonus * 1.6);
+  const claimed = new Set<number>(save.bountyClaimedTiers ?? []);
+  const newlyUnlockedTiers: number[] = [];
+  let milestoneCoins = 0;
+  let totalCrates = 1;
+
+  for (let i = 0; i <= rankIdx; i++) {
+    if (!claimed.has(i)) {
+      newlyUnlockedTiers.push(i);
+      milestoneCoins += Math.round(anchor.clearBonus * BOUNTY_RANK_TIERS[i].coinMult);
+      totalCrates += BOUNTY_RANK_TIERS[i].crates;
+    }
+  }
+
+  const isNewRecord = dmg > (save.bountyBestDamage || 0);
+
+  return {
+    rankIdx,
+    rankName,
+    rankColor,
+    nextTierIdx,
+    nextTargetDamage,
+    baseCoins,
+    newlyUnlockedTiers,
+    milestoneCoins,
+    totalCrates,
+    isNewRecord
+  };
+}
+
+export function getTechVisualTier(lv: number, maxLv: number): 1 | 2 | 3 | 4 {
+  const ratio = maxLv > 0 ? lv / maxLv : 0;
+  if (ratio >= 0.75) return 4;
+  if (ratio >= 0.5) return 3;
+  if (ratio >= 0.25) return 2;
+  return 1;
+}
+
+const TECH_TIER_LABELS: Record<'atk' | 'squad' | 'rate', readonly [string, string, string, string]> = {
+  atk: ['火药单弹', '穿甲双联弹', '重型烈焰弹', '轨道离子炮'],
+  squad: ['轻步小旗', '先锋战旗', '金狮骑盾', '王者奶蛙大纛'],
+  rate: ['单铜齿轮', '双涡轮发条', '蓝焰喷射机', '量子超频核']
+};
+
+export function getTechSpriteKey(key: 'atk' | 'squad' | 'rate', lv: number, maxLv: number): string {
+  const tier = getTechVisualTier(lv, maxLv);
+  return tier === 1 ? `tech_${key}` : `tech_${key}_t${tier}`;
+}
+
+export function getTechTierLabel(key: 'atk' | 'squad' | 'rate', lv: number, maxLv: number): string {
+  return TECH_TIER_LABELS[key][getTechVisualTier(lv, maxLv) - 1];
+}

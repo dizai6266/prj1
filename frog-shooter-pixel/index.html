@@ -1,0 +1,54 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <meta
+      name="viewport"
+      content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover"
+    />
+    <title>百变奶蛙突击 · WebGL Pixel</title>
+    <link rel="icon" type="image/png" href="/favicon.png" />
+    <style>
+      * {
+        box-sizing: border-box;
+        margin: 0;
+        padding: 0;
+        -webkit-tap-highlight-color: transparent;
+      }
+      html,
+      body {
+        width: 100%;
+        height: 100%;
+        overflow: hidden;
+        background: #0e0c16;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        touch-action: none;
+        user-select: none;
+        -webkit-user-select: none;
+      }
+      #game-canvas {
+        display: block;
+        width: 100vw;
+        height: 100dvh;
+        touch-action: none;
+        image-rendering: pixelated;
+        image-rendering: crisp-edges;
+      }
+      @media (min-width: 541px) {
+        #game-canvas {
+          height: min(96dvh, 920px);
+          width: auto;
+          aspect-ratio: 9 / 16.5;
+          border-radius: 18px;
+          box-shadow: 0 20px 60px rgba(0, 0, 0, 0.72), 0 0 0 3px #28233c;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <canvas id="game-canvas"></canvas>
+    <script type="module" src="/src/entries/entry.web.ts"></script>
+  </body>
+</html>

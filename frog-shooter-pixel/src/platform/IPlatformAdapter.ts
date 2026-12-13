@@ -1,0 +1,69 @@
+import { HeroId } from '../config/schema';
+import { PixelAtlasManifest } from '../../tools/build-pixel-atlas';
+
+export interface RectBox {
+  top: number;
+  bottom: number;
+  left: number;
+  right: number;
+  width: number;
+  height: number;
+}
+
+export interface ViewportMetrics {
+  screenWidth: number;
+  screenHeight: number;
+  dpr: number;
+  safeArea: RectBox;
+  capsuleRect: RectBox | null;
+}
+
+export type AdPlacement =
+  | 'lobby_free_coins'
+  | 'pre_run_airdrop'
+  | 'near_miss_revive'
+  | 'triple_settle_coins';
+
+export type SfxKind =
+  | 'shoot'
+  | 'hit'
+  | 'gate_tick'
+  | 'gate_good'
+  | 'gate_bad'
+  | 'barrel_break'
+  | 'shield'
+  | 'lightning'
+  | 'hurt'
+  | 'coin'
+  | 'upgrade'
+  | 'boss_warn'
+  | 'victory'
+  | 'defeat'
+  | 'click';
+
+export interface PointerSample {
+  type: 'down' | 'move' | 'up' | 'cancel';
+  screenX: number;
+  screenY: number;
+  pointerId: number;
+}
+
+export interface IPlatformAdapter {
+  readonly platformId: 'web' | 'wechat' | 'douyin';
+  getPrimaryCanvas(): HTMLCanvasElement;
+  createOffscreenCanvas(width: number, height: number): HTMLCanvasElement;
+  getViewportMetrics(): ViewportMetrics;
+  loadAtlasAssets(
+    pngUrl: string,
+    jsonUrl: string
+  ): Promise<{ image: TexImageSource; manifest: PixelAtlasManifest }>;
+  onPointer(cb: (ev: PointerSample) => void): void;
+  onResize(cb: () => void): void;
+  onLifecycle(cb: (state: 'foreground' | 'background') => void): void;
+  loadStorage(key: string): string | null;
+  saveStorage(key: string, value: string): void;
+  playSfx(kind: SfxKind, heroId?: HeroId, pitchVal?: number): void;
+  setMuted(muted: boolean): void;
+  vibrate(intensity: 'light' | 'medium' | 'heavy'): void;
+  requestRewardedAd(placement: AdPlacement): Promise<boolean>;
+}

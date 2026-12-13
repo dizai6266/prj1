@@ -1,0 +1,5 @@
+
+# Android Release Keystore & Signing Credentials
+*.keystore
+*.jks
+keystore.properties

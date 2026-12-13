@@ -1,0 +1,60 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <!-- Floating Perler Beads at Top (with center pinholes!) -->
+    <!-- Pink Bead -->
+    <path android:fillColor="#FB7185" android:pathData="M31,26 A5.5,5.5 0 1,0 42,26 A5.5,5.5 0 1,0 31,26 Z" />
+    <path android:fillColor="#0F766E" android:pathData="M34.6,26 A1.9,1.9 0 1,0 38.4,26 A1.9,1.9 0 1,0 34.6,26 Z" />
+    <!-- Yellow Bead (being caught by tongue!) -->
+    <path android:fillColor="#FACC15" android:pathData="M48.5,23 A6,6 0 1,0 60.5,23 A6,6 0 1,0 48.5,23 Z" />
+    <path android:fillColor="#0F766E" android:pathData="M52.5,23 A2,2 0 1,0 56.5,23 A2,2 0 1,0 52.5,23 Z" />
+    <!-- Blue Bead -->
+    <path android:fillColor="#38BDF8" android:pathData="M67,26 A5.5,5.5 0 1,0 78,26 A5.5,5.5 0 1,0 67,26 Z" />
+    <path android:fillColor="#0F766E" android:pathData="M70.6,26 A1.9,1.9 0 1,0 74.4,26 A1.9,1.9 0 1,0 70.6,26 Z" />
+
+    <!-- Chubby Naiwa Body -->
+    <path
+        android:fillColor="#4ADE80"
+        android:strokeColor="#14532D"
+        android:strokeWidth="2.4"
+        android:pathData="M28,63 C28,47 38,40 54,40 C70,40 80,47 80,63 C80,77 70,84 54,84 C38,84 28,77 28,63 Z" />
+    <!-- Creamy Belly -->
+    <path
+        android:fillColor="#FEF9C3"
+        android:pathData="M37,68 C37,59 44,55 54,55 C64,55 71,59 71,68 C71,76 64,81 54,81 C44,81 37,76 37,68 Z" />
+    <!-- Bulging Frog Eye Sockets -->
+    <path
+        android:fillColor="#4ADE80"
+        android:strokeColor="#14532D"
+        android:strokeWidth="2.2"
+        android:pathData="M31,44 A9.5,9.5 0 1,0 50,44 A9.5,9.5 0 1,0 31,44 Z" />
+    <path
+        android:fillColor="#4ADE80"
+        android:strokeColor="#14532D"
+        android:strokeWidth="2.2"
+        android:pathData="M58,44 A9.5,9.5 0 1,0 77,44 A9.5,9.5 0 1,0 58,44 Z" />
+    <!-- Eye Whites & Pupils -->
+    <path android:fillColor="#FFFFFF" android:pathData="M34,44 A6.5,6.5 0 1,0 47,44 A6.5,6.5 0 1,0 34,44 Z" />
+    <path android:fillColor="#FFFFFF" android:pathData="M61,44 A6.5,6.5 0 1,0 74,44 A6.5,6.5 0 1,0 61,44 Z" />
+    <path android:fillColor="#1A1A1A" android:pathData="M38.5,43 A3.3,3.3 0 1,0 45.1,43 A3.3,3.3 0 1,0 38.5,43 Z" />
+    <path android:fillColor="#1A1A1A" android:pathData="M63,43 A3.3,3.3 0 1,0 69.6,43 A3.3,3.3 0 1,0 63,43 Z" />
+    <!-- Blush Cheeks -->
+    <path android:fillColor="#FDA4AF" android:pathData="M31,55 A4.2,2.6 0 1,0 39.4,55 A4.2,2.6 0 1,0 31,55 Z" />
+    <path android:fillColor="#FDA4AF" android:pathData="M68.6,55 A4.2,2.6 0 1,0 77,55 A4.2,2.6 0 1,0 68.6,55 Z" />
+    <!-- Snappy Pink Frog Tongue Shooting Up to the Yellow Perler Bead! -->
+    <path
+        android:strokeColor="#F43F5E"
+        android:strokeWidth="4.2"
+        android:strokeLineCap="round"
+        android:fillColor="#00000000"
+        android:pathData="M54,53 L54.5,27" />
+    <path
+        android:strokeColor="#14532D"
+        android:strokeWidth="2.4"
+        android:strokeLineCap="round"
+        android:fillColor="#00000000"
+        android:pathData="M44,53 Q54,58 64,53" />
+</vector>

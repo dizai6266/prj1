@@ -1,0 +1,24 @@
+{
+  "name": "naiwa-frog-shooter",
+  "version": "2.0.0",
+  "description": "百变蛙蛙突击 - TypeScript 高清版 + 剧本式策划数值体系",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "vite --port 5173",
+    "typecheck": "tsc --noEmit",
+    "build": "tsc --noEmit && vite build",
+    "sim": "npx esbuild src/sim/runSimCli.ts --bundle --platform=node --format=esm --outfile=node_modules/.cache-sim.mjs && node node_modules/.cache-sim.mjs",
+    "cap:sync": "npm run build && npx cap sync android",
+    "build:apk": "npm run cap:sync && cd android && ./gradlew assembleDebug"
+  },
+  "dependencies": {
+    "@capacitor/android": "^6.2.1",
+    "@capacitor/cli": "^6.2.1",
+    "@capacitor/core": "^6.2.1"
+  },
+  "devDependencies": {
+    "typescript": "^5.6.3",
+    "vite": "^5.4.11"
+  }
+}

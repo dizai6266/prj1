@@ -1,0 +1,32 @@
+# OS & Editor
+.DS_Store
+*.swp
+*.swo
+.vscode/
+.idea/
+
+# Dependencies & Caches
+node_modules/
+.cache*
+*.tsbuildinfo
+*.log
+
+# Build Outputs & Packaged Binaries
+dist/
+build/
+.gradle/
+**/android/app/build/
+**/android/build/
+**/android/.gradle/
+**/android/app/src/main/assets/public/
+**/android/capacitor-cordova-android-plugins/
+*.apk
+*.aab
+
+# Secrets & Android Signing Credentials (NEVER COMMIT!)
+*.keystore
+*.jks
+keystore.properties
+local.properties
+.env
+.env.*

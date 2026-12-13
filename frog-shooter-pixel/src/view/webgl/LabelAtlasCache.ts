@@ -1,0 +1,121 @@
+export interface CachedLabelEntry {
+  u0: number;
+  v0: number;
+  u1: number;
+  v1: number;
+  w: number;
+  h: number;
+}
+
+/**
+ * 静态/低频中文 UI 文本离线图集缓存器：
+ * 首次遇到某段中文文案（如 "第1关·翡翠荷叶道" / "原皮奶蛙 Lv.1"）时在离屏 Canvas 光栅化 1 次并上传至 GPU 子矩形，
+ * 后续每帧均作为纯 WebGL 矩形随精灵合批绘制（0 DOM、0 逐帧 fillText 开销！）
+ */
+export class LabelAtlasCache {
+  public readonly width = 1024;
+  public readonly height = 2048;
+  private readonly canvas: HTMLCanvasElement;
+  private readonly ctx: CanvasRenderingContext2D;
+  private readonly map = new Map<string, CachedLabelEntry>();
+  private curX = 2;
+  private curY = 2;
+  private shelfH = 0;
+  public dirty = true;
+
+  constructor(createCanvas: (w: number, h: number) => HTMLCanvasElement) {
+    this.canvas = createCanvas(this.width, this.height);
+    const c = this.canvas.getContext('2d');
+    if (!c) throw new Error('2D context unavailable for LabelAtlasCache');
+    this.ctx = c;
+    this.ctx.clearRect(0, 0, this.width, this.height);
+  }
+
+  public get source(): HTMLCanvasElement {
+    return this.canvas;
+  }
+
+  public clearAll(): void {
+    this.map.clear();
+    this.ctx.clearRect(0, 0, this.width, this.height);
+    this.curX = 2;
+    this.curY = 2;
+    this.shelfH = 0;
+    this.dirty = true;
+  }
+
+  private static isDarkFillColor(hex: string): boolean {
+    const clean = hex.replace('#', '');
+    if (clean.length !== 6) return false;
+    const r = parseInt(clean.slice(0, 2), 16);
+    const g = parseInt(clean.slice(2, 4), 16);
+    const b = parseInt(clean.slice(4, 6), 16);
+    const lum = (0.299 * r + 0.587 * g + 0.114 * b) / 255;
+    return lum < 0.38;
+  }
+
+  public getOrBake(text: string, fontPx: number, colorHex: string, strokePx?: number): CachedLabelEntry {
+    const isDarkFill = LabelAtlasCache.isDarkFillColor(colorHex);
+    // Proportional slim stroke: never bloat small CJK characters, and NEVER put dark stroke around dark fill (#181425)!
+    const effStroke =
+      strokePx !== undefined && strokePx <= 0
+        ? 0
+        : isDarkFill
+          ? 0.85
+          : Math.max(1.15, Math.min(2.6, fontPx * 0.115));
+
+    const key = `${text}|${fontPx}|${colorHex}|${effStroke.toFixed(2)}`;
+    const hit = this.map.get(key);
+    if (hit) return hit;
+
+    const scale = 2;
+    const px = Math.round(fontPx * scale);
+    const weight = fontPx <= 13 ? 600 : 700;
+    const fontStr = `${weight} ${px}px "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif`;
+    this.ctx.font = fontStr;
+    const metrics = this.ctx.measureText(text);
+    const pad = Math.ceil(effStroke * scale) + 4;
+    const boxW = Math.min(this.width - 4, Math.ceil(metrics.width) + pad * 2);
+    const boxH = Math.ceil(px * 1.34) + pad * 2;
+
+    if (this.curX + boxW + 2 > this.width) {
+      this.curX = 2;
+      this.curY += this.shelfH + 2;
+      this.shelfH = 0;
+    }
+    if (this.curY + boxH + 2 > this.height) {
+      this.clearAll();
+    }
+
+    const dx = this.curX;
+    const dy = this.curY;
+    this.ctx.save();
+    this.ctx.font = fontStr;
+    this.ctx.textBaseline = 'middle';
+    this.ctx.textAlign = 'left';
+    this.ctx.lineJoin = 'round';
+    this.ctx.miterLimit = 2;
+    if (effStroke > 0) {
+      this.ctx.lineWidth = effStroke * scale;
+      this.ctx.strokeStyle = isDarkFill ? 'rgba(255, 252, 230, 0.72)' : '#181425';
+      this.ctx.strokeText(text, dx + pad, dy + boxH * 0.52);
+    }
+    this.ctx.fillStyle = colorHex;
+    this.ctx.fillText(text, dx + pad, dy + boxH * 0.52);
+    this.ctx.restore();
+
+    const entry: CachedLabelEntry = {
+      u0: dx / this.width,
+      v0: dy / this.height,
+      u1: (dx + boxW) / this.width,
+      v1: (dy + boxH) / this.height,
+      w: boxW / scale,
+      h: boxH / scale
+    };
+    this.map.set(key, entry);
+    this.curX += boxW + 3;
+    if (boxH > this.shelfH) this.shelfH = boxH;
+    this.dirty = true;
+    return entry;
+  }
+}

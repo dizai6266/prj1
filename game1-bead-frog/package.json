@@ -1,0 +1,16 @@
+{
+  "name": "naiwa-bead-frog",
+  "version": "1.0.0",
+  "description": "蛙蛙吃拼豆 - 数字奶蛙清拼豆小游戏",
+  "private": true,
+  "scripts": {
+    "sync-www": "mkdir -p www && rm -rf www/* && cp -R index.html style.css audio.js levels.js game.js www/",
+    "cap:sync": "npm run sync-www && npx cap sync android",
+    "build:apk": "npm run cap:sync && cd android && ./gradlew assembleDebug"
+  },
+  "dependencies": {
+    "@capacitor/android": "^6.2.4",
+    "@capacitor/cli": "^6.2.4",
+    "@capacitor/core": "^6.2.4"
+  }
+}

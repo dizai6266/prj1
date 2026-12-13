@@ -1,0 +1,9 @@
+key,value,comment
+startingCoins,90,新存档初始金币
+visibleFrogCap,18,同屏最大可见渲染奶蛙数
+overloadExponent,0.75,超出可见上限后的边际递减幂指数: Neff = 18 + (N-18)^0.75
+gateBaseEnergyPerStep,32,射击门基础单档所需等效火力值(随关卡推荐战力自动缩放)
+adBoxMinUpgradeRatio,0.85,大厅激励视频金币箱动态等于当前最便宜升级项的85%
+stageCoinScalePerStage,0.26,百关长线小怪基础掉币随关卡动态增幅系数
+nearMissBossHpPct,0.35,Boss剩余血量低于35%失败时触发5秒倒计时残血反杀弹窗
+maxActiveBullets,360,百关满配Lv.12军械散射与11奶蛙弹幕同屏对象池硬上限

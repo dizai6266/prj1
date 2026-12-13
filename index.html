@@ -1,0 +1,285 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>奶蛙双玩法小游戏原型预览台</title>
+  <style>
+    :root {
+      --bg: #0f172a;
+      --card: #1e293b;
+      --accent1: #34d399;
+      --accent2: #fb923c;
+      --text: #f8fafc;
+      --muted: #94a3b8;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", "Microsoft YaHei", sans-serif;
+      background: radial-gradient(circle at top, #1e293b 0%, #0b1120 100%);
+      color: var(--text);
+      min-height: 100vh;
+      padding: 28px 20px 40px;
+    }
+    .header {
+      text-align: center;
+      max-width: 960px;
+      margin: 0 auto 28px;
+    }
+    .badge {
+      display: inline-block;
+      padding: 4px 12px;
+      border-radius: 999px;
+      font-size: 12px;
+      font-weight: 600;
+      background: rgba(52, 211, 153, 0.15);
+      color: var(--accent1);
+      border: 1px solid rgba(52, 211, 153, 0.35);
+      margin-bottom: 10px;
+    }
+    .header h1 {
+      font-size: 28px;
+      margin-bottom: 8px;
+      letter-spacing: 0.5px;
+    }
+    .header p {
+      color: var(--muted);
+      font-size: 14px;
+    }
+    .toolbar {
+      display: flex;
+      justify-content: center;
+      gap: 12px;
+      margin-top: 16px;
+      flex-wrap: wrap;
+    }
+    .mode-btn {
+      background: rgba(255, 255, 255, 0.07);
+      color: var(--text);
+      border: 1px solid rgba(255, 255, 255, 0.14);
+      padding: 8px 16px;
+      border-radius: 10px;
+      cursor: pointer;
+      font-size: 13px;
+      font-weight: 600;
+      transition: all 0.2s;
+    }
+    .mode-btn.active, .mode-btn:hover {
+      background: rgba(52, 211, 153, 0.2);
+      border-color: var(--accent1);
+      color: #fff;
+    }
+    .cards {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(340px, 1fr));
+      gap: 24px;
+      max-width: 1080px;
+      margin: 0 auto;
+    }
+    .card {
+      background: rgba(30, 41, 59, 0.85);
+      border: 1px solid rgba(255, 255, 255, 0.1);
+      border-radius: 20px;
+      padding: 24px;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      box-shadow: 0 16px 40px rgba(0, 0, 0, 0.35);
+    }
+    .card-tag {
+      display: inline-block;
+      font-size: 12px;
+      font-weight: 700;
+      padding: 4px 10px;
+      border-radius: 8px;
+      margin-bottom: 12px;
+      width: fit-content;
+    }
+    .tag-1 { background: rgba(52, 211, 153, 0.18); color: #6ee7b7; }
+    .tag-2 { background: rgba(251, 146, 60, 0.18); color: #fdba74; }
+    .card h2 {
+      font-size: 22px;
+      margin-bottom: 8px;
+    }
+    .card p {
+      color: var(--muted);
+      font-size: 14px;
+      line-height: 1.6;
+      margin-bottom: 16px;
+    }
+    .features {
+      list-style: none;
+      margin-bottom: 20px;
+      font-size: 13px;
+      color: #cbd5e1;
+    }
+    .features li {
+      margin-bottom: 6px;
+      padding-left: 18px;
+      position: relative;
+    }
+    .features li::before {
+      content: "•";
+      position: absolute;
+      left: 4px;
+      color: var(--accent1);
+      font-weight: bold;
+    }
+    .card:nth-child(2) .features li::before {
+      color: var(--accent2);
+    }
+    .btn-link {
+      display: block;
+      text-align: center;
+      text-decoration: none;
+      padding: 13px 18px;
+      border-radius: 12px;
+      font-weight: 700;
+      font-size: 15px;
+      transition: transform 0.15s, filter 0.15s;
+    }
+    .btn-link:hover {
+      transform: translateY(-2px);
+      filter: brightness(1.08);
+    }
+    .btn-1 {
+      background: linear-gradient(135deg, #10b981, #059669);
+      color: #fff;
+    }
+    .btn-2 {
+      background: linear-gradient(135deg, #f97316, #ea580c);
+      color: #fff;
+    }
+    .dual-stage {
+      display: none;
+      max-width: 1180px;
+      margin: 0 auto;
+      grid-template-columns: repeat(auto-fit, minmax(380px, 1fr));
+      gap: 24px;
+      justify-items: center;
+    }
+    .dual-stage.visible {
+      display: grid;
+    }
+    .cards.hidden {
+      display: none;
+    }
+    .frame-wrap {
+      width: 100%;
+      max-width: 430px;
+      background: #0b1120;
+      border-radius: 24px;
+      border: 2px solid rgba(255, 255, 255, 0.12);
+      overflow: hidden;
+      box-shadow: 0 20px 50px rgba(0, 0, 0, 0.5);
+    }
+    .frame-bar {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      padding: 10px 16px;
+      background: #1e293b;
+      font-size: 13px;
+      font-weight: 600;
+    }
+    .frame-bar a {
+      color: #38bdf8;
+      text-decoration: none;
+      font-size: 12px;
+    }
+    iframe {
+      width: 100%;
+      height: 760px;
+      border: none;
+      display: block;
+      background: #111827;
+    }
+  </style>
+</head>
+<body>
+  <div class="header">
+    <span class="badge">微信 / 抖音小游戏 · 双独立工程并行原型</span>
+    <h1>🐸 奶蛙休闲小游戏双原型试玩台</h1>
+    <p>两个项目目录完全独立，既可单独打开对应目录下的 index.html，也可在此同屏对比试玩手感</p>
+    <div class="toolbar">
+      <button class="mode-btn active" id="btnCards" onclick="setView('cards')">🗂️ 独立卡片入口</button>
+      <button class="mode-btn" id="btnDual" onclick="setView('dual')">📱 双游戏同屏并行试玩</button>
+    </div>
+  </div>
+
+  <div class="cards" id="cardsView">
+    <div class="card">
+      <div>
+        <span class="card-tag tag-1">工程 1 · ./game1-bead-frog/</span>
+        <h2>🧩 蛙蛙吃拼豆（数字像素消除）</h2>
+        <p>放置带数字的对应颜色奶蛙到工作槽，自动伸长舌头清理拼豆画板上最外圈裸露的同色像素豆，通关熨烫解锁百变蛙蛙拼豆图鉴。</p>
+        <ul class="features">
+          <li>外圈裸露检测 + 连锁剥离解压循环</li>
+          <li>精确数学拆分数额（100% 严丝合缝清盘）</li>
+          <li>内置经典蛙、天使蛙、恶魔蛙、墨镜西装蛙拼豆关卡</li>
+          <li>完整模拟激励视频广告卡点（+1 临时槽位 / 移出卡死蛙）</li>
+        </ul>
+      </div>
+      <a class="btn-link btn-1" href="./game1-bead-frog/index.html">进入《蛙蛙吃拼豆》试玩 →</a>
+    </div>
+
+    <div class="card">
+      <div>
+        <span class="card-tag tag-2">工程 2 · ./game2-frog-shooter/</span>
+        <h2>🔫 百变蛙蛙突击（单道抉择射击）</h2>
+        <p>左右滑动控制奶蛙小队在双侧道路做二选一：打爆装备桶、穿过倍增门、招募奇装异服技能奶蛙，一路火力滚雪球轰碎关底魔王！</p>
+        <ul class="features">
+          <li>动态可射击升级的左右强化门 + 装备数字滚桶</li>
+          <li>天使蛙（圣光羽散射+护盾）、恶魔蛙（穿透烈焰三叉戟）</li>
+          <li>西装特工蛙（暴击激光）、奇葩大法师蛙（弹射闪电链）</li>
+          <li>局外金币升级 + 百变衣橱解锁与激励视频空投演示</li>
+        </ul>
+      </div>
+      <a class="btn-link btn-2" href="./game2-frog-shooter/www/index.html">进入《百变蛙蛙突击》试玩 →</a>
+    </div>
+  </div>
+
+  <div class="dual-stage" id="dualView">
+    <div class="frame-wrap">
+      <div class="frame-bar">
+        <span>🧩 工程1：蛙蛙吃拼豆</span>
+        <a href="./game1-bead-frog/index.html" target="_blank">单独全屏打开 ↗</a>
+      </div>
+      <iframe id="frame1" data-src="./game1-bead-frog/index.html"></iframe>
+    </div>
+    <div class="frame-wrap">
+      <div class="frame-bar">
+        <span>🔫 工程2：百变蛙蛙突击</span>
+        <a href="./game2-frog-shooter/www/index.html" target="_blank">单独全屏打开 ↗</a>
+      </div>
+      <iframe id="frame2" data-src="./game2-frog-shooter/www/index.html"></iframe>
+    </div>
+  </div>
+
+  <script>
+    function setView(mode) {
+      const cards = document.getElementById('cardsView');
+      const dual = document.getElementById('dualView');
+      const btnCards = document.getElementById('btnCards');
+      const btnDual = document.getElementById('btnDual');
+      if (mode === 'dual') {
+        cards.classList.add('hidden');
+        dual.classList.add('visible');
+        btnDual.classList.add('active');
+        btnCards.classList.remove('active');
+        ['frame1', 'frame2'].forEach(id => {
+          const el = document.getElementById(id);
+          if (!el.getAttribute('src')) {
+            el.setAttribute('src', el.getAttribute('data-src'));
+          }
+        });
+      } else {
+        cards.classList.remove('hidden');
+        dual.classList.remove('visible');
+        btnCards.classList.add('active');
+        btnDual.classList.remove('active');
+      }
+    }
+  </script>
+</body>
+</html>

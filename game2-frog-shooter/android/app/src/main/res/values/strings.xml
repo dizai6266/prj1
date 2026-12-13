@@ -1,0 +1,7 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="app_name">百变蛙蛙突击</string>
+    <string name="title_activity_main">百变蛙蛙突击</string>
+    <string name="package_name">com.naiwa.frogshooter</string>
+    <string name="custom_url_scheme">com.naiwa.frogshooter</string>
+</resources>

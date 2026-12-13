@@ -1,0 +1,210 @@
+import { HeroId } from '../../config/schema';
+import { PixelAtlasManifest } from '../../../tools/build-pixel-atlas';
+import { AudioSynth } from '../AudioSynth';
+import {
+  AdPlacement,
+  IPlatformAdapter,
+  PointerSample,
+  SfxKind,
+  ViewportMetrics
+} from '../IPlatformAdapter';
+
+// Minimal ambient typings for WeChat (wx) & Douyin (tt) Mini-Game runtime
+interface MiniGameTouch {
+  identifier: number;
+  clientX: number;
+  clientY: number;
+}
+interface MiniGameApi {
+  createCanvas: () => HTMLCanvasElement;
+  createImage: () => HTMLImageElement;
+  getSystemInfoSync: () => {
+    windowWidth: number;
+    windowHeight: number;
+    pixelRatio: number;
+    safeArea?: { top: number; bottom: number; left: number; right: number; width: number; height: number };
+  };
+  getMenuButtonBoundingClientRect?: () => {
+    top: number;
+    bottom: number;
+    left: number;
+    right: number;
+    width: number;
+    height: number;
+  };
+  getFileSystemManager: () => {
+    readFileSync: (filePath: string, encoding: string) => string;
+  };
+  onTouchStart: (cb: (e: { changedTouches: MiniGameTouch[] }) => void) => void;
+  onTouchMove: (cb: (e: { changedTouches: MiniGameTouch[] }) => void) => void;
+  onTouchEnd: (cb: (e: { changedTouches: MiniGameTouch[] }) => void) => void;
+  onTouchCancel: (cb: (e: { changedTouches: MiniGameTouch[] }) => void) => void;
+  onShow: (cb: (res?: Record<string, unknown>) => void) => void;
+  onHide: (cb: () => void) => void;
+  getStorageSync: (key: string) => string;
+  setStorageSync: (key: string, val: string) => void;
+  vibrateShort?: (opts: { type: 'light' | 'medium' | 'heavy' }) => void;
+  createWebAudioContext?: () => AudioContext;
+  getAudioContext?: () => AudioContext;
+  setInnerAudioOption?: (opts: { obeyMuteSwitch: boolean }) => void;
+  createRewardedVideoAd?: (opts: { adUnitId: string }) => {
+    load: () => Promise<void>;
+    show: () => Promise<void>;
+    onClose: (cb: (res?: { isEnded?: boolean }) => void) => void;
+    offClose?: (cb: (res?: { isEnded?: boolean }) => void) => void;
+  };
+}
+
+export class MiniGameAdapter implements IPlatformAdapter {
+  public readonly platformId: 'wechat' | 'douyin';
+  private readonly api: MiniGameApi;
+  private readonly mainCanvas: HTMLCanvasElement;
+  private readonly audio: AudioSynth;
+  private lastVibrateMs = 0;
+  private singletonAd: ReturnType<NonNullable<MiniGameApi['createRewardedVideoAd']>> | null = null;
+
+  constructor(platformId: 'wechat' | 'douyin', apiObj: unknown) {
+    this.platformId = platformId;
+    this.api = apiObj as MiniGameApi;
+    // First call to createCanvas() in wx/tt returns the primary hardware on-screen canvas!
+    this.mainCanvas = this.api.createCanvas();
+    this.api.setInnerAudioOption?.({ obeyMuteSwitch: false });
+
+    this.audio = new AudioSynth(() => {
+      if (this.api.createWebAudioContext) return this.api.createWebAudioContext();
+      if (this.api.getAudioContext) return this.api.getAudioContext();
+      return null;
+    });
+  }
+
+  public getPrimaryCanvas(): HTMLCanvasElement {
+    return this.mainCanvas;
+  }
+
+  public createOffscreenCanvas(width: number, height: number): HTMLCanvasElement {
+    const c = this.api.createCanvas();
+    c.width = width;
+    c.height = height;
+    return c;
+  }
+
+  public getViewportMetrics(): ViewportMetrics {
+    const sys = this.api.getSystemInfoSync();
+    const w = sys.windowWidth;
+    const h = sys.windowHeight;
+    const dpr = Math.min(Math.max(sys.pixelRatio || 2, 1), 2.0);
+    const safeArea = sys.safeArea ?? { top: 20, bottom: h - 12, left: 0, right: w, width: w, height: h - 32 };
+    const capsuleRect = this.api.getMenuButtonBoundingClientRect
+      ? this.api.getMenuButtonBoundingClientRect()
+      : { top: safeArea.top + 4, bottom: safeArea.top + 36, left: w - 96, right: w - 10, width: 86, height: 32 };
+    return { screenWidth: w, screenHeight: h, dpr, safeArea, capsuleRect };
+  }
+
+  public async loadAtlasAssets(
+    pngPath: string,
+    jsonPath: string
+  ): Promise<{ image: TexImageSource; manifest: PixelAtlasManifest }> {
+    const cleanJson = jsonPath.replace(/^\.\//, '');
+    const cleanPng = pngPath.replace(/^\.\//, '');
+    const rawText = this.api.getFileSystemManager().readFileSync(cleanJson, 'utf8');
+    const manifest = JSON.parse(rawText) as PixelAtlasManifest;
+    const image = await new Promise<HTMLImageElement>((resolve, reject) => {
+      const img = this.api.createImage();
+      img.onload = () => resolve(img);
+      img.onerror = (e) => reject(e);
+      img.src = cleanPng;
+    });
+    return { image, manifest };
+  }
+
+  public onPointer(cb: (ev: PointerSample) => void): void {
+    const bind = (
+      fn: MiniGameApi['onTouchStart'],
+      type: PointerSample['type']
+    ) => {
+      fn((e) => {
+        if (type === 'down') this.audio.unlock();
+        for (const t of e.changedTouches) {
+          cb({ type, screenX: t.clientX, screenY: t.clientY, pointerId: t.identifier });
+        }
+      });
+    };
+    bind(this.api.onTouchStart.bind(this.api), 'down');
+    bind(this.api.onTouchMove.bind(this.api), 'move');
+    bind(this.api.onTouchEnd.bind(this.api), 'up');
+    bind(this.api.onTouchCancel.bind(this.api), 'cancel');
+  }
+
+  public onResize(_cb: () => void): void {
+    // Portrait-locked in game.json
+  }
+
+  public onLifecycle(cb: (state: 'foreground' | 'background') => void): void {
+    this.api.onHide(() => {
+      this.audio.suspend();
+      cb('background');
+    });
+    this.api.onShow(() => {
+      this.audio.unlock();
+      cb('foreground');
+    });
+  }
+
+  public loadStorage(key: string): string | null {
+    try {
+      const v = this.api.getStorageSync(key);
+      return v || null;
+    } catch {
+      return null;
+    }
+  }
+
+  public saveStorage(key: string, value: string): void {
+    try {
+      this.api.setStorageSync(key, value);
+    } catch {
+      // ignore
+    }
+  }
+
+  public playSfx(kind: SfxKind, heroId?: HeroId, pitchVal?: number): void {
+    this.audio.play(kind, heroId, pitchVal);
+  }
+
+  public setMuted(muted: boolean): void {
+    this.audio.setMuted(muted);
+  }
+
+  public vibrate(intensity: 'light' | 'medium' | 'heavy'): void {
+    const now = Date.now();
+    if (now - this.lastVibrateMs < 65) return;
+    this.lastVibrateMs = now;
+    this.api.vibrateShort?.({ type: intensity });
+  }
+
+  public async requestRewardedAd(_placement: AdPlacement): Promise<boolean> {
+    if (!this.api.createRewardedVideoAd) return true;
+    if (!this.singletonAd) {
+      this.singletonAd = this.api.createRewardedVideoAd({ adUnitId: 'adunit-placeholder-naiwa' });
+    }
+    const ad = this.singletonAd;
+    return new Promise<boolean>((resolve) => {
+      const handleClose = (res?: { isEnded?: boolean }) => {
+        ad.offClose?.(handleClose);
+        this.audio.unlock();
+        resolve(!res || res.isEnded === true);
+      };
+      ad.onClose(handleClose);
+      this.audio.suspend();
+      ad.show().catch(() => {
+        ad.load()
+          .then(() => ad.show())
+          .catch(() => {
+            ad.offClose?.(handleClose);
+            this.audio.unlock();
+            resolve(false);
+          });
+      });
+    });
+  }
+}

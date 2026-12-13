@@ -1,0 +1,9 @@
+{
+  "appId": "com.naiwa.frogshooter",
+  "appName": "百变蛙蛙突击",
+  "webDir": "www",
+  "backgroundColor": "#0d1520",
+  "android": {
+    "allowMixedContent": true
+  }
+}

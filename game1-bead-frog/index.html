@@ -1,0 +1,135 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <title>蛙蛙吃拼豆 - 数字奶蛙清拼豆</title>
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <div id="app-wrapper">
+    <div id="phone-shell">
+      <!-- Top Mini-Game HUD -->
+      <header id="top-hud">
+        <div class="hud-left">
+          <button id="btn-album" class="hud-btn album-pill" title="百变蛙蛙图鉴">
+            <span class="btn-icon">📖</span>
+            <span>图鉴</span>
+            <span id="album-count" class="badge-dot">0/4</span>
+          </button>
+          <button id="btn-sound" class="hud-btn icon-pill" title="音效开关">🔊</button>
+        </div>
+
+        <div class="hud-center">
+          <div id="level-badge" class="level-pill">第 1 关</div>
+          <div id="level-subtitle" class="level-sub">神秘拼豆图案</div>
+        </div>
+
+        <div class="hud-right">
+          <button id="btn-restart" class="hud-btn icon-pill" title="重玩本关">🔄</button>
+          <div class="wx-capsule" aria-hidden="true">
+            <span class="wx-dots">•••</span>
+            <span class="wx-divider"></span>
+            <span class="wx-ring">◎</span>
+          </div>
+        </div>
+      </header>
+
+      <!-- Progress Bar -->
+      <div id="progress-strip">
+        <div class="progress-track">
+          <div id="progress-fill" class="progress-fill" style="width: 0%"></div>
+        </div>
+        <span id="progress-text" class="progress-label">剩余 0 颗</span>
+      </div>
+
+      <!-- Main Interactive Game Canvas -->
+      <div id="canvas-stage">
+        <canvas id="gameCanvas"></canvas>
+      </div>
+
+      <!-- Deadlock / IAA Modal -->
+      <div id="modal-deadlock" class="modal-backdrop hidden">
+        <div class="modal-card deadlock-card">
+          <div class="modal-ribbon danger">槽位卡住啦！</div>
+          <div class="deadlock-hero">🐸💦</div>
+          <p class="modal-desc">当前槽位里的奶蛙吃不到外圈同色拼豆啦，快帮它们解围吧！</p>
+          <div class="modal-actions">
+            <button id="btn-ad-slot6" class="action-btn btn-gold">
+              <span class="ad-tag">📺 广告</span>
+              <span>免费解锁第 6 槽位</span>
+            </button>
+            <button id="btn-ad-evict" class="action-btn btn-green">
+              <span class="ad-tag">📺 广告</span>
+              <span>移出 1 只卡住奶蛙回队尾</span>
+            </button>
+            <button id="btn-deadlock-retry" class="action-btn btn-muted">
+              🔄 重新挑战本关
+            </button>
+          </div>
+        </div>
+      </div>
+
+      <!-- Victory Ironed Perler Card Modal -->
+      <div id="modal-victory" class="modal-backdrop hidden">
+        <div class="modal-card victory-card">
+          <div class="modal-ribbon success">✨ 拼豆熨烫完成 ✨</div>
+          <div class="perler-card-frame">
+            <div class="iron-shimmer"></div>
+            <canvas id="victoryPreviewCanvas" width="240" height="240"></canvas>
+            <div id="victory-rarity" class="rarity-tag">SSR 珍藏</div>
+          </div>
+          <h2 id="victory-title" class="costume-title">经典大肚蛙</h2>
+          <p id="victory-quote" class="costume-quote">“肚子圆圆，吃豆不闲！”</p>
+          <div id="victory-stats" class="stats-row">
+            <span>🎯 清空 140 颗拼豆</span>
+            <span>📖 已收入百变图鉴</span>
+          </div>
+          <div class="modal-actions">
+            <button id="btn-next-level" class="action-btn btn-primary">
+              下一关 ▶
+            </button>
+            <button id="btn-victory-album" class="action-btn btn-outline">
+              📖 查看百变蛙蛙图鉴
+            </button>
+          </div>
+        </div>
+      </div>
+
+      <!-- Collection Album Modal (百变蛙蛙图鉴) -->
+      <div id="modal-album" class="modal-backdrop hidden">
+        <div class="modal-card album-card">
+          <div class="album-header">
+            <h3>📖 百变蛙蛙拼豆图鉴</h3>
+            <button id="btn-close-album" class="close-x" aria-label="关闭">✕</button>
+          </div>
+          <p class="album-tip">清空每关拼豆即可熨烫定型，收集稀有百变奶蛙成品卡！</p>
+          <div id="album-grid" class="album-grid"></div>
+        </div>
+      </div>
+
+      <!-- Simulated Mini-Game Rewarded Video Overlay -->
+      <div id="modal-ad" class="modal-backdrop ad-backdrop hidden">
+        <div class="ad-box">
+          <div class="ad-top-bar">
+            <span class="ad-pill">📺 激励视频体验中</span>
+            <span id="ad-timer" class="ad-pill">2s 后发放奖励</span>
+          </div>
+          <div class="ad-stage">
+            <div class="ad-frog-dance">🐸✨🍬</div>
+            <div class="ad-slogan">《蛙蛙吃拼豆》超解压 ASMR</div>
+            <div class="ad-sub">看完了就能继续快乐吸拼豆啦～</div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Floating Toast -->
+      <div id="toast-msg" class="toast hidden">提示</div>
+    </div>
+  </div>
+
+  <script src="audio.js"></script>
+  <script src="levels.js"></script>
+  <script src="game.js"></script>
+</body>
+</html>

@@ -1,0 +1,235 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <title>百变蛙蛙突击 - TypeScript 高清版</title>
+  <link rel="stylesheet" href="/style.css" />
+</head>
+<body>
+  <div id="app-shell">
+    <div id="phone-frame">
+      <!-- Top Status & Capsule Bar -->
+      <div id="minigame-topbar">
+        <div class="top-left-pills">
+          <button id="btn-mute" class="icon-pill" title="音效开关">🔊</button>
+          <button id="btn-home" class="icon-pill hidden" title="返回主页">🏠</button>
+          <button id="btn-designer" class="designer-pill" title="策划数值实时调参台">📊 策划台</button>
+        </div>
+        <div class="game-mini-title">🐸 百变蛙蛙突击 HD</div>
+        <div class="wechat-capsule">
+          <span class="cap-dots">•••</span>
+          <span class="cap-div"></span>
+          <span class="cap-circle">◎</span>
+        </div>
+      </div>
+
+      <!-- Main Retina HD Game Canvas -->
+      <canvas id="game-canvas"></canvas>
+
+      <!-- In-Game HUD Overlay -->
+      <div id="hud-overlay" class="hidden">
+        <div class="hud-row">
+          <div class="coin-pill">
+            <span class="coin-icon">🪙</span>
+            <span id="hud-coins">0</span>
+          </div>
+          <div class="stage-progress-box">
+            <div class="stage-label-row">
+              <span id="hud-stage-name">第 1 关</span>
+              <span id="hud-wave-text">DPS 31/s</span>
+            </div>
+            <div class="progress-track">
+              <div id="hud-progress-fill" class="progress-fill"></div>
+              <div class="boss-skull">👑</div>
+            </div>
+          </div>
+          <div class="power-pill">
+            <span>🐸×</span><span id="hud-squad-count">1</span>
+          </div>
+        </div>
+
+        <!-- Active Buffs Bar -->
+        <div id="hud-buffs" class="hud-buffs"></div>
+
+        <!-- Boss HP Bar -->
+        <div id="boss-hud" class="boss-hud hidden">
+          <div class="boss-title-row">
+            <span id="boss-name">👑 沼泽巨鳄大魔王</span>
+            <span id="boss-hp-text">2550 / 2550</span>
+          </div>
+          <div class="boss-hp-track">
+            <div id="boss-hp-fill" class="boss-hp-fill"></div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Boss Warning Banner -->
+      <div id="boss-warning" class="boss-warning hidden">
+        <div class="warning-stripe">⚠️ WARNING ⚠️</div>
+        <div class="warning-main">关底大魔王压境！</div>
+        <div class="warning-stripe">⚠️ 守住防线 · 全力集火 ⚠️</div>
+      </div>
+
+      <!-- Lobby / Title & Upgrade Screen -->
+      <div id="lobby-screen" class="overlay-screen">
+        <div class="lobby-header">
+          <div class="lobby-coin-bar">
+            <div class="coin-pill large">
+              <span class="coin-icon">🪙</span>
+              <span id="lobby-coins">0</span>
+            </div>
+            <button id="btn-free-coins-ad" class="ad-mini-btn">
+              📺 领补给金币 <span class="ad-amount">+200</span>
+            </button>
+          </div>
+
+          <div class="hero-banner">
+            <div class="banner-badge">TS 高清重制 · 剧本算术关卡</div>
+            <h1 class="game-logo">百变蛙蛙突击</h1>
+            <p class="game-sub">算准左右强化门 · 解锁奇葩百变奶蛙军团</p>
+          </div>
+
+          <!-- Stage Selector & Start Area -->
+          <div class="stage-selector-card">
+            <div class="stage-nav-row">
+              <button id="btn-prev-stage" class="nav-arrow-btn">◀</button>
+              <div class="stage-info-center">
+                <div id="lobby-stage-title" class="stage-title-text">第 1 关 · 翡翠荷叶道</div>
+                <div id="lobby-stage-goal" class="stage-goal-text">新手爽局 · 负门打正与护卫夺宝教学</div>
+                <div id="lobby-stage-desc" class="stage-desc-text">当前战力 100 / 推荐 100 · 首通 🪙160</div>
+              </div>
+              <button id="btn-next-stage" class="nav-arrow-btn">▶</button>
+            </div>
+
+            <div class="pre-run-boost-row">
+              <button id="btn-ad-airdrop" class="airdrop-toggle-btn">
+                <span class="tv-tag">📺 破局空投</span>
+                <span id="airdrop-btn-label">开局直送：恶魔蛙 + 天使蛙 + 25%攻速</span>
+              </button>
+            </div>
+
+            <button id="btn-start-game" class="primary-start-btn">
+              <span class="start-main">🚀 出击！开始突击</span>
+              <span class="start-sub">按住屏幕左右滑动 · 优先打正负门与金色试用桶</span>
+            </button>
+          </div>
+        </div>
+
+        <!-- Bottom Upgrade & Costume Roster Panel -->
+        <div class="bottom-drawer">
+          <div class="drawer-tabs">
+            <button class="tab-btn active" data-tab="tab-upgrades">⚔️ 军团养成</button>
+            <button class="tab-btn" data-tab="tab-wardrobe">🎭 百变奶蛙衣橱</button>
+          </div>
+
+          <div id="tab-upgrades" class="tab-content active">
+            <div id="upgrade-list" class="upgrade-grid"></div>
+          </div>
+
+          <div id="tab-wardrobe" class="tab-content">
+            <div id="wardrobe-list" class="wardrobe-list"></div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Live Designer / Numerical Balance Drawer -->
+      <div id="designer-modal" class="modal-backdrop hidden">
+        <div class="designer-card">
+          <div class="designer-header">
+            <span>📊 策划数值实时调参台</span>
+            <button id="btn-close-designer" class="designer-close">✕</button>
+          </div>
+          <div id="designer-telemetry" class="designer-telemetry">
+            渲染分辨率: -- | 当前秒伤: -- | 预计杀Boss: --
+          </div>
+
+          <div class="tuner-row">
+            <label>怪物血量倍率: <strong id="lbl-mon-hp">1.00x</strong></label>
+            <input id="rng-mon-hp" type="range" min="0.5" max="2.5" step="0.05" value="1" />
+          </div>
+          <div class="tuner-row">
+            <label>Boss 血量倍率: <strong id="lbl-boss-hp">1.00x</strong></label>
+            <input id="rng-boss-hp" type="range" min="0.5" max="2.5" step="0.05" value="1" />
+          </div>
+          <div class="tuner-row">
+            <label>我方伤害倍率: <strong id="lbl-plr-dmg">1.00x</strong></label>
+            <input id="rng-plr-dmg" type="range" min="0.5" max="3.0" step="0.05" value="1" />
+          </div>
+          <div class="tuner-row">
+            <label>战斗运行倍速: <strong id="lbl-game-spd">1.0x</strong></label>
+            <input id="rng-game-spd" type="range" min="1.0" max="2.5" step="0.25" value="1" />
+          </div>
+
+          <div class="designer-actions">
+            <button id="btn-gm-coins" class="gm-btn">🪙 +500金币</button>
+            <button id="btn-gm-stages" class="gm-btn">🔓 全关解锁</button>
+            <button id="btn-gm-reset-tuners" class="gm-btn">⚖️ 恢复默认倍率</button>
+            <button id="btn-gm-reset-save" class="gm-btn danger">♻️ 重置初始存档</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- Result Modal (Victory / Defeat) -->
+      <div id="result-modal" class="modal-backdrop hidden">
+        <div class="result-card">
+          <div id="result-badge" class="result-badge victory">🎉 突击大捷！</div>
+          <h2 id="result-title">成功击败关底大魔王</h2>
+          <p id="result-subtitle">百变蛙蛙军团火力全开！</p>
+
+          <div class="result-stats-box">
+            <div class="stat-item">
+              <span class="stat-label">消灭怪物</span>
+              <span id="res-kills" class="stat-val">0</span>
+            </div>
+            <div class="stat-item">
+              <span class="stat-label">最高蛙群</span>
+              <span id="res-max-squad" class="stat-val">1 只</span>
+            </div>
+            <div class="stat-item highlight">
+              <span class="stat-label">本局金币</span>
+              <span id="res-coins" class="stat-val">🪙 0</span>
+            </div>
+          </div>
+
+          <div class="result-actions">
+            <button id="btn-ad-triple" class="ad-triple-btn">
+              📺 看广告三倍领取 (<span id="res-triple-coins">🪙 0</span>)
+            </button>
+            <button id="btn-revive-ad" class="ad-revive-btn hidden">
+              📺 看广告满编复活 + 空投恶魔&天使蛙！
+            </button>
+            <div class="result-row-btns">
+              <button id="btn-result-lobby" class="secondary-btn">🛠️ 养成衣橱</button>
+              <button id="btn-result-next" class="next-stage-btn">下一关 ▶</button>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Simulated Mini-Game Rewarded Ad Overlay -->
+      <div id="ad-overlay" class="modal-backdrop hidden">
+        <div class="ad-player-box">
+          <div class="ad-top-bar">
+            <span class="ad-tag">蛙蛙激励视频广告</span>
+            <span id="ad-countdown" class="ad-timer">3 秒后发奖</span>
+          </div>
+          <div class="ad-stage">
+            <div class="ad-frog-dance">🐸✨😈🕶️🔮</div>
+            <div id="ad-reward-title" class="ad-title">正在空投豪华蛙蛙补给...</div>
+            <div class="ad-progress-outer">
+              <div id="ad-progress-bar" class="ad-progress-inner"></div>
+            </div>
+          </div>
+          <button id="btn-ad-claim" class="ad-claim-btn" disabled>请稍候...</button>
+        </div>
+      </div>
+
+      <!-- Floating Toast -->
+      <div id="toast-msg" class="toast-msg hidden">升级成功！</div>
+    </div>
+  </div>
+
+  <script type="module" src="/src/main.ts"></script>
+</body>
+</html>

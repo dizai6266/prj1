@@ -1,0 +1,529 @@
+import fs from 'node:fs';
+import path from 'node:path';
+import { describe, expect, it } from 'vitest';
+import { ConfigRegistry } from '../src/config/ConfigRegistry';
+import {
+  disassembleArmoryGridItem,
+  EQUIP_SLOT_ORDER,
+  getArmoryItemSpriteKey,
+  getChapterMinDropLevel,
+  getDisassembleCoinValue,
+  MAX_EQUIP_LEVEL,
+  quickMergeAndEquipAll,
+  recycleRedundantGridItems,
+  SLOT_META,
+  spawnArmoryItem
+} from '../src/core/armory/ArmorySystem';
+import { CombatWorld, FIXED_DT, MAX_SQUAD_X, MIN_SQUAD_X } from '../src/core/combat/CombatWorld';
+import { ROGUE_SKILL_DEFS } from '../src/core/combat/RogueSkills';
+import {
+  autoSelectStrongestLineup,
+  buildStartingSquad,
+  calcCombatPower,
+  claimPatrolRewards,
+  computeLineupSynergies,
+  computePatrolRewards,
+  createInitialSave,
+  evalBountyResult,
+  getHeroCost,
+  getTechSpriteKey,
+  MAX_HERO_LEVEL,
+  MAX_LINEUP_SLOTS,
+  migrateSaveWithReport,
+  normalizeSaveSnapshot,
+  PATROL_MAX_SECONDS,
+  selectUltimateMeme,
+  setLineupCaptain,
+  SPECIAL_HERO_IDS,
+  toggleHeroInLineup,
+  ULTIMATE_MEME_DEFS,
+  ULTIMATE_MEME_ORDER
+} from '../src/core/economy/MetaProgression';
+import { stepBotDecision } from '../src/sim/BotPolicies';
+
+describe('v4.0 100-Stage Campaign, Anti-Inflation Math, 20-Boss Variety & Max-Gate Pierce Guards', () => {
+  it('validates all 100 stages, de-bloated numbers, enlarged regular bosses, and zero consecutive boss repeats', () => {
+    const b = ConfigRegistry.bundle;
+    expect(b.stages.length).toBe(100);
+    expect(Object.keys(b.heroes).length).toBe(11);
+    expect(Object.keys(b.monsters).length).toBe(12);
+    expect(Object.keys(b.bosses).length).toBe(20);
+
+    // Every regular Chieftain Boss must have enlarged collision/visual presence (radius >= 50)
+    for (const boss of Object.values(b.bosses)) {
+      if (boss.bossTier === 'regular') {
+        expect(boss.radius, `Regular boss ${boss.id} too small`).toBeGreaterThanOrEqual(50);
+      } else {
+        expect(boss.radius, `Dark hero boss ${boss.id} too small`).toBeGreaterThanOrEqual(58);
+      }
+    }
+
+    // De-bloated Stage 100 bounds (no 500K power or 2.5M Boss HP inflation!)
+    const s1 = ConfigRegistry.getStage(1);
+    const s100 = ConfigRegistry.getStage(100);
+    expect(s1.recPower).toBe(100);
+    expect(s100.recPower).toBeLessThanOrEqual(35000);
+    expect(s100.recPower).toBeGreaterThanOrEqual(15000);
+    expect(s100.bossHp).toBeLessThanOrEqual(500000);
+    expect(s100.bossHp).toBeGreaterThanOrEqual(220000);
+
+    // Zero consecutive boss repetition & valid event timestamps across all 100 stages
+    for (let i = 0; i < b.stages.length; i++) {
+      const stg = b.stages[i];
+      expect(stg.id).toBe(i + 1);
+      for (const ev of stg.events) {
+        expect(ev.timeSec, `Stage ${stg.id} event exceeds duration`).toBeLessThan(stg.duration - 1.0);
+      }
+      if (i >= 1) {
+        expect(stg.bossId, `Consecutive duplicate boss at Stage ${stg.id}`).not.toBe(b.stages[i - 1].bossId);
+      }
+      if (i >= 2) {
+        expect(stg.bossId, `2-step duplicate boss at Stage ${stg.id}`).not.toBe(b.stages[i - 2].bossId);
+      }
+    }
+  });
+
+  it('transforms shootable & mystery gates into isMaxed state at cap and lets bullets pierce 100% through', () => {
+    const world = new CombatWorld();
+    const save = createInitialSave();
+    world.resetRun(1, save, 4242, false);
+
+    // Place an active shootable gate pair at y = 420 and a monster directly behind it at y = 320!
+    const gp = world.gatePairs[0];
+    gp.active = true;
+    gp.y = 420;
+    const g = gp.gates[0];
+    g.collected = false;
+    g.x = 50;
+    g.w = 175;
+    g.kind = 'add_frog';
+    g.value = 1;
+    g.maxValue = 2;
+    g.stepValue = 1;
+    g.shootable = true;
+    g.isMaxed = false;
+    g.isMystery = false;
+    g.lockHp = 0;
+    g.maxLockHp = 0;
+    g.energyProgress = 0;
+    g.energyPerStep = 10;
+
+    const mon = world.monsters[0];
+    mon.active = true;
+    mon.id = 9001;
+    mon.type = 'slime';
+    mon.trait = 'none';
+    mon.x = 135;
+    mon.y = 320;
+    mon.hp = 500;
+    mon.maxHp = 500;
+    mon.speed = 0;
+    mon.radius = 24;
+
+    // Position squad in front of left gate (x = 135, y = 520) and step until gate maxes out & bullets pierce into monster!
+    world.squadX = 135;
+    world.squadY = 520;
+    world.setTargetPos(135, 520);
+
+    for (let f = 0; f < 90; f++) {
+      gp.y = 420; // Hold gate stationary between squad (520) and monster (320)
+      mon.y = 320;
+      world.step(FIXED_DT);
+    }
+
+    expect(g.value).toBe(2);
+    expect(g.isMaxed).toBe(true);
+    expect(g.shootable).toBe(false);
+    // Bullets MUST have pierced right through the maxed gate and damaged the monster behind it!
+    expect(mon.hp).toBeLessThan(500);
+  });
+
+  it('prevents 3x4 Armory workbench deadlock across 350 crate drops from Chapter 1 to Chapter 10', () => {
+    const save = createInitialSave();
+    expect(MAX_EQUIP_LEVEL).toBe(12);
+
+    for (let i = 0; i < 350; i++) {
+      const simulatedStage = Math.min(100, 1 + Math.floor((i / 350) * 100));
+      const minLv = getChapterMinDropLevel(simulatedStage);
+      const res = spawnArmoryItem(save.armory, i * 7919 + 17, minLv);
+      expect(res, `Armory deadlocked at crate #${i} (stage ${simulatedStage})`).not.toBeNull();
+      if (i % 4 === 3) {
+        quickMergeAndEquipAll(save.armory);
+      }
+    }
+    quickMergeAndEquipAll(save.armory);
+    const maxEquipped = Math.max(
+      save.armory.equipped.blaster?.level ?? 0,
+      save.armory.equipped.ammo?.level ?? 0,
+      save.armory.equipped.charm?.level ?? 0,
+      save.armory.equipped.ult?.level ?? 0
+    );
+    expect(maxEquipped).toBeGreaterThanOrEqual(10);
+  });
+
+  it('enforces >= 13px ergonomic font floor in GameApp.ts and packs all 20 bosses + 12 minions + gate_max in atlas', () => {
+    const appSrc = fs.readFileSync(path.resolve(process.cwd(), 'src/app/GameApp.ts'), 'utf-8');
+    const fontMatches = [...appSrc.matchAll(/drawLabel\s*\([^,]+,[^,]+,[^,]+,\s*(\d+)\s*,/g)];
+    expect(fontMatches.length).toBeGreaterThan(40);
+    for (const m of fontMatches) {
+      const px = Number(m[1]);
+      expect(px, `Found sub-13px font size (${px}px) in GameApp.ts`).toBeGreaterThanOrEqual(13);
+    }
+
+    const atlasJsonPath = path.resolve(process.cwd(), 'public/assets/combat_atlas.json');
+    const atlasPngPath = path.resolve(process.cwd(), 'public/assets/combat_atlas.png');
+    const manifest = JSON.parse(fs.readFileSync(atlasJsonPath, 'utf-8')) as {
+      frames: Record<string, { w: number; h: number }>;
+    };
+    const pngBytes = fs.statSync(atlasPngPath).size;
+    expect(pngBytes).toBeLessThan(260 * 1024);
+
+    expect(manifest.frames['gate_max']).toBeDefined();
+    for (const hid of Object.keys(ConfigRegistry.bundle.heroes)) {
+      expect(manifest.frames[`hero_${hid}_0`], `Missing hero_${hid}_0`).toBeDefined();
+      expect(manifest.frames[`hero_${hid}_3`], `Missing hero_${hid}_3`).toBeDefined();
+    }
+    for (const mid of Object.keys(ConfigRegistry.bundle.monsters)) {
+      expect(manifest.frames[`mob_${mid}_0`], `Missing mob_${mid}_0`).toBeDefined();
+    }
+    for (const bid of Object.keys(ConfigRegistry.bundle.bosses)) {
+      const frame = manifest.frames[`boss_${bid}_0`];
+      expect(frame, `Missing boss_${bid}_0`).toBeDefined();
+      expect(Math.max(frame.w, frame.h), `Boss sprite boss_${bid}_0 too small in atlas`).toBeGreaterThanOrEqual(92);
+    }
+  });
+
+  it('requires genuine tactical skill (Smart bot outperforms Naive bot markedly on early & mid stages)', () => {
+    const world = new CombatWorld();
+    const save = createInitialSave();
+    let naiveWins = 0;
+    let smartWins = 0;
+    const trials = 16;
+
+    for (let i = 0; i < trials; i++) {
+      const seed = 8800 + i * 53;
+      world.resetRun(1, save, seed, false);
+      while (!world.isFinished && world.time < world.stage.duration + 45) {
+        stepBotDecision(world, 'naive');
+        world.step(FIXED_DT);
+        world.events.clear();
+      }
+      if (world.isVictory) naiveWins++;
+
+      world.resetRun(1, save, seed, false);
+      while (!world.isFinished && world.time < world.stage.duration + 45) {
+        stepBotDecision(world, 'smart');
+        world.step(FIXED_DT);
+        world.events.clear();
+      }
+      if (world.isVictory) smartWins++;
+    }
+
+    expect(smartWins).toBeGreaterThan(naiveWins);
+    expect(smartWins).toBeGreaterThanOrEqual(Math.floor(trials * 0.65));
+  });
+
+  it('enforces strict Wardrobe lock on unobtained Naiwas, zero duplicate icons, 12x Lv.12 anti-deadlock, and Gold Rush farming', () => {
+    const save = createInitialSave();
+    expect(MAX_HERO_LEVEL).toBe(10);
+
+    // 1. Unobtained special Naiwas must return 0 coin-buy cost (strictly locked until Boss Purification!)
+    for (const hid of SPECIAL_HERO_IDS) {
+      expect(save.heroes[hid].unlocked).toBe(false);
+      expect(getHeroCost(save, hid)).toBe(0);
+    }
+    const appSrc = fs.readFileSync(path.resolve(process.cwd(), 'src/app/GameApp.ts'), 'utf-8');
+    expect(appSrc).not.toContain('提前解锁');
+    expect(appSrc).toContain('未获取');
+    expect(appSrc).toContain('历练副本');
+    expect(appSrc).toContain('暴富淘金窟');
+    expect(appSrc).toContain('魔王悬赏桩');
+
+    // 2. Zero duplicate icons between Armory Gear, Tech Lab, and Roguelike Draft Skills
+    const atlasJsonPath = path.resolve(process.cwd(), 'public/assets/combat_atlas.json');
+    const manifest = JSON.parse(fs.readFileSync(atlasJsonPath, 'utf-8')) as {
+      frames: Record<string, { w: number; h: number }>;
+    };
+    const armoryIcons = Object.values(SLOT_META).map((m) => m.spriteKey);
+    const techIcons = ['tech_atk', 'tech_squad', 'tech_rate'];
+    const rogueIcons = Object.values(ROGUE_SKILL_DEFS).map((d) => d.spriteKey);
+    const allIconSet = new Set([...armoryIcons, ...techIcons, ...rogueIcons]);
+    expect(allIconSet.size).toBe(armoryIcons.length + techIcons.length + rogueIcons.length);
+    for (const ic of allIconSet) {
+      expect(manifest.frames[ic], `Missing bespoke icon ${ic} in combat_atlas.json`).toBeDefined();
+    }
+
+    // 3. Even 12 cells stuffed with Lv.12 max items never deadlock spawnArmoryItem!
+    for (let i = 0; i < 12; i++) {
+      save.armory.grid[i] = { uid: 500 + i, slot: 'blaster', level: 12 };
+    }
+    save.armory.equipped.blaster = { uid: 499, slot: 'blaster', level: 12 };
+    const recycled = recycleRedundantGridItems(save.armory);
+    expect(recycled.count).toBeGreaterThan(0);
+    expect(spawnArmoryItem(save.armory, 12345, 10)).not.toBeNull();
+
+    // 4. Gold Rush Farming Stage (9001) runs cleanly at 60Hz and yields >= 5x S1 normal coins + multi-level XP drafts
+    const world = new CombatWorld();
+    const s1Stage = ConfigRegistry.getStage(1);
+    const goldStage = ConfigRegistry.getStage(9001);
+    expect(goldStage.clearBonus).toBeGreaterThan(s1Stage.clearBonus * 4);
+    world.resetRun(9001, createInitialSave(), 777, false);
+    while (!world.isFinished && world.time < goldStage.duration + 35) {
+      stepBotDecision(world, 'smart');
+      world.step(FIXED_DT);
+      world.events.clear();
+    }
+    expect(world.runCoins + goldStage.clearBonus).toBeGreaterThan(400);
+    expect(world.runLevel).toBeGreaterThanOrEqual(3);
+  });
+
+  it('supports v4.2 4-slot lineup + faction synergies, Pond Patrol idle rewards, and 45s Immortal Echo Boss Bounty', () => {
+    const startMs = 1_700_000_000_000;
+    const save = normalizeSaveSnapshot(createInitialSave(), startMs);
+    save.unlockedStage = 35;
+    save.upgrades.squad = 4;
+
+    // 1. Lineup & 3-Faction Synergies
+    expect(toggleHeroInLineup(save, 'angel')).toBe('locked');
+    save.heroes.angel = { unlocked: true, level: 8 };
+    save.heroes.devil = { unlocked: true, level: 7 };
+    save.heroes.wizard = { unlocked: true, level: 6 };
+    save.heroes.mecha = { unlocked: true, level: 1 };
+
+    expect(toggleHeroInLineup(save, 'angel')).toBe('added');
+    expect(toggleHeroInLineup(save, 'devil')).toBe('added');
+    expect(toggleHeroInLineup(save, 'wizard')).toBe('added');
+    expect(toggleHeroInLineup(save, 'mecha')).toBe('full'); // 4 slots max (basic + 3 arcane)
+    expect(setLineupCaptain(save, 'angel')).toBe(true);
+    expect(save.deployedLineup[0]).toBe('angel');
+    expect(save.deployedLineup.length).toBe(MAX_LINEUP_SLOTS);
+
+    const syn = computeLineupSynergies(save);
+    expect(syn.captainId).toBe('angel');
+    expect(syn.bonusShields).toBeGreaterThanOrEqual(1);
+    expect(syn.atkMult).toBeGreaterThanOrEqual(1.18);
+    expect(syn.activeBonds.some((b) => b.faction === 'arcane' && b.tier === 3)).toBe(true);
+
+    // Chosen deployedLineup deploys strictly (benched Lv.1 mecha does NOT override angel ★8!)
+    const squad = buildStartingSquad(save, false);
+    expect(squad[0]).toBe('angel');
+    expect(squad).toContain('devil');
+    expect(squad).toContain('wizard');
+    expect(squad).not.toContain('mecha');
+
+    const pwrWithBond = calcCombatPower(save);
+    expect(pwrWithBond).toBeGreaterThan(200);
+    expect(autoSelectStrongestLineup(save).length).toBe(4);
+
+    // 2. Pond Patrol Idle Chest (2 hours elapsed -> 4 crates & coins, 8h cap enforced)
+    const twoHrsMs = startMs + 2 * 3600 * 1000;
+    const preview2h = computePatrolRewards(save, twoHrsMs);
+    expect(preview2h.elapsedSec).toBe(7200);
+    expect(preview2h.coins).toBeGreaterThan(100);
+    expect(preview2h.crates).toBe(4);
+    expect(preview2h.ready).toBe(true);
+
+    const preview20h = computePatrolRewards(save, startMs + 20 * 3600 * 1000);
+    expect(preview20h.elapsedSec).toBe(PATROL_MAX_SECONDS);
+    expect(preview20h.crates).toBe(6);
+
+    const coinsBefore = save.coins;
+    const cratesBefore = save.armory.pendingCrates;
+    const claimed = claimPatrolRewards(save, twoHrsMs, 2);
+    expect(claimed.coins).toBe(preview2h.coins * 2);
+    expect(claimed.crates).toBe(4);
+    expect(save.coins).toBe(coinsBefore + claimed.coins);
+    expect(save.armory.pendingCrates).toBe(cratesBefore + 4);
+    expect(computePatrolRewards(save, twoHrsMs).elapsedSec).toBe(0);
+
+    // 3. 45s Immortal Echo Boss Bounty Mode (9101)
+    const world = new CombatWorld();
+    const bountyStage = ConfigRegistry.getStage(9101);
+    expect(bountyStage.duration).toBe(45);
+    world.resetRun(9101, save, 20260402, false);
+    expect(world.isBountyMode).toBe(true);
+
+    for (let f = 0; f < 60 * 46 && !world.isFinished; f++) {
+      stepBotDecision(world, 'smart');
+      world.step(FIXED_DT);
+      world.events.clear();
+    }
+    expect(world.bossSpawnTime).toBeGreaterThan(0);
+    expect(world.bossSpawnTime).toBeLessThan(1.5);
+    expect(world.boss.hp).toBeGreaterThanOrEqual(100_000_000);
+    expect(world.bountyTotalDamage).toBeGreaterThan(5000);
+    expect(world.isFinished).toBe(true);
+    expect(world.isVictory).toBe(true);
+
+    const bRes = evalBountyResult(save, Math.round(world.bountyTotalDamage));
+    expect(bRes.isNewRecord).toBe(true);
+    expect(bRes.baseCoins + bRes.milestoneCoins).toBeGreaterThan(0);
+    expect(bRes.totalCrates).toBeGreaterThanOrEqual(1);
+  });
+
+  it('supports v4.3 5 swappable Naiwa meme ultimates, legacy over-cap save coin refund, and Armory tap-to-disassemble', () => {
+    // 1. All 5 meme portrait sprites exist in combat_atlas.json and zero legacy Durian copy remains
+    const atlasJsonPath = path.resolve(process.cwd(), 'public/assets/combat_atlas.json');
+    const manifest = JSON.parse(fs.readFileSync(atlasJsonPath, 'utf-8')) as {
+      frames: Record<string, { w: number; h: number }>;
+    };
+    expect(ULTIMATE_MEME_ORDER.length).toBe(5);
+    for (const id of ULTIMATE_MEME_ORDER) {
+      const def = ULTIMATE_MEME_DEFS[id];
+      expect(manifest.frames[def.spriteKey], `Missing meme sprite ${def.spriteKey}`).toBeDefined();
+      for (let f = 0; f < 4; f++) {
+        expect(
+          manifest.frames[`${def.spriteKey}_${f}`],
+          `Missing animated meme GIF frame ${def.spriteKey}_${f}`
+        ).toBeDefined();
+      }
+    }
+    const armorySrc = fs.readFileSync(path.resolve(process.cwd(), 'src/core/armory/ArmorySystem.ts'), 'utf-8');
+    const appSrc = fs.readFileSync(path.resolve(process.cwd(), 'src/app/GameApp.ts'), 'utf-8');
+    expect(armorySrc).not.toContain('榴莲');
+    expect(appSrc).not.toContain('榴莲');
+
+    // 2. Legacy v3.x over-cap save migration (e.g. hero Lv.19, upgrades over cap) clamps cleanly & refunds exact coins
+    const legacyRaw = {
+      ...createInitialSave(),
+      coins: 500,
+      upgrades: { atk: 75, squad: 14, rate: 50 },
+      heroes: {
+        ...createInitialSave().heroes,
+        basic: { unlocked: true, level: 19 },
+        angel: { unlocked: true, level: 19 }
+      }
+    };
+    const report = migrateSaveWithReport(legacyRaw, 1_700_000_000_000);
+    expect(report.refundedCoins).toBeGreaterThan(0);
+    expect(report.save.coins).toBe(500 + report.refundedCoins);
+    expect(report.save.heroes.basic.level).toBe(MAX_HERO_LEVEL);
+    expect(report.save.heroes.angel.level).toBe(MAX_HERO_LEVEL);
+    expect(report.save.upgrades.atk).toBe(60);
+    expect(report.save.upgrades.squad).toBe(10);
+    expect(report.save.upgrades.rate).toBe(40);
+    expect(report.clampedItems.length).toBeGreaterThanOrEqual(5);
+
+    // 3. Armory tap-to-select & disassemble refunds exact coin value and frees the exact grid slot
+    const save = createInitialSave();
+    save.armory.grid[3] = { uid: 901, slot: 'ult', level: 4 };
+    const expectedRefund = getDisassembleCoinValue(save.armory.grid[3]!);
+    expect(expectedRefund).toBeGreaterThan(50);
+    const dis = disassembleArmoryGridItem(save.armory, 3);
+    expect(dis).not.toBeNull();
+    expect(dis!.coins).toBe(expectedRefund);
+    expect(save.armory.grid[3]).toBeNull();
+    expect(disassembleArmoryGridItem(save.armory, 3)).toBeNull();
+
+    // 4. All 5 swappable meme ultimates execute distinct battle mechanics in CombatWorld
+    const world = new CombatWorld();
+    for (const memeId of ULTIMATE_MEME_ORDER) {
+      selectUltimateMeme(save, memeId);
+      expect(save.selectedUltimate).toBe(memeId);
+      world.resetRun(1, save, 4343, false);
+      world.ultCharge = 100;
+      const shieldsBefore = world.shieldCharges;
+      const coinsBefore = world.runCoins;
+      const slot = world.monsters[0];
+      slot.active = true;
+      slot.id = 99;
+      slot.type = 'crab';
+      slot.trait = 'front_shield';
+      slot.x = 200;
+      slot.y = 350;
+      slot.hp = 5000;
+      slot.maxHp = 5000;
+      slot.speed = 80;
+      slot.radius = 22;
+      const yBefore = slot.y;
+      const fired = world.triggerUltimate();
+      expect(fired).toBe(true);
+      expect(world.activeUltimateId).toBe(memeId);
+      expect(world.memeUltCutinTimer).toBeGreaterThan(1.0);
+      if (memeId === 'laugh') {
+        expect(world.shieldCharges).toBe(shieldsBefore + 1);
+        expect(world.runCoins).toBeGreaterThan(coinsBefore);
+      } else if (memeId === 'boxing') {
+        if (slot.active) expect(slot.y).toBeLessThan(yBefore - 50);
+      } else if (memeId === 'glance') {
+        expect(world.memeUltFreezeTimer).toBeGreaterThanOrEqual(2.5);
+      } else if (memeId === 'stare') {
+        expect(world.memeUltFreezeTimer).toBeGreaterThanOrEqual(4.5);
+      } else if (memeId === 'rare_beam') {
+        expect(world.overdriveTimer).toBeGreaterThanOrEqual(5.5);
+      }
+    }
+  });
+
+  it('enforces v4.4 zero-bypass non-overlapping gates, 4-tier evolving gear/tech icons, 24 pixel UI icons, and zero emojis', () => {
+    const atlasJsonPath = path.resolve(process.cwd(), 'public/assets/combat_atlas.json');
+    const manifest = JSON.parse(fs.readFileSync(atlasJsonPath, 'utf-8')) as {
+      frames: Record<string, { w: number; h: number }>;
+    };
+
+    // 1. All 4 evolving tiers for Armory slots & Tech Lab exist in atlas
+    for (const slot of EQUIP_SLOT_ORDER) {
+      for (const lv of [1, 4, 7, 10]) {
+        const key = getArmoryItemSpriteKey(slot, lv);
+        expect(manifest.frames[key], `Missing evolving armory sprite ${key}`).toBeDefined();
+      }
+    }
+    for (const [k, maxLv] of [
+      ['atk', 60],
+      ['squad', 10],
+      ['rate', 40]
+    ] as const) {
+      for (const lv of [0, Math.ceil(maxLv * 0.3), Math.ceil(maxLv * 0.55), maxLv]) {
+        const key = getTechSpriteKey(k, lv, maxLv);
+        expect(manifest.frames[key], `Missing evolving tech sprite ${key}`).toBeDefined();
+      }
+    }
+
+    // 2. All 24 custom pixel UI icons exist in atlas
+    const uiIcons = [
+      'ui_sword', 'ui_book', 'ui_anvil', 'ui_flask', 'ui_trophy', 'ui_coin',
+      'ui_crate', 'ui_lock', 'ui_crown', 'ui_star', 'ui_trash', 'ui_recycle',
+      'ui_pause', 'ui_sound_on', 'ui_sound_off', 'ui_skull', 'ui_shield', 'ui_bolt',
+      'ui_map', 'ui_chest', 'ui_up', 'ui_spark', 'ui_heart', 'ui_play'
+    ];
+    for (const icon of uiIcons) {
+      expect(manifest.frames[icon], `Missing pixel UI icon ${icon}`).toBeDefined();
+    }
+
+    // 3. Zero Unicode emojis in GameApp.ts & MetaProgression.ts, and 衣橱 renamed to 奶蛙图鉴
+    const appSrc = fs.readFileSync(path.resolve(process.cwd(), 'src/app/GameApp.ts'), 'utf-8');
+    const metaSrc = fs.readFileSync(path.resolve(process.cwd(), 'src/core/economy/MetaProgression.ts'), 'utf-8');
+    const appNoComments = appSrc.replace(/\/\/.*$/gm, '').replace(/\/\*[\s\S]*?\*\//g, '');
+    const metaNoComments = metaSrc.replace(/\/\/.*$/gm, '').replace(/\/\*[\s\S]*?\*\//g, '');
+    expect([...appNoComments.matchAll(/\p{Extended_Pictographic}/gu)]).toEqual([]);
+    expect([...metaNoComments.matchAll(/\p{Extended_Pictographic}/gu)]).toEqual([]);
+    expect(appSrc).toContain('奶蛙图鉴');
+    expect(appSrc).not.toContain('衣橱');
+
+    // 4. Full-width zero-bypass gates & synchronized sliding divider (zero overlap even when oscillating!)
+    const world = new CombatWorld();
+    const save = createInitialSave();
+    // Stage 15+ has oscillating gates; also directly verify extreme left/right squadX cannot bypass a gate
+    world.resetRun(15, save, 4444, false);
+    world.setTargetPos(MIN_SQUAD_X, world.squadY);
+    let checkedPairs = 0;
+    let gateCollectedAtEdge = false;
+    for (let f = 0; f < 60 * 18 && !world.isFinished; f++) {
+      world.step(FIXED_DT);
+      for (const gp of world.gatePairs) {
+        if (!gp.active) continue;
+        checkedPairs++;
+        const [g0, g1] = gp.gates;
+        expect(g0.x).toBeLessThanOrEqual(MIN_SQUAD_X);
+        expect(g1.x + g1.w).toBeGreaterThanOrEqual(MAX_SQUAD_X);
+        expect(g0.x + g0.w).toBe(g1.x); // Zero overlap & zero center gap!
+      }
+      for (let i = 0; i < world.events.length; i++) {
+        if (world.events.at(i).kind === 'GATE_COLLECTED') gateCollectedAtEdge = true;
+      }
+      world.events.clear();
+    }
+    expect(checkedPairs).toBeGreaterThan(20);
+    expect(gateCollectedAtEdge).toBe(true);
+  });
+});

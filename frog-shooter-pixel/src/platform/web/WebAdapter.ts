@@ -1,0 +1,173 @@
+import { HeroId } from '../../config/schema';
+import { PixelAtlasManifest } from '../../../tools/build-pixel-atlas';
+import { AudioSynth } from '../AudioSynth';
+import {
+  AdPlacement,
+  IPlatformAdapter,
+  PointerSample,
+  SfxKind,
+  ViewportMetrics
+} from '../IPlatformAdapter';
+
+type WebkitWin = Window & { webkitAudioContext?: typeof AudioContext };
+
+export class WebAdapter implements IPlatformAdapter {
+  public readonly platformId = 'web' as const;
+  private readonly canvas: HTMLCanvasElement;
+  private readonly audio: AudioSynth;
+  private lastVibrateMs = 0;
+  public adProgressCallback: ((active: boolean, remainSec: number, placement: AdPlacement) => void) | null = null;
+
+  constructor(canvasId = 'game-canvas') {
+    const el = document.getElementById(canvasId) as HTMLCanvasElement | null;
+    if (!el) throw new Error(`Missing #${canvasId}`);
+    this.canvas = el;
+    this.audio = new AudioSynth(() => {
+      const Ctor = window.AudioContext || (window as WebkitWin).webkitAudioContext;
+      return Ctor ? new Ctor() : null;
+    });
+  }
+
+  public getPrimaryCanvas(): HTMLCanvasElement {
+    return this.canvas;
+  }
+
+  public createOffscreenCanvas(width: number, height: number): HTMLCanvasElement {
+    const c = document.createElement('canvas');
+    c.width = width;
+    c.height = height;
+    return c;
+  }
+
+  public getViewportMetrics(): ViewportMetrics {
+    const rect = this.canvas.getBoundingClientRect();
+    const w = Math.max(280, rect.width || window.innerWidth);
+    const h = Math.max(480, rect.height || window.innerHeight);
+    // Cap DPR at 2.0 per mobile memory & fill-rate engineering standard (NEAREST pixel art stays 100% razor sharp!)
+    const dpr = Math.min(Math.max(window.devicePixelRatio || 1, 1), 2.0);
+    const isDesktopFrame = window.innerWidth > 540;
+    const topSafe = isDesktopFrame ? 10 : 16;
+    // Simulate WeChat/Douyin top-right capsule safe zone so layout avoidance is visible & tested everywhere!
+    const capsuleRect = {
+      top: topSafe,
+      bottom: topSafe + 30,
+      right: w - 10,
+      left: w - 92,
+      width: 82,
+      height: 30
+    };
+    return {
+      screenWidth: w,
+      screenHeight: h,
+      dpr,
+      safeArea: {
+        top: topSafe,
+        bottom: h - (isDesktopFrame ? 8 : 14),
+        left: 0,
+        right: w,
+        width: w,
+        height: h - topSafe - 10
+      },
+      capsuleRect
+    };
+  }
+
+  public async loadAtlasAssets(
+    pngUrl: string,
+    jsonUrl: string
+  ): Promise<{ image: TexImageSource; manifest: PixelAtlasManifest }> {
+    const [manifest, image] = await Promise.all([
+      fetch(jsonUrl).then((r) => r.json() as Promise<PixelAtlasManifest>),
+      new Promise<HTMLImageElement>((resolve, reject) => {
+        const img = new Image();
+        img.onload = () => resolve(img);
+        img.onerror = (e) => reject(e);
+        img.src = pngUrl;
+      })
+    ]);
+    return { image, manifest };
+  }
+
+  public onPointer(cb: (ev: PointerSample) => void): void {
+    const emit = (type: PointerSample['type'], e: PointerEvent) => {
+      if (type === 'down') this.audio.unlock();
+      const rect = this.canvas.getBoundingClientRect();
+      cb({
+        type,
+        screenX: e.clientX - rect.left,
+        screenY: e.clientY - rect.top,
+        pointerId: e.pointerId
+      });
+    };
+    this.canvas.addEventListener('pointerdown', (e) => emit('down', e));
+    window.addEventListener('pointermove', (e) => emit('move', e));
+    window.addEventListener('pointerup', (e) => emit('up', e));
+    window.addEventListener('pointercancel', (e) => emit('cancel', e));
+  }
+
+  public onResize(cb: () => void): void {
+    window.addEventListener('resize', cb);
+  }
+
+  public onLifecycle(cb: (state: 'foreground' | 'background') => void): void {
+    document.addEventListener('visibilitychange', () => {
+      if (document.hidden) {
+        this.audio.suspend();
+        cb('background');
+      } else {
+        this.audio.unlock();
+        cb('foreground');
+      }
+    });
+  }
+
+  public loadStorage(key: string): string | null {
+    try {
+      return window.localStorage.getItem(key);
+    } catch {
+      return null;
+    }
+  }
+
+  public saveStorage(key: string, value: string): void {
+    try {
+      window.localStorage.setItem(key, value);
+    } catch {
+      // ignore
+    }
+  }
+
+  public playSfx(kind: SfxKind, heroId?: HeroId, pitchVal?: number): void {
+    this.audio.play(kind, heroId, pitchVal);
+  }
+
+  public setMuted(muted: boolean): void {
+    this.audio.setMuted(muted);
+  }
+
+  public vibrate(intensity: 'light' | 'medium' | 'heavy'): void {
+    const now = performance.now();
+    if (now - this.lastVibrateMs < 45) return;
+    this.lastVibrateMs = now;
+    if (typeof navigator !== 'undefined' && navigator.vibrate) {
+      navigator.vibrate(intensity === 'heavy' ? [32, 22, 52] : intensity === 'medium' ? 22 : 12);
+    }
+  }
+
+  public requestRewardedAd(placement: AdPlacement): Promise<boolean> {
+    return new Promise((resolve) => {
+      let remain = 1.6;
+      this.adProgressCallback?.(true, remain, placement);
+      const timer = window.setInterval(() => {
+        remain = Number((remain - 0.1).toFixed(1));
+        if (remain <= 0) {
+          window.clearInterval(timer);
+          this.adProgressCallback?.(false, 0, placement);
+          resolve(true);
+        } else {
+          this.adProgressCallback?.(true, remain, placement);
+        }
+      }, 100);
+    });
+  }
+}
