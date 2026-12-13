@@ -56,6 +56,10 @@ import {
   getStageMilestoneUnlockNotices,
   getTechSpriteKey,
   getTechTierLabel,
+  getUltimateBossHpCapPct,
+  getUltimateLevel,
+  getUltimateLevelDmgMult,
+  getUltimateUpgradeCost,
   getUnlockedArmorySlots,
   getUpgradeCost,
   HERO_FACTION_MAP,
@@ -64,6 +68,7 @@ import {
   isUltimateMemeUnlocked,
   MAX_HERO_LEVEL,
   MAX_LINEUP_SLOTS,
+  MAX_ULTIMATE_LEVEL,
   migrateSaveWithReport,
   normalizeSaveSnapshot,
   PATROL_MAX_SECONDS,
@@ -75,7 +80,8 @@ import {
   toggleHeroInLineup,
   ULTIMATE_MEME_DEFS,
   ULTIMATE_MEME_ORDER,
-  UltimateMemeId
+  UltimateMemeId,
+  upgradeUltimateMeme
 } from '../core/economy/MetaProgression';
 import { formatCompactNum } from '../core/math/FormatCompact';
 import { AdPlacement, BgmTrack, IPlatformAdapter, PointerSample } from '../platform/IPlatformAdapter';
@@ -1061,6 +1067,7 @@ export class GameApp {
                 b.id === 'btn_trial_gold_rush' ||
                 b.id === 'btn_trial_bounty' ||
                 b.id === 'btn_detail_upgrade' ||
+                b.id.startsWith('btn_upgrade_ult_') ||
                 b.id === 'btn_revive_now' ||
                 b.id === 'btn_res_triple';
               this.platform.vibrate(isHeavyBtn ? 'heavy' : isConfirmBtn ? 'confirm' : 'light');
@@ -5574,8 +5581,8 @@ export class GameApp {
     const b = this.batcher;
     b.drawRect(0, 0, this.viewW, this.viewH, 0.03, 0.04, 0.09, 0.86);
 
-    const pw = 416;
-    const ph = 520;
+    const pw = 420;
+    const ph = 584;
     const px = Math.round((this.viewW - pw) * 0.5);
     const py = Math.round((this.viewH - ph) * 0.5);
 
@@ -5585,7 +5592,11 @@ export class GameApp {
     this.registerButton('btn_ult_panel', px, py, pw, ph, () => {});
 
     b.drawNineSlice('ui_panel_dark', px, py, pw, ph, 6, 2);
-    this.drawIconLabel('ui_star', '切换奶蛙表情包大招', 216, py + 31, 21, '#FDE047');
+    this.drawIconLabel('ui_star', '表情包大招 · 修炼切换', px + 148, py + 28, 18, '#FDE047');
+
+    // Coin pill inside header so players see coins live while cultivating ultimates
+    b.drawNineSlice('ui_panel_card', px + pw - 166, py + 11, 108, 34, 6, 1.5);
+    this.drawIconLabel('ui_coin', formatCompactNum(this.save.coins), px + pw - 112, py + 28, 14, '#FDE047', 'center', 16);
 
     const pClose = this.registerButton('btn_ult_close', px + pw - 52, py + 8, 44, 44, () => {
       this.showUltModal = false;
@@ -5593,17 +5604,23 @@ export class GameApp {
     b.drawNineSlice('ui_btn_red', px + pw - 52, py + 8 + (pClose ? 2 : 0), 44, 44, 6, 1.5);
     b.drawLabel('✕', px + pw - 30, py + 30 + (pClose ? 2 : 0), 18, '#FFFFFF');
 
-    const cardStartY = py + 60;
-    const cardW = pw - 28;
-    const cardH = 82;
-    const cardStride = 88;
+    const cardStartY = py + 58;
+    const cardW = pw - 24;
+    const cardH = 96;
+    const cardStride = 102;
 
     for (let i = 0; i < ULTIMATE_MEME_ORDER.length; i++) {
       const id = ULTIMATE_MEME_ORDER[i];
       const def = ULTIMATE_MEME_DEFS[id];
       const ultUnlocked = isUltimateMemeUnlocked(this.save, id);
       const isEquipped = ultUnlocked && this.save.selectedUltimate === id;
-      const cx = px + 14;
+      const ultLv = getUltimateLevel(this.save, id);
+      const dmgPct = Math.round(getUltimateLevelDmgMult(this.save, id) * 100);
+      const bossCapPct = Math.round(getUltimateBossHpCapPct(this.save, id) * 100);
+      const upgCost = getUltimateUpgradeCost(this.save, id);
+      const isMaxLv = ultUnlocked && ultLv >= MAX_ULTIMATE_LEVEL;
+      const canUpgrade = ultUnlocked && !isMaxLv && upgCost > 0 && this.save.coins >= upgCost;
+      const cx = px + 12;
       const cy = cardStartY + i * cardStride;
 
       b.drawNineSlice(isEquipped ? 'ui_panel_cyan' : ultUnlocked ? 'ui_panel_card' : 'ui_panel_dark', cx, cy, cardW, cardH, 6, 2);
@@ -5614,72 +5631,99 @@ export class GameApp {
       const cg = ((hexVal >> 8) & 255) / 255;
       const cb = (hexVal & 255) / 255;
 
-      b.drawNineSlice('ui_panel_dark', cx + 8, cy + 9, 64, 64, 6, 1.5);
+      b.drawNineSlice('ui_panel_dark', cx + 8, cy + 16, 64, 64, 6, 1.5);
       const fIdx = Math.floor(this.animTime * (id === 'glance' || id === 'stare' ? 2.4 : 6.5)) % 4;
       const spKey = this.resolveSprite(`${def.spriteKey}_${fIdx}`, this.resolveSprite(def.spriteKey, 'hero_basic_0'));
       if (ultUnlocked) {
         const auraPulse = 0.85 + 0.15 * Math.sin(this.animTime * 6 + i);
-        this.pushPropGlow('vfx_glow_orb', cx + 40, cy + 41, 66 * auraPulse, 66 * auraPulse, 0, cr, cg, cb, isEquipped ? 0.56 : 0.34);
-        b.drawSprite(spKey, cx + 40, cy + 41, 60, 60);
+        this.pushPropGlow('vfx_glow_orb', cx + 40, cy + 48, 66 * auraPulse, 66 * auraPulse, 0, cr, cg, cb, isEquipped ? 0.56 : 0.34);
+        b.drawSprite(spKey, cx + 40, cy + 48, 60, 60);
       } else {
-        b.drawSprite(spKey, cx + 40, cy + 41, 60, 60, 0.5, 0.5, 0, 0.32, 0.35, 0.42, 0.7);
-        this.drawPixelIcon('ui_lock', cx + 40, cy + 41, 24);
+        b.drawSprite(spKey, cx + 40, cy + 48, 60, 60, 0.5, 0.5, 0, 0.32, 0.35, 0.42, 0.7);
+        this.drawPixelIcon('ui_lock', cx + 40, cy + 48, 24);
       }
-      this.registerButton(`btn_audition_ult_${id}`, cx + 8, cy + 9, 64, 64, () => {
+      this.registerButton(`btn_audition_ult_${id}`, cx + 8, cy + 16, 64, 64, () => {
         this.platform.playMemeUltAudio(id);
         this.showToast(`试听大招音效：【${def.name}】`);
       });
 
-      // Middle: Name + [Tag] (17px bold accentHex) + Clean 1-2 line desc (13px #E2E8F0)
-      const textX = cx + 80;
-      b.drawLabel(`${def.name}  [${def.tag}]`, textX, cy + 21, 17, ultUnlocked ? def.accentHex : '#94A3B8', 'left');
+      // Middle: Name + Lv + Live Cultivated Stats + Clean Effect Line
+      const textX = cx + 78;
+      const titleLine = ultUnlocked ? `${def.name} Lv.${ultLv}` : `${def.name} [${def.tag}]`;
+      b.drawLabel(titleLine, textX, cy + 21, 16, ultUnlocked ? def.accentHex : '#94A3B8', 'left');
 
-      const plusIdx = def.desc.indexOf(' + ');
-      if (plusIdx > 0 && def.desc.length > 15) {
-        const line1 = def.desc.slice(0, plusIdx);
-        const line2 = def.desc.slice(plusIdx + 3);
-        b.drawLabel(line1, textX, cy + 45, 13, ultUnlocked ? '#E2E8F0' : '#64748B', 'left');
-        b.drawLabel(line2, textX, cy + 64, 13, ultUnlocked ? '#CBD5E1' : '#64748B', 'left');
-      } else {
-        b.drawLabel(def.desc, textX, cy + 54, 13, ultUnlocked ? '#E2E8F0' : '#64748B', 'left');
-      }
+      const statsLine = ultUnlocked
+        ? `威力${dmgPct}% · Boss上限${bossCapPct}%`
+        : `通关第 ${def.unlockClearStage} 关解锁`;
+      b.drawLabel(statsLine, textX, cy + 45, 13, ultUnlocked ? '#67E8F9' : '#FDE047', 'left');
 
-      // Right 96x48px Equip / Active / Locked button
+      const shortDesc = def.desc.length > 17 ? `${def.desc.slice(0, 17)}…` : def.desc;
+      b.drawLabel(shortDesc, textX, cy + 70, 13, ultUnlocked ? '#E2E8F0' : '#64748B', 'left');
+
+      // Right: Stacked [Equip/Active] + [Cultivate/Upgrade] buttons (or single Locked badge)
       const bx = cx + cardW - 104;
-      const by = cy + 17;
-      const pPick = this.registerButton(`btn_pick_ult_${id}`, bx, by, 96, 48, () => {
-        if (!ultUnlocked) {
-          this.showToast(`通关第 ${def.unlockClearStage} 关解锁【${def.name}】！`);
-          return;
-        }
-        this.platform.playMemeUltAudio(id);
-        if (this.save.selectedUltimate === id) {
-          this.showToast(`当前已装备【${def.name}】表情包大招！`);
-          return;
-        }
-        selectUltimateMeme(this.save, id);
-        this.persistSave();
-        this.showToast(`已切换表情包大招：【${def.name}】！`);
-      });
-      b.drawNineSlice(
-        !ultUnlocked ? 'ui_btn_gray' : isEquipped ? 'ui_btn_gold' : 'ui_btn_green',
-        bx,
-        by + (pPick ? 1 : 0),
-        96,
-        48,
-        6,
-        1.5
-      );
       if (!ultUnlocked) {
-        this.drawIconLabel('ui_lock', `通第${def.unlockClearStage}关`, bx + 48, by + 24 + (pPick ? 1 : 0), 13, '#FDE047');
+        const by = cy + 24;
+        const pLock = this.registerButton(`btn_pick_ult_${id}`, bx, by, 96, 48, () => {
+          this.showToast(`通关第 ${def.unlockClearStage} 关解锁【${def.name}】！`);
+        });
+        b.drawNineSlice('ui_btn_gray', bx, by + (pLock ? 1 : 0), 96, 48, 6, 1.5);
+        this.drawIconLabel('ui_lock', `通第${def.unlockClearStage}关`, bx + 48, by + 24 + (pLock ? 1 : 0), 13, '#FDE047');
       } else {
-        b.drawLabel(
-          isEquipped ? '✓ 使用中' : '切换装备',
-          bx + 48,
-          by + 24 + (pPick ? 1 : 0),
-          15,
-          isEquipped ? '#181425' : '#FFFFFF'
+        // Top Button: Equip / Active (96x38)
+        const eqY = cy + 8;
+        const pPick = this.registerButton(`btn_pick_ult_${id}`, bx, eqY, 96, 38, () => {
+          this.platform.playMemeUltAudio(id);
+          if (this.save.selectedUltimate === id) {
+            this.showToast(`当前已装备【${def.name}】Lv.${ultLv}！`);
+            return;
+          }
+          selectUltimateMeme(this.save, id);
+          this.persistSave();
+          this.showToast(`已切换大招：【${def.name}】Lv.${ultLv}！`);
+        });
+        b.drawNineSlice(isEquipped ? 'ui_btn_gold' : 'ui_btn_green', bx, eqY + (pPick ? 1 : 0), 96, 38, 6, 1.5);
+        b.drawLabel(isEquipped ? '✓ 使用中' : '切换装备', bx + 48, eqY + 19 + (pPick ? 1 : 0), 14, isEquipped ? '#181425' : '#FFFFFF');
+
+        // Bottom Button: Cultivate / Upgrade with Coins (96x38)
+        const upY = cy + 51;
+        const pUpg = this.registerButton(`btn_upgrade_ult_${id}`, bx, upY, 96, 38, () => {
+          const res = upgradeUltimateMeme(this.save, id);
+          if (res === 'ok') {
+            const newLv = getUltimateLevel(this.save, id);
+            this.persistSave();
+            this.platform.playSfx('level_up');
+            this.spawnPuff(cx + 40, cy + 48, 2.2);
+            this.showToast(`【${def.name}】修炼至 Lv.${newLv}！威力与Boss上限提升！`);
+          } else if (res === 'max') {
+            this.showToast(`【${def.name}】已修炼至满级 Lv.${MAX_ULTIMATE_LEVEL}！`);
+          } else if (res === 'no_coins') {
+            this.showToast(`金币不足（需 ${formatCompactNum(upgCost)} 币修炼）`);
+          }
+        });
+        b.drawNineSlice(
+          isMaxLv ? 'ui_panel_cyan' : canUpgrade ? 'ui_btn_purple' : 'ui_btn_gray',
+          bx,
+          upY + (pUpg ? 1 : 0),
+          96,
+          38,
+          6,
+          1.5
         );
+        if (isMaxLv) {
+          b.drawLabel('★满级', bx + 48, upY + 19 + (pUpg ? 1 : 0), 14, '#FDE047');
+        } else {
+          this.drawIconLabel(
+            'ui_up',
+            `修炼${formatCompactNum(upgCost)}`,
+            bx + 48,
+            upY + 19 + (pUpg ? 1 : 0),
+            13,
+            canUpgrade ? '#FFF9DB' : '#CBD5E1',
+            'center',
+            14
+          );
+        }
       }
     }
 

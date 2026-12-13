@@ -32,12 +32,17 @@ import {
   getFreeSupplyPreview,
   getHeroCost,
   getTechSpriteKey,
+  getUltimateBossHpCapPct,
+  getUltimateLevel,
+  getUltimateLevelDmgMult,
+  getUltimateUpgradeCost,
   getUnlockedArmorySlots,
   isArmorySlotUnlocked,
   isTechUpgradeUnlocked,
   isUltimateMemeUnlocked,
   MAX_HERO_LEVEL,
   MAX_LINEUP_SLOTS,
+  MAX_ULTIMATE_LEVEL,
   migrateSaveWithReport,
   normalizeSaveSnapshot,
   PATROL_MAX_SECONDS,
@@ -46,7 +51,8 @@ import {
   SPECIAL_HERO_IDS,
   toggleHeroInLineup,
   ULTIMATE_MEME_DEFS,
-  ULTIMATE_MEME_ORDER
+  ULTIMATE_MEME_ORDER,
+  upgradeUltimateMeme
 } from '../src/core/economy/MetaProgression';
 import { stepBotDecision } from '../src/sim/BotPolicies';
 
@@ -627,5 +633,46 @@ describe('v4.0 100-Stage Campaign, Anti-Inflation Math, 20-Boss Variety & Max-Ga
     );
     expect(javaSrc).toContain('OnBackPressedCallback');
     expect(javaSrc).toContain('NaiwaNative');
+
+    // 5. v4.6.1 Ultimate cultivation (single-coin upgrade) & Boss anti-one-shot damage cap!
+    const ultSave = createInitialSave();
+    ultSave.coins = 5000;
+    ultSave.unlockedStage = 10;
+    expect(getUltimateLevel(ultSave, 'laugh')).toBe(1);
+    const lv1Mult = getUltimateLevelDmgMult(ultSave, 'laugh');
+    const lv1Cap = getUltimateBossHpCapPct(ultSave, 'laugh');
+    const cost1 = getUltimateUpgradeCost(ultSave, 'laugh');
+    expect(cost1).toBeGreaterThan(0);
+    expect(upgradeUltimateMeme(ultSave, 'laugh')).toBe('ok');
+    expect(getUltimateLevel(ultSave, 'laugh')).toBe(2);
+    expect(ultSave.coins).toBe(5000 - cost1);
+    expect(getUltimateLevelDmgMult(ultSave, 'laugh')).toBeGreaterThan(lv1Mult);
+    expect(getUltimateBossHpCapPct(ultSave, 'laugh')).toBeGreaterThan(lv1Cap);
+    expect(upgradeUltimateMeme(ultSave, 'rare_beam')).toBe('locked'); // unlocks at S20
+
+    // Even with maxed power, a single Lv.1 Ultimate MUST NEVER one-shot a full-HP Boss!
+    const bossTestSave = createInitialSave();
+    bossTestSave.upgrades = { atk: 60, squad: 10, rate: 40 };
+    bossTestSave.selectedUltimate = 'laugh';
+    const bWorld = new CombatWorld();
+    bWorld.resetRun(1, bossTestSave, 5151, false);
+    bWorld.boss.active = true;
+    bWorld.boss.id = 9999;
+    bWorld.boss.bossId = 'mutant_slime';
+    bWorld.boss.name = '测试头目';
+    bWorld.boss.maxHp = 10000;
+    bWorld.boss.hp = 10000;
+    bWorld.boss.x = 225;
+    bWorld.boss.y = 180;
+    bWorld.ultCharge = 100;
+    bWorld.triggerUltimate();
+    // Freeze squad firing during cut-in check by stepping exactly through the 0.72s cut-in impact
+    for (let f = 0; f < 44; f++) {
+      for (const fr of bWorld.frogs) fr.fireTimer = 99;
+      bWorld.step(FIXED_DT);
+      bWorld.events.clear();
+    }
+    expect(bWorld.boss.hp).toBeGreaterThanOrEqual(8400); // Lv.1 laugh cap = 14% -> >= 8600 HP remaining!
+    expect(MAX_ULTIMATE_LEVEL).toBe(10);
   });
 });

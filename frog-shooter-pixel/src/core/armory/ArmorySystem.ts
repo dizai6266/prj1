@@ -182,7 +182,7 @@ export function getItemSummary(item: Readonly<ArmoryItem>): {
     const sh = lv >= 10 ? 2 : lv >= 4 ? 1 : 0;
     effectText = sh > 0 ? `暴击+${crit}% · 开局圣盾+${sh}` : `暴击+${crit}% · 经验+${lv * 6}%`;
   } else {
-    const dmgPct = Math.round(lv * 14);
+    const dmgPct = Math.round(lv * 6);
     const chgPct = Math.round(lv * 6);
     effectText = `表情包大招威力+${dmgPct}% · 充能+${chgPct}%`;
   }
@@ -576,7 +576,7 @@ export function computeArmoryBonuses(armory?: Readonly<ArmoryState>): ArmoryComb
   const critChanceBonus = chLv * 0.018;
   const xpGainMult = 1 + chLv * 0.06;
   const startingShields = chLv >= 10 ? 2 : chLv >= 4 ? 1 : 0;
-  const ultDamageMult = 1 + ulLv * 0.14;
+  const ultDamageMult = 1 + ulLv * 0.06;
   const ultChargeMult = 1 + ulLv * 0.06;
   const ultOverdriveSec = 4.0 + ulLv * 0.25;
 

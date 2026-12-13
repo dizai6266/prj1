@@ -101,6 +101,81 @@ export const ARMORY_SLOT_UNLOCK_CLEAR_STAGE: Record<EquipSlotType, number> = {
   ult: 15     // 通关第 15 关解锁表情包大招核槽
 };
 
+export const MAX_ULTIMATE_LEVEL = 10;
+
+const ULTIMATE_BASE_UPGRADE_COST: Record<UltimateMemeId, number> = {
+  laugh: 120,
+  boxing: 180,
+  glance: 260,
+  stare: 380,
+  rare_beam: 550
+};
+
+const ULTIMATE_BASE_BOSS_CAP: Record<UltimateMemeId, number> = {
+  laugh: 0.14,
+  boxing: 0.16,
+  glance: 0.16,
+  stare: 0.13,
+  rare_beam: 0.2
+};
+
+export function createInitialUltimateLevels(): Record<UltimateMemeId, number> {
+  return {
+    laugh: 1,
+    boxing: 1,
+    glance: 1,
+    stare: 1,
+    rare_beam: 1
+  };
+}
+
+export function getUltimateLevel(save: Readonly<SaveSnapshot>, id: UltimateMemeId): number {
+  const raw = save.ultimateLevels?.[id];
+  if (typeof raw !== 'number' || !Number.isFinite(raw)) return 1;
+  return Math.max(1, Math.min(MAX_ULTIMATE_LEVEL, Math.floor(raw)));
+}
+
+export function getUltimateUpgradeCost(save: Readonly<SaveSnapshot>, id: UltimateMemeId): number {
+  if (!isUltimateMemeUnlocked(save, id)) return 0;
+  const lv = getUltimateLevel(save, id);
+  if (lv >= MAX_ULTIMATE_LEVEL) return 0;
+  const base = ULTIMATE_BASE_UPGRADE_COST[id] ?? 150;
+  return Math.round(base * Math.pow(1.38, lv - 1));
+}
+
+export function getUltimateLevelDmgMult(save: Readonly<SaveSnapshot>, id: UltimateMemeId): number {
+  const lv = getUltimateLevel(save, id);
+  return Number((1.0 + (lv - 1) * 0.12).toFixed(2));
+}
+
+export function getUltimateBossHpCapPct(save: Readonly<SaveSnapshot>, id: UltimateMemeId): number {
+  const lv = getUltimateLevel(save, id);
+  const base = ULTIMATE_BASE_BOSS_CAP[id] ?? 0.15;
+  return Number(Math.min(0.38, base + (lv - 1) * 0.018).toFixed(3));
+}
+
+export function getUltimateOverdriveBonusSec(save: Readonly<SaveSnapshot>, id: UltimateMemeId): number {
+  const lv = getUltimateLevel(save, id);
+  return Number(((lv - 1) * 0.22).toFixed(2));
+}
+
+export function upgradeUltimateMeme(
+  save: SaveSnapshot,
+  id: UltimateMemeId
+): 'ok' | 'locked' | 'max' | 'no_coins' {
+  if (!isUltimateMemeUnlocked(save, id)) return 'locked';
+  const lv = getUltimateLevel(save, id);
+  if (lv >= MAX_ULTIMATE_LEVEL) return 'max';
+  const cost = getUltimateUpgradeCost(save, id);
+  if (save.coins < cost) return 'no_coins';
+  save.coins -= cost;
+  if (!save.ultimateLevels) {
+    save.ultimateLevels = createInitialUltimateLevels();
+  }
+  save.ultimateLevels[id] = lv + 1;
+  return 'ok';
+}
+
 export function isUltimateMemeUnlocked(save: Readonly<SaveSnapshot>, id: UltimateMemeId): boolean {
   const req = ULTIMATE_MEME_DEFS[id]?.unlockClearStage ?? 0;
   return req <= 0 || save.unlockedStage > req || Boolean(save.clearedStages?.[req]);
@@ -188,6 +263,7 @@ export interface SaveSnapshot {
   bountyBestDamage: number;
   bountyClaimedTiers: number[];
   selectedUltimate: UltimateMemeId;
+  ultimateLevels: Record<UltimateMemeId, number>;
 }
 
 export const MAX_HERO_LEVEL = 10;
@@ -327,7 +403,8 @@ export function createInitialSave(): SaveSnapshot {
     freeSupply: { stageAnchor: 1, claimsAtStage: 0, lastClaimAtMs: 0 },
     bountyBestDamage: 0,
     bountyClaimedTiers: [],
-    selectedUltimate: 'laugh'
+    selectedUltimate: 'laugh',
+    ultimateLevels: createInitialUltimateLevels()
   };
 }
 
@@ -444,12 +521,21 @@ export function migrateSaveWithReport(raw: unknown, nowMs = 0): SaveMigrationRep
     }
   }
 
-  // 4. Valid selectedUltimate (default 'laugh')
+  // 4. Valid selectedUltimate (default 'laugh') & ultimateLevels (default Lv.1)
   const rawUlt = srcRaw.selectedUltimate;
   const selectedUltimate: UltimateMemeId =
     typeof rawUlt === 'string' && ULTIMATE_MEME_ORDER.includes(rawUlt as UltimateMemeId)
       ? (rawUlt as UltimateMemeId)
       : 'laugh';
+  const ultimateLevels = createInitialUltimateLevels();
+  if (srcRaw.ultimateLevels && typeof srcRaw.ultimateLevels === 'object') {
+    for (const id of ULTIMATE_MEME_ORDER) {
+      const v = srcRaw.ultimateLevels[id];
+      if (typeof v === 'number' && Number.isFinite(v)) {
+        ultimateLevels[id] = Math.max(1, Math.min(MAX_ULTIMATE_LEVEL, Math.floor(v)));
+      }
+    }
+  }
 
   const baseCoins =
     typeof srcRaw.coins === 'number' && Number.isFinite(srcRaw.coins)
@@ -508,7 +594,8 @@ export function migrateSaveWithReport(raw: unknown, nowMs = 0): SaveMigrationRep
         ? Math.max(0, Math.floor(srcRaw.bountyBestDamage))
         : 0,
     bountyClaimedTiers: Array.from(claimedSet).sort((a, b) => a - b),
-    selectedUltimate
+    selectedUltimate,
+    ultimateLevels
   };
 
   if (merged.deployedLineup.length > 0) {
