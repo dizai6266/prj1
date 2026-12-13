@@ -37,7 +37,7 @@ import {
   ROAD_RIGHT,
   ROAD_WIDTH
 } from '../core/combat/CombatWorld';
-import { ROGUE_SKILL_DEFS, ROGUE_SKILL_ORDER, RogueSkillId } from '../core/combat/RogueSkills';
+import { getComboPartnerHint, ROGUE_SKILL_DEFS, ROGUE_SKILL_ORDER, RogueSkillId } from '../core/combat/RogueSkills';
 import {
   ALL_HERO_IDS,
   ARMORY_SLOT_UNLOCK_CLEAR_STAGE,
@@ -1438,16 +1438,23 @@ export class GameApp {
   }
 
   private retreatAndSettleToLobby(): void {
+    if (this.world.bossVictoryDelayTimer > 0) return;
     this.isBattlePaused = false;
-    this.isGoldRushRun = false;
-    this.isBountyRun = false;
     this.bossIntro.active = false;
     this.bossIntro.timer = 0;
     this.bossDeathFx.active = false;
     this.bossDeathFx.timer = 0;
     for (const sh of this.bossShards) sh.active = false;
+    // In Bounty Mode, settle properly via evalBountyResult so earned damage & rank milestones are never wiped!
+    if (this.isBountyRun || this.world.isBountyMode) {
+      this.settleRun(false);
+      return;
+    }
+    this.isGoldRushRun = false;
+    this.isBountyRun = false;
     const earnedCoins = this.world.runCoins;
-    const earnedCrates = this.world.runKills >= 5 ? 1 : 0;
+    // Anti-exploit: require real engagement (>= 15s AND >= 15 kills) before awarding a retreat consolation crate!
+    const earnedCrates = this.world.time >= 15 && this.world.runKills >= 15 ? 1 : 0;
     this.save.coins += earnedCoins;
     this.save.armory.pendingCrates += earnedCrates;
     this.persistSave();
@@ -1788,7 +1795,7 @@ export class GameApp {
 
     const bCfg = ConfigRegistry.bundle.bosses[stg.bossId];
     const isFirstClear = !this.save.clearedStages[stg.id];
-    const wasFrontierMilestone = isFirstClear || this.save.unlockedStage === this.save.selectedStage;
+    const wasFrontierMilestone = isFirstClear;
     let bonus = 0;
     let cratesEarned = 0;
     let triggerPurifyCutscene = false;
@@ -2083,6 +2090,10 @@ export class GameApp {
           this.accumulator -= FIXED_DT;
           steps++;
         }
+        // P0-3 Safety Net: never allow a full event buffer to silently drop RUN_ENDED!
+        if (this.world.isFinished && this.screenMode === 'playing') {
+          this.handleRunEnded(this.world.isVictory);
+        }
 
         // Update dynamic squad velocity & lively waddle cycle!
         const vx = (this.world.squadX - this.prevSquadX) / Math.max(0.001, dt);
@@ -2272,8 +2283,9 @@ export class GameApp {
     const speed = Math.hypot(velX, velY);
     const isMoving = speed > 22;
     const ph = this.squadWalkPhase + phaseOffset;
-
-    const frameIdx = Math.floor(Math.abs(ph)) % 4;
+    // v4.9 Expressive Action Frame: snap to dedicated weapon-thrust/cast frame (_4) when firing, else smooth 4-frame idle/walk!
+    const useAttackPose = recoil > 0.22 && Boolean(b.getFrame(`hero_${hid}_4`));
+    const frameIdx = useAttackPose ? 4 : Math.floor(Math.abs(isMoving ? ph : this.animTime * 3.4 + phaseOffset)) % 4;
     const spKey = b.getFrame(`hero_${hid}_${frameIdx}`)
       ? `hero_${hid}_${frameIdx}`
       : b.getFrame(`hero_${hid}_0`)
@@ -3068,6 +3080,10 @@ export class GameApp {
 
       this.enqueueBossPropGlows(bs.bossId, isDarkHero, bCfg.colorHex, bx, by, targetSpan);
 
+      // v4.9 《奶蛙学》银胶带沉默: slap pixel silver duct tape right across Boss's mouth when silenced!
+      if (w.bossSilenceTimer > 0 && b.getFrame('vfx_duct_tape')) {
+        b.drawSprite('vfx_duct_tape', bx, by + 6, Math.round(targetSpan * 0.56), Math.round(targetSpan * 0.28), 0.5, 0.5, Math.sin(this.animTime * 18) * 0.08);
+      }
       if (bs.phaseArmorTimer > 0) {
         const ap = 1 + Math.sin(this.animTime * 22) * 0.1;
         const armorSz = targetSpan * 1.32 * ap;
@@ -3656,6 +3672,40 @@ export class GameApp {
         b.drawSprite('vfx_sparkle_4pt', fx, fy, 18 + (f % 3) * 6, 18 + (f % 3) * 6, 0.5, 0.5, t * 4 + f, 0.58, 0.96, 1.0, 0.85 * mapFade);
       }
       b.setAdditive(false);
+    } else if (ultId === 'naishi') {
+      // 6. 黄金小堆·奶屎: 3 giant bouncing pixel golden taunt totems dropping across the road & erupting in shockwaves!
+      const totemCoords: readonly [number, number][] = [
+        [133, 340 + oy],
+        [225, 282 + oy],
+        [317, 340 + oy]
+      ];
+      const fIdx = Math.floor(t * 9) % 4;
+      const tSprite = this.resolveSprite(`ult_naishi_${fIdx}`, 'ult_naishi');
+      for (let k = 0; k < totemCoords.length; k++) {
+        const [tx, ty] = totemCoords[k];
+        const hop = Math.abs(Math.sin(t * 11 + k * 1.4)) * 18;
+        b.setAdditive(true);
+        b.drawSprite('vfx_fire_ring', tx, ty + 14, 118 + Math.sin(t * 12 + k) * 18, 64, 0.5, 0.5, t * 4, 1.0, 0.78, 0.16, 0.85 * mapFade);
+        b.setAdditive(false);
+        b.drawSprite(tSprite, tx, ty - hop, 76, 76, 0.5, 0.5, Math.sin(t * 10 + k) * 0.12, 1, 1, 1, mapFade);
+      }
+    } else if (ultId === 'naishu') {
+      // 7. 奶鼠旋风·聚怪: 5 spinning pixel Milk Rats orbiting a cyan-gold vortex pulling all monsters to center!
+      const vx = 225;
+      const vy = 330 + oy;
+      b.setAdditive(true);
+      b.drawSprite('vfx_shield_ring', vx, vy, 230 * (1.15 - mp * 0.45), 230 * (1.15 - mp * 0.45), 0.5, 0.5, t * 8, 0.22, 0.86, 1.0, 0.82 * mapFade);
+      b.drawSprite('vfx_glow_orb', vx, vy, 120, 120, 0.5, 0.5, 0, 0.98, 0.84, 0.2, 0.55 * mapFade);
+      b.setAdditive(false);
+      const fIdx = Math.floor(t * 12) % 4;
+      const rSprite = this.resolveSprite(`ult_naishu_${fIdx}`, 'ult_naishu');
+      for (let k = 0; k < 5; k++) {
+        const ang = t * 7.5 + (k / 5) * Math.PI * 2;
+        const rad = 110 * (1.05 - mp * 0.42);
+        const rx = vx + Math.cos(ang) * rad;
+        const ry = vy + Math.sin(ang) * rad * 0.72;
+        b.drawSprite(rSprite, rx, ry, 58, 58, 0.5, 0.5, Math.sin(ang) * 0.25, 1, 1, 1, mapFade);
+      }
     } else {
       // 5. 奶蛋·安迪 (rare_beam): 8 colossal rainbow-gold orbital meteors streaking diagonally from sky & bombarding the battlefield + Boss!
       const rainbow: readonly [number, number, number][] = [
@@ -5568,9 +5618,14 @@ export class GameApp {
     // 2. Single 44px Core Battle Row (y = topSafeY + 16)
     const rowY = topSafeY + 16;
 
-    // Left: Pause Button (52 x 46px, crisp ui_pause pixel icon)
+    // Left: Pause Button (52 x 46px, crisp ui_pause pixel icon — blocked during Boss shatter victory buffer!)
     const pPause = this.registerButton('btn_battle_pause', 10, rowY, 52, 46, () => {
-      if (this.screenMode === 'playing' && w.pendingDraftChoices.length === 0) {
+      if (
+        this.screenMode === 'playing' &&
+        w.pendingDraftChoices.length === 0 &&
+        w.bossVictoryDelayTimer <= 0 &&
+        !w.isFinished
+      ) {
         this.isBattlePaused = !this.isBattlePaused;
       }
     });
@@ -5588,22 +5643,11 @@ export class GameApp {
     b.drawNineSlice('ui_panel_dark', squadPillX, rowY + 1, squadPillW, 44, 6, 1.5, 1, 1, 1, 0.82);
     this.drawIconLabel('hero_basic_0', `× ${w.totalFrogCount}`, squadPillX + squadPillW * 0.5, rowY + 23, 18, '#8FD18E', 'center', 22);
 
-    // Center: Stage / Gold Rush / Bounty + quantized label (zero per-frame label cache thrash!)
+    // Center: Stage / Gold Rush / Bounty label (single clean pill — top ribbon already shows stage progress!)
     const midX = 68;
     const midW = Math.max(120, squadPillX - midX - 6);
     b.drawNineSlice('ui_panel_dark', midX, rowY + 1, midW, 44, 6, 1.5, 1, 1, 1, 0.72);
     const bountyRem = bountyRemSec;
-    b.drawRect(midX + 12, rowY + 33, midW - 24, 6, 0.08, 0.11, 0.16, 0.92);
-    b.drawRect(
-      midX + 12,
-      rowY + 33,
-      (midW - 24) * (!isBounty && w.boss.active ? 1 : stgPct),
-      6,
-      isBounty ? 0.96 : this.isGoldRushRun ? 0.98 : w.boss.active ? 0.98 : 0.3,
-      isBounty ? 0.45 : this.isGoldRushRun ? 0.82 : w.boss.active ? 0.32 : 0.9,
-      isBounty ? 0.71 : this.isGoldRushRun ? 0.16 : w.boss.active ? 0.38 : 0.52,
-      1
-    );
     const topMidText = isBounty
       ? `魔王悬赏 · ${bountyRemSec}s`
       : this.isGoldRushRun
@@ -5619,7 +5663,7 @@ export class GameApp {
       : this.isGoldRushRun || w.boss.active
         ? '#FDE047'
         : '#FFF9DB';
-    this.drawIconLabel(topMidIcon, topMidText, midX + midW * 0.5, rowY + 17, 16, topMidColor);
+    this.drawIconLabel(topMidIcon, topMidText, midX + midW * 0.5, rowY + 23, 17, topMidColor);
 
     // 3. Echo Boss Bounty Live Damage & Rank Progress Bar (h = 54px) OR Normal 50px Boss HP Bar
     if (isBounty) {
@@ -5956,7 +6000,12 @@ export class GameApp {
       b.drawNineSlice('ui_btn_green', 350, cy + 12, 62, 32, 6, 1.5);
       b.drawLabel('选择', 381, cy + 28, 15, '#FFFFFF');
 
-      b.drawLabel(def.desc, 112, cy + 68, 14, '#E2E8F0', 'left');
+      const comboEvo = getComboPartnerHint(sid, ext.pickedSkills);
+      if (comboEvo) {
+        b.drawLabel(`组合超武进化→【${comboEvo.name}】! ${comboEvo.desc}`, 112, cy + 68, 13, '#FDE047', 'left');
+      } else {
+        b.drawLabel(def.desc, 112, cy + 68, 14, '#E2E8F0', 'left');
+      }
     }
   }
 
@@ -6156,7 +6205,7 @@ export class GameApp {
     b.drawRect(0, 0, this.viewW, this.viewH, 0.03, 0.04, 0.09, 0.86);
 
     const pw = 420;
-    const ph = 584;
+    const ph = 648;
     const px = Math.round((this.viewW - pw) * 0.5);
     const py = Math.round((this.viewH - ph) * 0.5);
 
@@ -6166,7 +6215,7 @@ export class GameApp {
     this.registerButton('btn_ult_panel', px, py, pw, ph, () => {});
 
     b.drawNineSlice('ui_panel_dark', px, py, pw, ph, 6, 2);
-    this.drawIconLabel('ui_star', '表情包大招 · 修炼切换', px + 148, py + 28, 18, '#FDE047');
+    this.drawIconLabel('ui_star', '表情包大招·修炼', px + 116, py + 28, 16, '#FDE047');
 
     // Coin pill inside header so players see coins live while cultivating ultimates
     b.drawNineSlice('ui_panel_card', px + pw - 166, py + 11, 108, 34, 6, 1.5);
@@ -6178,10 +6227,10 @@ export class GameApp {
     b.drawNineSlice('ui_btn_red', px + pw - 52, py + 8 + (pClose ? 2 : 0), 44, 44, 6, 1.5);
     b.drawLabel('✕', px + pw - 30, py + 30 + (pClose ? 2 : 0), 18, '#FFFFFF');
 
-    const cardStartY = py + 58;
+    const cardStartY = py + 54;
     const cardW = pw - 24;
-    const cardH = 96;
-    const cardStride = 102;
+    const cardH = 78;
+    const cardStride = 83;
 
     for (let i = 0; i < ULTIMATE_MEME_ORDER.length; i++) {
       const id = ULTIMATE_MEME_ORDER[i];
@@ -7137,14 +7186,14 @@ export class GameApp {
       this.drawIconLabel('ui_chest', `保底收获装备盲盒 +${this.lastDroppedCrates}（已存入兵工厂）`, 225, cy + 70, 14, '#4ADE80');
     } else {
       b.drawNineSlice(win ? 'ui_btn_green' : 'ui_btn_red', 105, cy - 18, 240, 38, 6, 2);
-      this.drawIconLabel(win ? 'ui_trophy' : 'ui_heart', win ? '突击大捷！' : '暂时撤退', 225, cy + 1, 22, '#FFFFFF');
+      this.drawIconLabel(win ? 'ui_trophy' : 'ui_wule_frog', win ? '突击大捷！' : '无了！暂时撤退', 225, cy + 1, 22, '#FFFFFF');
 
       const bareName = w.stage.name.replace(/^第\d+关[·\s-]*/, '');
       b.drawLabel(
-        win ? `成功攻克 第${w.stage.id}关·${bareName}` : '回兵工厂开盲盒合神装，战力飙升轻松碾压！',
+        win ? `成功攻克 第${w.stage.id}关·${bareName}` : '无了！被反派暴揍了，回兵工厂合神装复仇！',
         225,
         cy + 42,
-        16,
+        15,
         '#FFF9DB'
       );
       if (this.lastDroppedCrates > 0) {

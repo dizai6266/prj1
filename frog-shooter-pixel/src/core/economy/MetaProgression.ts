@@ -11,7 +11,7 @@ import {
   normalizeArmoryState
 } from '../armory/ArmorySystem';
 
-export type UltimateMemeId = 'laugh' | 'boxing' | 'glance' | 'stare' | 'rare_beam';
+export type UltimateMemeId = 'laugh' | 'boxing' | 'glance' | 'stare' | 'rare_beam' | 'naishi' | 'naishu';
 
 export interface UltimateMemeDef {
   id: UltimateMemeId;
@@ -30,7 +30,9 @@ export const ULTIMATE_MEME_ORDER: readonly UltimateMemeId[] = [
   'boxing',
   'glance',
   'stare',
-  'rare_beam'
+  'rare_beam',
+  'naishi',
+  'naishu'
 ];
 
 export const ULTIMATE_MEME_DEFS: Record<UltimateMemeId, UltimateMemeDef> = {
@@ -83,6 +85,26 @@ export const ULTIMATE_MEME_DEFS: Record<UltimateMemeId, UltimateMemeDef> = {
     spriteKey: 'ult_rare_beam',
     accentHex: '#F472B6',
     unlockClearStage: 20
+  },
+  naishi: {
+    id: 'naishi',
+    name: '黄金小堆·奶屎',
+    shout: '黄金小堆降临·全场嘲讽连爆！',
+    tag: '嘲讽连爆',
+    desc: '空投3座黄金小堆吸引怪群聚拢 + 3段爆裂冲击波与护盾',
+    spriteKey: 'ult_naishi',
+    accentHex: '#F59E0B',
+    unlockClearStage: 10
+  },
+  naishu: {
+    id: 'naishu',
+    name: '奶鼠旋风·聚怪',
+    shout: '奶鼠奶鼠·魔性龙卷吸怪！',
+    tag: '聚怪控场',
+    desc: '召唤5只魔性奶鼠将全屏怪物卷向中心 + 高频连斩清屏',
+    spriteKey: 'ult_naishu',
+    accentHex: '#38BDF8',
+    unlockClearStage: 16
   }
 };
 
@@ -108,7 +130,9 @@ const ULTIMATE_BASE_UPGRADE_COST: Record<UltimateMemeId, number> = {
   boxing: 180,
   glance: 260,
   stare: 380,
-  rare_beam: 550
+  rare_beam: 550,
+  naishi: 320,
+  naishu: 440
 };
 
 const ULTIMATE_BASE_BOSS_CAP: Record<UltimateMemeId, number> = {
@@ -116,7 +140,9 @@ const ULTIMATE_BASE_BOSS_CAP: Record<UltimateMemeId, number> = {
   boxing: 0.16,
   glance: 0.16,
   stare: 0.13,
-  rare_beam: 0.2
+  rare_beam: 0.2,
+  naishi: 0.17,
+  naishu: 0.18
 };
 
 export function createInitialUltimateLevels(): Record<UltimateMemeId, number> {
@@ -125,7 +151,9 @@ export function createInitialUltimateLevels(): Record<UltimateMemeId, number> {
     boxing: 1,
     glance: 1,
     stare: 1,
-    rare_beam: 1
+    rare_beam: 1,
+    naishi: 1,
+    naishu: 1
   };
 }
 

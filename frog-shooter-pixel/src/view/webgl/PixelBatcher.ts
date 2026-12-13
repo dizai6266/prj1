@@ -49,11 +49,13 @@ const FLOATS_PER_QUAD = FLOATS_PER_VERT * 4;
 
 export class PixelBatcher {
   private readonly gl: WebGLRenderingContext;
-  private readonly program: WebGLProgram;
-  private readonly vbo: WebGLBuffer;
-  private readonly ibo: WebGLBuffer;
+  private program!: WebGLProgram;
+  private vbo!: WebGLBuffer;
+  private ibo!: WebGLBuffer;
   private readonly verts = new Float32Array(MAX_QUADS * FLOATS_PER_QUAD);
-  private readonly uViewSizeLoc: WebGLUniformLocation | null;
+  private uViewSizeLoc: WebGLUniformLocation | null = null;
+  private atlasImage: TexImageSource | null = null;
+  private contextLost = false;
 
   private tex0!: WebGLTexture;
   private tex1!: WebGLTexture;
@@ -84,10 +86,23 @@ export class PixelBatcher {
     if (typeof canvas.addEventListener === 'function') {
       canvas.addEventListener('webglcontextlost', (e) => {
         e.preventDefault();
+        this.contextLost = true;
+      });
+      canvas.addEventListener('webglcontextrestored', () => {
+        this.contextLost = false;
+        this.setupGlState();
+        if (this.atlasImage && this.manifest) {
+          this.labelCache.dirty = true;
+          this.initAtlas(this.atlasImage, this.manifest);
+        }
       });
     }
     this.labelCache = new LabelAtlasCache(createOffscreen, () => this.flush());
+    this.setupGlState();
+  }
 
+  private setupGlState(): void {
+    const gl = this.gl;
     this.program = this.compileProgram(VERT_SRC, FRAG_SRC);
     gl.useProgram(this.program);
 
@@ -153,6 +168,7 @@ export class PixelBatcher {
 
   public initAtlas(image: TexImageSource, manifest: PixelAtlasManifest): void {
     const gl = this.gl;
+    this.atlasImage = image;
     this.manifest = manifest;
 
     // Texture 0: Crisp Pixel Art Atlas (STRICT gl.NEAREST — razor sharp pixels, zero blur!)
@@ -196,10 +212,11 @@ export class PixelBatcher {
   }
 
   public beginFrame(clearR = 0.08, clearG = 0.11, clearB = 0.16): void {
-    const gl = this.gl;
     this.drawCallsThisFrame = 0;
     this.quadCount = 0;
     this.additiveMode = false;
+    if (this.contextLost) return;
+    const gl = this.gl;
 
     gl.viewport(0, 0, this.physW, this.physH);
     gl.disable(gl.SCISSOR_TEST);
@@ -241,6 +258,10 @@ export class PixelBatcher {
 
   public flush(): void {
     if (this.quadCount === 0) return;
+    if (this.contextLost) {
+      this.quadCount = 0;
+      return;
+    }
     const gl = this.gl;
 
     if (this.labelCache.dirty) {

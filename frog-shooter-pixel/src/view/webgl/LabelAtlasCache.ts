@@ -13,7 +13,15 @@ export interface CachedLabelEntry {
  * 后续每帧均作为纯 WebGL 矩形随精灵合批绘制（0 DOM、0 逐帧 fillText 开销！）
  */
 export class LabelAtlasCache {
+  private static primaryFontFamily = 'NaiwaPixel';
   public readonly width = 1024;
+
+  public static setPrimaryFontFamily(fontFamily: string): void {
+    const clean = fontFamily.trim();
+    if (clean.length > 0) {
+      LabelAtlasCache.primaryFontFamily = clean;
+    }
+  }
   public readonly height = 2048;
   private readonly canvas: HTMLCanvasElement;
   private readonly ctx: CanvasRenderingContext2D;
@@ -75,7 +83,7 @@ export class LabelAtlasCache {
 
     const scale = 2;
     const px = Math.round(fontPx * scale);
-    const fontStr = `400 ${px}px "NaiwaPixel", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", monospace`;
+    const fontStr = `400 ${px}px "${LabelAtlasCache.primaryFontFamily}", "NaiwaPixel", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", monospace`;
     this.ctx.font = fontStr;
     this.ctx.imageSmoothingEnabled = false;
     const metrics = this.ctx.measureText(text);

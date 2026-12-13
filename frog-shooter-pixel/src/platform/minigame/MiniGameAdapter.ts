@@ -1,6 +1,7 @@
 import { HeroId } from '../../config/schema';
 import { UltimateMemeId } from '../../core/economy/MetaProgression';
 import { PixelAtlasManifest } from '../../../tools/build-pixel-atlas';
+import { LabelAtlasCache } from '../../view/webgl/LabelAtlasCache';
 import { AudioSynth } from '../AudioSynth';
 import {
   AdPlacement,
@@ -58,6 +59,7 @@ interface MiniGameApi {
     onError?: (cb: () => void) => void;
   };
   setInnerAudioOption?: (opts: { obeyMuteSwitch: boolean }) => void;
+  loadFont?: (path: string) => string | null;
   createRewardedVideoAd?: (opts: { adUnitId: string }) => {
     load: () => Promise<void>;
     show: () => Promise<void>;
@@ -82,6 +84,15 @@ export class MiniGameAdapter implements IPlatformAdapter {
     // First call to createCanvas() in wx/tt returns the primary hardware on-screen canvas!
     this.mainCanvas = this.api.createCanvas();
     this.api.setInnerAudioOption?.({ obeyMuteSwitch: false });
+    // Load compact subsetted pixel TTF font for authentic pixel typography on WeChat/Douyin mini-games!
+    try {
+      const loadedFamily = this.api.loadFont?.('assets/fonts/naiwa-pixel-mini.ttf');
+      if (loadedFamily) {
+        LabelAtlasCache.setPrimaryFontFamily(loadedFamily);
+      }
+    } catch {
+      /* fallback safely to system font */
+    }
 
     this.audio = new AudioSynth(() => {
       if (this.api.createWebAudioContext) return this.api.createWebAudioContext();

@@ -451,28 +451,83 @@ export class AudioSynth {
 
       const leadNote = pat.lead[idx];
       if (leadNote > 0) {
-        this.bgmNote(midiHz(leadNote), stepDur * 0.84, pat.leadWave, pat.leadVol, t);
+        this.bgmLeadRich(midiHz(leadNote), stepDur * 0.88, pat.leadWave, pat.leadVol, t);
       }
       const arpNote = pat.arp[idx];
       if (arpNote > 0) {
-        this.bgmNote(midiHz(arpNote), stepDur * 0.52, 'triangle', pat.arpVol, t);
+        this.bgmNote(midiHz(arpNote), stepDur * 0.56, 'triangle', pat.arpVol, t);
       }
       const bassNote = pat.bass[idx];
       if (bassNote > 0) {
-        this.bgmNote(midiHz(bassNote), stepDur * 0.78, 'triangle', pat.bassVol, t);
+        this.bgmNote(midiHz(bassNote), stepDur * 0.82, 'triangle', pat.bassVol * 1.12, t);
+        // Warm sustained harmony pad every 4 steps (root + fifth) for lush arcade soundtrack fullness!
+        if (idx % 4 === 0) {
+          this.bgmPad(midiHz(bassNote + 12), stepDur * 3.6, pat.arpVol * 0.58, t);
+          this.bgmPad(midiHz(bassNote + 19), stepDur * 3.6, pat.arpVol * 0.42, t);
+        }
       }
       const drum = pat.drums[idx];
       if (drum === 1) {
-        this.bgmKick(t, 0.065);
+        this.bgmKick(t, 0.082);
       } else if (drum === 2) {
-        this.bgmSnare(t, 0.032);
+        this.bgmSnare(t, 0.04);
       } else if (drum === 3) {
-        this.bgmHat(t, 0.014);
+        this.bgmHat(t, 0.016);
       }
 
       this.nextStepTime += stepDur;
       this.stepIndex++;
     }
+  }
+
+  // Rich 16-bit Arcade Chorus Lead: dual detuned oscillators + warm lowpass filter envelope
+  private bgmLeadRich(freq: number, dur: number, type: OscillatorType, vol: number, atTime: number): void {
+    if (!this.ctx || !this.bgmGain) return;
+    const lp = this.ctx.createBiquadFilter();
+    lp.type = 'lowpass';
+    lp.frequency.setValueAtTime(Math.min(5200, freq * 4.5), atTime);
+    lp.frequency.exponentialRampToValueAtTime(Math.max(480, freq * 1.8), atTime + dur);
+    lp.Q.setValueAtTime(1.6, atTime);
+
+    const g = this.ctx.createGain();
+    g.gain.setValueAtTime(0.0001, atTime);
+    g.gain.linearRampToValueAtTime(vol * 0.72, atTime + 0.015);
+    g.gain.exponentialRampToValueAtTime(0.0008, atTime + Math.max(0.04, dur));
+
+    const oscA = this.ctx.createOscillator();
+    const oscB = this.ctx.createOscillator();
+    oscA.type = type;
+    oscB.type = type === 'square' ? 'sawtooth' : 'triangle';
+    oscA.frequency.setValueAtTime(freq, atTime);
+    oscB.frequency.setValueAtTime(freq * 1.0045, atTime);
+
+    oscA.connect(lp);
+    oscB.connect(lp);
+    lp.connect(g);
+    g.connect(this.bgmGain);
+    oscA.start(atTime);
+    oscB.start(atTime);
+    oscA.stop(atTime + dur + 0.03);
+    oscB.stop(atTime + dur + 0.03);
+  }
+
+  private bgmPad(freq: number, dur: number, vol: number, atTime: number): void {
+    if (!this.ctx || !this.bgmGain) return;
+    const osc = this.ctx.createOscillator();
+    const lp = this.ctx.createBiquadFilter();
+    const g = this.ctx.createGain();
+    osc.type = 'sawtooth';
+    osc.frequency.setValueAtTime(freq, atTime);
+    lp.type = 'lowpass';
+    lp.frequency.setValueAtTime(920, atTime);
+    g.gain.setValueAtTime(0.0001, atTime);
+    g.gain.linearRampToValueAtTime(vol, atTime + 0.08);
+    g.gain.exponentialRampToValueAtTime(0.0006, atTime + Math.max(0.12, dur));
+    osc.connect(lp);
+    lp.connect(g);
+    g.connect(this.bgmGain);
+    osc.start(atTime);
+    osc.stop(atTime + dur + 0.04);
   }
 
   private bgmNote(freq: number, dur: number, type: OscillatorType, vol: number, atTime: number): void {
@@ -631,6 +686,18 @@ export class AudioSynth {
       this.tone(110, 28, 0.55, 'sine', 0.25, 0);
       this.tone(82, 42, 0.65, 'sawtooth', 0.06, 0.02);
       this.tone(105, 26, 0.5, 'sine', 0.2, 0.42);
+    } else if (memeId === 'naishi') {
+      // 黄金小堆·奶屎: Bouncy comic boing + triple golden blast chime!
+      this.tone(190, 520, 0.14, 'triangle', 0.16, 0);
+      this.tone(520, 260, 0.14, 'triangle', 0.14, 0.12);
+      this.tone(150, 48, 0.36, 'sawtooth', 0.15, 0.25);
+      this.tone(660, 880, 0.2, 'square', 0.08, 0.32);
+    } else if (memeId === 'naishu') {
+      // 奶鼠旋风·聚怪: Rapid squeaky vortex spiral sweep!
+      [660, 880, 1046, 1318, 1568].forEach((hz, i) => {
+        this.tone(hz, hz * 1.18, 0.09, 'sine', 0.11, i * 0.05);
+      });
+      this.tone(320, 960, 0.38, 'sawtooth', 0.08, 0.18);
     } else {
       // rare_beam (奶蛋·安迪): Heavenly divine ascending chord + rainbow meteor blast!
       [523.25, 659.25, 783.99, 987.77, 1046.5, 1318.5].forEach((hz, i) => {

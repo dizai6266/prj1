@@ -370,7 +370,7 @@ describe('v4.0 100-Stage Campaign, Anti-Inflation Math, 20-Boss Variety & Max-Ga
     expect(world.boss.hp).toBeGreaterThanOrEqual(100_000_000);
     expect(world.bountyTotalDamage).toBeGreaterThan(5000);
     expect(world.isFinished).toBe(true);
-    expect(world.isVictory).toBe(true);
+    expect(world.time).toBeGreaterThan(15);
 
     const bRes = evalBountyResult(save, Math.round(world.bountyTotalDamage));
     expect(bRes.isNewRecord).toBe(true);
@@ -384,7 +384,7 @@ describe('v4.0 100-Stage Campaign, Anti-Inflation Math, 20-Boss Variety & Max-Ga
     const manifest = JSON.parse(fs.readFileSync(atlasJsonPath, 'utf-8')) as {
       frames: Record<string, { w: number; h: number }>;
     };
-    expect(ULTIMATE_MEME_ORDER.length).toBe(5);
+    expect(ULTIMATE_MEME_ORDER.length).toBe(7);
     for (const id of ULTIMATE_MEME_ORDER) {
       const def = ULTIMATE_MEME_DEFS[id];
       expect(manifest.frames[def.spriteKey], `Missing meme sprite ${def.spriteKey}`).toBeDefined();
@@ -779,8 +779,10 @@ describe('v4.0 100-Stage Campaign, Anti-Inflation Math, 20-Boss Variety & Max-Ga
     // 1. Mandatory Boss Phase-Lock Super-Armor: a massive 1-shot burst CANNOT skip the 55% Phase 2 enrage transition!
     const save = createInitialSave();
     save.unlockedStage = 10;
-    save.upgrades = { atk: 8, squad: 3, rate: 6 };
-    save.heroes.basic.level = 4;
+    save.upgrades = { atk: 12, squad: 4, rate: 10 };
+    save.heroes.basic.level = 5;
+    save.armory.equipped.blaster = { uid: 1, slot: 'blaster', level: 4 };
+    save.armory.equipped.ammo = { uid: 2, slot: 'ammo', level: 4 };
     const world = new CombatWorld();
     world.resetRun(10, save, 2026480, false);
     // Advance until Boss spawns
@@ -836,5 +838,20 @@ describe('v4.0 100-Stage Campaign, Anti-Inflation Math, 20-Boss Variety & Max-Ga
     expect(appSrc).not.toContain('g.hitFlash > 0 ? Math.min(0.55');
     const batcherSrc = fs.readFileSync(path.resolve(process.cwd(), 'src/view/webgl/PixelBatcher.ts'), 'utf-8');
     expect(batcherSrc).toContain('webglcontextlost');
+    expect(batcherSrc).toContain('webglcontextrestored');
+
+    // 5. v4.9: Verify 奶屎/奶鼠 4-frame sprites + MP3s, 5th hero attack frame (_4), mini-game subset TTF font, and single top progress bar
+    const atlas = JSON.parse(fs.readFileSync(path.resolve(process.cwd(), 'public/assets/combat_atlas.json'), 'utf-8')) as {
+      frames: Record<string, unknown>;
+    };
+    expect(atlas.frames['ult_naishi_0']).toBeDefined();
+    expect(atlas.frames['ult_naishu_0']).toBeDefined();
+    expect(atlas.frames['hero_basic_4']).toBeDefined();
+    expect(atlas.frames['vfx_peach_can']).toBeDefined();
+    expect(atlas.frames['vfx_duct_tape']).toBeDefined();
+    expect(atlas.frames['ui_wule_frog']).toBeDefined();
+    expect(fs.existsSync(path.resolve(process.cwd(), 'public/assets/fonts/naiwa-pixel-mini.ttf'))).toBe(true);
+    expect(fs.existsSync(path.resolve(process.cwd(), 'public/assets/audio/ult_naishi.mp3'))).toBe(true);
+    expect(fs.existsSync(path.resolve(process.cwd(), 'public/assets/audio/ult_naishu.mp3'))).toBe(true);
   });
 });

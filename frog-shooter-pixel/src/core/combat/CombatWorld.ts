@@ -36,6 +36,7 @@ import { Mulberry32 } from '../math/Mulberry32';
 import { DualLaneBuckets } from '../spatial/DualLaneBuckets';
 import {
   createEmptyPickedSkills,
+  hasComboEvo,
   resetPickedSkills,
   ROGUE_SKILL_ORDER,
   RogueSkillId
@@ -143,6 +144,7 @@ export interface MonsterSlot {
   hitFlash: number;
   burnTimer: number;
   chillTimer: number;
+  laughTimer: number;
   // v4.7 Villain Attack Variety: ranged casters, homing orbs, lock-on dash chargers!
   attackTimer: number;
   dashState: 0 | 1 | 2;
@@ -372,6 +374,12 @@ export class CombatWorld {
   public memeUltAftershockTimer = 0;
   public memeUltBossDmgBudget = 0;
   public bossVictoryDelayTimer = 0;
+  // v4.9 《奶蛙学》Core Mechanics: Chromatic 4-Mode Stance, Boss Duct-Tape Silence, Peach Can Drops!
+  public activeMode: 'none' | 'calm' | 'rage' | 'angel' | 'devil' = 'none';
+  public activeModeTimer = 0;
+  public bossSilenceTimer = 0;
+  public tapeSilenceCooldown = 0;
+  public peachCanCount = 0;
 
   public readonly bullets: BulletSlot[] = [];
   public activeBulletCount = 0;
@@ -468,6 +476,7 @@ export class CombatWorld {
         hitFlash: 0,
         burnTimer: 0,
         chillTimer: 0,
+        laughTimer: 0,
         attackTimer: 2.2,
         dashState: 0,
         dashTimer: 0,
@@ -677,6 +686,11 @@ export class CombatWorld {
     this.memeUltAftershockTimer = 0;
     this.memeUltBossDmgBudget = 0;
     this.bossVictoryDelayTimer = 0;
+    this.activeMode = 'none';
+    this.activeModeTimer = 0;
+    this.bossSilenceTimer = 0;
+    this.tapeSilenceCooldown = 0;
+    this.peachCanCount = 0;
 
     for (const b of this.bullets) b.active = false;
     this.activeBulletCount = 0;
@@ -771,18 +785,25 @@ export class CombatWorld {
 
   private applyBossDamage(rawAmount: number): number {
     if (!this.boss.active || this.boss.hp <= 0 || rawAmount <= 0) return 0;
-    // Commercial Boss Phase-Lock Super-Armor: takes 10% chip damage during 0.9s enrage roar!
+    // Commercial Boss Phase-Lock Super-Armor: takes 10% chip damage during enrage roar, and NEVER bypasses phase locks!
     const effRaw = this.boss.phaseArmorTimer > 0 ? rawAmount * 0.1 : rawAmount;
     let dealt = Math.max(0, Math.min(this.boss.hp, effRaw));
 
-    // Mandatory Phase-Lock Gate (prevents over-geared squads from skipping Phase 2 in 2 seconds!)
-    if (!this.isBountyMode && this.boss.phaseArmorTimer <= 0) {
+    // Mandatory Phase-Lock Gate (prevents over-geared squads from skipping Phase 2/3 even during active super-armor!)
+    if (!this.isBountyMode) {
       const bCfg = ConfigRegistry.bundle.bosses[this.boss.bossId];
       const isDark = bCfg.bossTier === 'dark_hero';
       const ch = Math.max(1, Math.min(10, Math.ceil((this.stage.id >= 9000 ? this.save.unlockedStage : this.stage.id) / 10)));
       const hasFirstLock = isDark || ch >= 3;
       const hasSecondLock = isDark && ch >= 8;
-      if (hasFirstLock && this.boss.phaseLocksTriggered === 0) {
+      if (this.boss.phaseArmorTimer > 0) {
+        // Active super-armor floor prevents chip damage from skipping the next phase threshold or killing mid-roar
+        const floorPct = this.boss.phaseLocksTriggered === 1 ? 0.45 : 0.18;
+        const floorHp = Math.max(1, Math.round(this.boss.maxHp * floorPct));
+        if (this.boss.hp - dealt < floorHp) {
+          dealt = Math.max(0, this.boss.hp - floorHp);
+        }
+      } else if (hasFirstLock && this.boss.phaseLocksTriggered === 0) {
         const lockHp = Math.max(1, Math.round(this.boss.maxHp * 0.55));
         if (this.boss.hp - dealt <= lockHp) {
           dealt = Math.max(0, this.boss.hp - lockHp);
@@ -1106,6 +1127,68 @@ export class CombatWorld {
           this.events.push('ENTITY_DAMAGED', this.boss.x, this.boss.y, Math.round(bDmg), true, 'astro');
         }
       }
+    } else if (ultId === 'naishi') {
+      // 黄金小堆·奶屎: Drops 3 giant golden taunt totems that pull monsters in & blast them + grant shield!
+      if (waveIdx === 0) {
+        this.overdriveTimer = Math.max(this.overdriveTimer, 4.6 + gearOverdriveBonus);
+        if (this.shieldCharges < 3) {
+          this.shieldCharges = Math.min(3, this.shieldCharges + 1);
+          this.events.push('SHIELD_GAINED', this.squadX, this.squadY, this.shieldCharges, true, 'chef');
+        }
+      }
+      const totemX = ROAD_CENTER + (waveIdx - 1) * 92;
+      const totemY = 340 - (waveIdx % 2) * 58;
+      this.events.push('EXPLOSION', totemX, totemY, 155, true, 'chef');
+      for (const m of this.monsters) {
+        if (m.active && m.hp > 0) {
+          // Taunt-pull nearby monsters toward the golden totem!
+          m.x += (totemX - m.x) * 0.42;
+          m.y += (totemY - m.y) * 0.28;
+          const mDmg = baseUltDmg * 1.18 * (m.trait !== 'none' ? this.getEffectiveBossDmgMult() : 1.0);
+          this.recordLiveDamage(Math.min(m.hp, mDmg));
+          m.hp -= mDmg;
+          m.hitFlash = 0.18;
+          this.events.push('ENTITY_DAMAGED', m.x, m.y, Math.round(mDmg), true, 'chef');
+        }
+      }
+      if (this.boss.active && this.boss.hp > 0) {
+        const bDmg = capBossBurst(bossBaseUltDmg * 1.18 * this.getEffectiveBossDmgMult());
+        if (bDmg > 0) {
+          const dealt = this.applyBossDamage(bDmg);
+          this.boss.hitFlash = 0.18;
+          if (dealt > 0.5) this.events.push('ENTITY_DAMAGED', this.boss.x, this.boss.y, Math.round(dealt), true, 'chef');
+        }
+      }
+    } else if (ultId === 'naishu') {
+      // 奶鼠旋风·聚怪: 5 spinning Milk Rats vortex-pull all monsters into the center & shred them!
+      if (waveIdx === 0) {
+        this.memeUltFreezeTimer = 2.6 + ultLvOverdriveBonus * 0.35;
+        this.overdriveTimer = Math.max(this.overdriveTimer, 4.8 + gearOverdriveBonus);
+      }
+      const vortexX = ROAD_CENTER;
+      const vortexY = 330;
+      this.events.push('AOE_RING', vortexX, vortexY, 190, true, 'astro');
+      for (const m of this.monsters) {
+        if (m.active && m.hp > 0) {
+          m.x += (vortexX - m.x) * 0.65;
+          m.y += (vortexY - m.y) * 0.48;
+          m.laughTimer = Math.max(m.laughTimer, 1.8);
+          const mDmg = baseUltDmg * 1.24 * (m.trait !== 'none' ? this.getEffectiveBossDmgMult() : 1.0);
+          this.recordLiveDamage(Math.min(m.hp, mDmg));
+          m.hp -= mDmg;
+          m.hitFlash = 0.18;
+          this.events.push('ENTITY_DAMAGED', m.x, m.y, Math.round(mDmg), true, 'astro');
+        }
+      }
+      if (this.boss.active && this.boss.hp > 0) {
+        const bDmg = capBossBurst(bossBaseUltDmg * 1.24 * this.getEffectiveBossDmgMult());
+        if (bDmg > 0) {
+          const dealt = this.applyBossDamage(bDmg);
+          this.boss.hitFlash = 0.18;
+          this.boss.chillTimer = Math.max(this.boss.chillTimer, 3.2);
+          if (dealt > 0.5) this.events.push('ENTITY_DAMAGED', this.boss.x, this.boss.y, Math.round(dealt), true, 'astro');
+        }
+      }
     } else {
       if (waveIdx === 0) {
         this.overdriveTimer = Math.max(this.overdriveTimer, 6.0 + gearOverdriveBonus);
@@ -1395,7 +1478,20 @@ export class CombatWorld {
       if (!slot.active) {
         const cx = this.laneCenterX(lane);
         const x = Math.max(ROAD_LEFT + 22, Math.min(ROAD_RIGHT - 22, cx + xOffset));
-        const hp = Math.max(1, Math.round(exactHp * this.tuners.monsterHpMult));
+        const effStg = this.stage.id >= 9000 ? this.save.unlockedStage : this.stage.id;
+        const ch = Math.max(1, Math.min(10, Math.ceil(effStg / 10)));
+        // v4.9 3x-5x Hardcore Difficulty Lift: minions & elites genuinely pressure the squad instead of vaporizing in 0.1s!
+        const mobTankBoost =
+          this.stage.id >= 9000
+            ? 1.55 + (ch - 1) * 0.18
+            : effStg === 1
+              ? 1.45
+              : effStg <= 4
+                ? 2.25
+                : effStg <= 10
+                  ? 3.05
+                  : Math.min(5.2, 3.25 + (ch - 2) * 0.24);
+        const hp = Math.max(1, Math.round(exactHp * this.tuners.monsterHpMult * mobTankBoost));
         const baseDrop = Math.max(1, Math.round(spec.coins * 0.45 * stageCoinUnit));
         const rawCoinDrop =
           trait === 'treasure'
@@ -1414,13 +1510,14 @@ export class CombatWorld {
         slot.y = y;
         slot.hp = hp;
         slot.maxHp = hp;
-        slot.speed = spec.speed;
+        slot.speed = spec.speed * (ch >= 2 ? 1.09 : 1.0);
         slot.radius = spec.radius;
         slot.coins = coinDrop;
         slot.hitFlash = 0;
         slot.burnTimer = 0;
         slot.chillTimer = 0;
-        slot.attackTimer = 1.4 + this.rng.nextFloat() * 1.4;
+        slot.laughTimer = 0;
+        slot.attackTimer = 1.15 + this.rng.nextFloat() * 1.15;
         slot.dashState = 0;
         slot.dashTimer = 0;
         slot.dashVx = 0;
@@ -1463,6 +1560,7 @@ export class CombatWorld {
         slot.hitFlash = 0.06;
         slot.burnTimer = 0;
         slot.chillTimer = 0;
+        slot.laughTimer = 0;
         return;
       }
     }
@@ -1665,17 +1763,16 @@ export class CombatWorld {
             Math.min(10, Math.ceil((this.stage.id >= 9000 ? this.save.unlockedStage : this.stage.id) / 10))
           );
       const isDark = bCfg.bossTier === 'dark_hero';
-      // Commercial 10-22s Boss TTK curve: prevents early 4-5s melts while keeping Ch.8-10 tough yet fair!
-      const endgameArmor = chapter >= 9 ? (chapter - 8) * 0.34 : 0;
+      // v4.9 3x-5x Commercial Difficulty Curve: forces real upgrades, smart gate routing & bullet-hell dodging!
       const bossTankBoost = this.isBountyMode
         ? 1.0
         : this.stage.id === 1
-          ? 1.25
+          ? 1.35
           : this.stage.id <= 4
-            ? 1.48
+            ? 2.05
             : isDark
-              ? Math.min(3.35, 1.95 + (chapter - 1) * 0.08 + endgameArmor)
-              : Math.min(2.75, 1.65 + (chapter - 1) * 0.07 + endgameArmor * 0.8);
+              ? Math.min(5.6, 3.1 + (chapter - 1) * 0.27)
+              : Math.min(4.7, 2.65 + (chapter - 1) * 0.22);
       const hp = this.isBountyMode
         ? 999_999_999
         : Math.max(100, Math.round(this.stage.bossHp * this.tuners.bossHpMult * bossTankBoost));
@@ -2044,10 +2141,16 @@ export class CombatWorld {
   ): void {
     let finalDmg = dmg;
     if (target.chillTimer > 0 && this.rogueFrostStacks > 0) {
-      finalDmg *= 1 + Math.min(0.55, 0.22 * this.rogueFrostStacks);
+      const blizBonus = hasComboEvo(this.pickedSkills, 'blizzard') ? 0.25 : 0;
+      finalDmg *= 1 + Math.min(0.8, 0.22 * this.rogueFrostStacks + blizBonus);
     }
     if (this.gearBonuses.frostDuration > 0 || this.rogueFrostStacks > 0 || kind === 'astro') {
       target.chillTimer = Math.max(target.chillTimer, Math.max(kind === 'astro' ? 2.1 : 1.8, this.gearBonuses.frostDuration));
+    }
+    // 《奶国杀》大笑传染源组合超武: 26% 概率感染怪物原地抱肚狂笑 2.2s 并传染周围怪物！
+    if (isMonster && hasComboEvo(this.pickedSkills, 'laugh_plague') && this.rng.nextFloat() < 0.26) {
+      const mSlot = target as MonsterSlot;
+      mSlot.laughTimer = Math.max(mSlot.laughTimer || 0, 2.2);
     }
 
     if (isMonster) {
@@ -2075,6 +2178,7 @@ export class CombatWorld {
 
     const triggerThunder =
       kind === 'wizard' ||
+      hasComboEvo(this.pickedSkills, 'thunder_lance') ||
       (this.rogueThunderStacks > 0 && this.rng.nextFloat() < Math.min(0.78, 0.3 * this.rogueThunderStacks));
 
     if (kind === 'devil' || kind === 'astro') {
@@ -2272,6 +2376,21 @@ export class CombatWorld {
     if (this.memeUltCutinTimer > 0) this.memeUltCutinTimer = Math.max(0, this.memeUltCutinTimer - dt);
     if (this.memeUltWaveTimer > 0) this.memeUltWaveTimer = Math.max(0, this.memeUltWaveTimer - dt);
     if (this.memeUltFreezeTimer > 0) this.memeUltFreezeTimer = Math.max(0, this.memeUltFreezeTimer - dt);
+    if (this.activeModeTimer > 0) {
+      this.activeModeTimer = Math.max(0, this.activeModeTimer - dt);
+      if (this.activeModeTimer <= 0) this.activeMode = 'none';
+    }
+    if (this.bossSilenceTimer > 0) {
+      this.bossSilenceTimer = Math.max(0, this.bossSilenceTimer - dt);
+    }
+    if (this.tapeSilenceCooldown > 0) {
+      this.tapeSilenceCooldown = Math.max(0, this.tapeSilenceCooldown - dt);
+    } else if (this.boss.active && this.boss.hp > 0 && hasComboEvo(this.pickedSkills, 'tape_silence')) {
+      this.bossSilenceTimer = 2.6;
+      this.tapeSilenceCooldown = 8.5;
+      this.boss.telegraphTimer = 0;
+      this.events.push('GATE_UPGRADED', this.boss.x, this.boss.y - 36, 0, true, 'agent', '银胶带沉默 2.6s!');
+    }
 
     // Hold victory screen briefly so Boss shatter explosion & Ultimate climax finish cleanly!
     if (this.bossVictoryDelayTimer > 0) {
@@ -2790,6 +2909,22 @@ export class CombatWorld {
       if (this.memeUltFreezeTimer > 0) {
         moveMult *= this.activeUltimateId === 'glance' ? 0.12 : 0.35;
       }
+      if (m.laughTimer > 0) {
+        m.laughTimer = Math.max(0, m.laughTimer - dt);
+        moveMult *= 0.08;
+        // Spread laugh contagion to nearby uninfected monsters within 72px!
+        if (m.laughTimer > 0.6) {
+          for (let oi = 0; oi < this.monsters.length; oi++) {
+            const other = this.monsters[oi];
+            if (!other.active || other.id === m.id || other.laughTimer > 0.4) continue;
+            const dx = other.x - m.x;
+            const dy = other.y - m.y;
+            if (dx * dx + dy * dy <= 72 * 72) {
+              other.laughTimer = 1.6;
+            }
+          }
+        }
+      }
 
       // Archetype C: Lock-on Dash Chargers (beetle / monkey_imp, active from Stage 2+)
       const isDasher = (m.type === 'beetle' || m.type === 'monkey_imp') && !m.isSplitChild && effStage >= 2;
@@ -3053,34 +3188,36 @@ export class CombatWorld {
           bs.vx = -Math.abs(bs.vx);
         }
 
-        bs.summonTimer -= dt * atkMult;
-        if (bs.summonTimer <= 0) {
-          bs.summonTimer = bCfg.summonInterval;
-          const lane: 0 | 1 = this.rng.nextFloat() < 0.5 ? 0 : 1;
-          const sumCnt = bCfg.summonCount + (bs.enraged ? 1 : 0);
-          for (let s = 0; s < sumCnt; s++) {
-            this.spawnMonster(
-              bCfg.summonType,
-              lane,
-              this.stage.summonHp,
-              (s - (sumCnt - 1) * 0.5) * 30,
-              bs.y + 34
-            );
+        if (this.bossSilenceTimer <= 0) {
+          bs.summonTimer -= dt * atkMult;
+          if (bs.summonTimer <= 0) {
+            bs.summonTimer = bCfg.summonInterval;
+            const lane: 0 | 1 = this.rng.nextFloat() < 0.5 ? 0 : 1;
+            const sumCnt = bCfg.summonCount + (bs.enraged ? 1 : 0);
+            for (let s = 0; s < sumCnt; s++) {
+              this.spawnMonster(
+                bCfg.summonType,
+                lane,
+                this.stage.summonHp,
+                (s - (sumCnt - 1) * 0.5) * 30,
+                bs.y + 34
+              );
+            }
           }
-        }
 
-        if (bs.telegraphTimer > 0) {
-          bs.telegraphTimer -= dt;
-          if (bs.telegraphTimer <= 0) {
-            this.executeBossAttack(bs, bCfg.projSpeed);
-          }
-        } else {
-          bs.attackTimer -= dt * atkMult;
-          if (bs.attackTimer <= 0) {
-            bs.attackTimer = bCfg.attackInterval;
-            bs.telegraphTimer = bCfg.telegraphSec;
-            bs.aimX = this.squadX;
-            bs.aimY = this.squadY;
+          if (bs.telegraphTimer > 0) {
+            bs.telegraphTimer -= dt;
+            if (bs.telegraphTimer <= 0) {
+              this.executeBossAttack(bs, bCfg.projSpeed);
+            }
+          } else {
+            bs.attackTimer -= dt * atkMult;
+            if (bs.attackTimer <= 0) {
+              bs.attackTimer = bCfg.attackInterval;
+              bs.telegraphTimer = bCfg.telegraphSec;
+              bs.aimX = this.squadX;
+              bs.aimY = this.squadY;
+            }
           }
         }
       }
@@ -3855,6 +3992,8 @@ export class CombatWorld {
         res.promoted > 0
           ? `军团觉醒：${res.promoted}只晋升${hName} · 百变伤+20%`
           : `王牌全员强化：${hName}+2 · 百变伤+25%`;
+      this.activeMode = 'angel';
+      this.activeModeTimer = 8.0;
       this.events.push('AOE_RING', this.squadX, this.squadY, 120, true, g.heroType);
     } else if (g.kind === 'add_frog') {
       if (g.value > 0) {
@@ -3894,8 +4033,10 @@ export class CombatWorld {
       const addS = Math.max(1, Math.round(g.value));
       this.shieldCharges = Math.min(3, this.shieldCharges + addS);
       this.runAtkMult += 0.12;
+      this.activeMode = 'calm';
+      this.activeModeTimer = 8.0;
       this.events.push('SHIELD_GAINED', this.squadX, this.squadY, this.shieldCharges, true, 'angel');
-      label = `圣盾 +${addS}层 · 火力+12%`;
+      label = `平静模式 · 圣盾+${addS} 弹幕减速`;
     } else if (g.kind === 'ult_charge') {
       const pct = Math.max(25, Math.round(g.value));
       this.ultCharge = Math.min(100, this.ultCharge + pct);
@@ -3904,16 +4045,20 @@ export class CombatWorld {
     } else if (g.kind === 'boss_slayer') {
       const pct = Math.max(15, Math.round(g.value));
       this.runBossSlayerMult = Number((this.runBossSlayerMult + pct / 100).toFixed(3));
-      label = `魔王破甲 +${pct}%`;
+      this.activeMode = 'devil';
+      this.activeModeTimer = 8.0;
+      label = `恶魔模式 · 魔王破甲 +${pct}%`;
     } else if (g.kind === 'frenzy') {
       const pct = Math.max(15, Math.round(g.value));
       this.runFinalDmgMult = Number((this.runFinalDmgMult * (1 + pct / 100)).toFixed(3));
-      if (!g.isMaxed && this.totalFrogCount > 3) {
-        const sac = Math.max(1, Math.min(this.totalFrogCount - 2, Math.floor(this.totalFrogCount * 0.2)));
+      this.activeMode = 'rage';
+      this.activeModeTimer = 8.0;
+      if (!g.isMaxed && this.totalFrogCount >= 2) {
+        const sac = Math.max(1, Math.min(this.totalFrogCount - 1, Math.floor(this.totalFrogCount * 0.2)));
         this.removeFrogs(sac);
-        label = `狂暴终伤 +${pct}% (献祭-${sac}蛙)`;
+        label = `愤怒模式 · 火力+${pct}% (-${sac}蛙)`;
       } else {
-        label = `无损狂暴！终伤独立 ×${(1 + pct / 100).toFixed(2)}`;
+        label = `无损愤怒模式 · 火力+${pct}%`;
       }
     }
 
@@ -3923,6 +4068,14 @@ export class CombatWorld {
   private grantBarrelReward(br: BarrelSlot): void {
     const coinBonus = Math.max(3, Math.round(3.5 * this.getStageCoinUnit() * this.lineupSynergy.coinMult));
     this.runCoins += coinBonus;
+    // 《奶蛙学》黄桃罐头惊喜彩蛋掉落（38% 概率：+1 护盾 + 额外金币喷泉！）
+    if (this.rng.nextFloat() < 0.38) {
+      this.peachCanCount++;
+      this.shieldCharges = Math.min(3, this.shieldCharges + 1);
+      const peachCoins = Math.max(8, Math.round(8 * this.getStageCoinUnit()));
+      this.runCoins += peachCoins;
+      this.events.push('GATE_UPGRADED', br.x, br.y, peachCoins, true, 'angel', '黄桃罐头! 护盾+1 暴富!');
+    }
 
     const rw = br.reward;
     let heroId: HeroId = 'basic';

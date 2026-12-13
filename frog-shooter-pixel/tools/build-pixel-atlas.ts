@@ -418,7 +418,24 @@ function processChromaPng(
     }
   }
 
-  return [c0, c1, c2, c3].map((core, idx) => {
+  // Frame 4: Expressive Firing / Weapon-Thrust Action Frame (upper torso & weapon arms lunge UP 2px + wider stance!)
+  const c4 = createBlank(`${baseName}_4`, padW, padH);
+  for (let y = 0; y < padH; y++) {
+    for (let x = 0; x < padW; x++) {
+      if (y < armBandTop) {
+        copyPxFromBase(c4, x, y, x, y + 1);
+      } else if (y < legSplitY) {
+        const thrustX = x < midX - 4 ? x + 2 : x > midX + 4 ? x - 2 : x;
+        const thrustY = (x < midX - 4 || x > midX + 4) ? y + 3 : y + 1;
+        copyPxFromBase(c4, x, y, thrustX, thrustY);
+      } else {
+        const stanceX = x < midX ? x + 1 : x - 1;
+        copyPxFromBase(c4, x, y, stanceX, y);
+      }
+    }
+  }
+
+  return [c0, c1, c2, c3, c4].map((core, idx) => {
     const out = apply1pxOutline(core, '#181425');
     out.name = `${baseName}_${idx}`;
     return out;
@@ -954,6 +971,156 @@ function buildAuthenticMemeUltGifs(rawDir: string): RawSprite[] {
       out.push(outlined);
     });
   }
+
+  // 6) ult_naishi_0..3: Authentic User-Uploaded 奶屎 / 黄金小堆 4-Frame Bouncy Golden Swirl GIF (meme_orig_naishi.png)
+  const naishiPath = path.join(rawDir, 'meme_orig_naishi.png');
+  if (fs.existsSync(naishiPath)) {
+    const png = PNG.sync.read(fs.readFileSync(naishiPath));
+    const mask = extractWhiteBgForegroundMask(png.width, png.height, png.data);
+    const bounds = findMaskBounds(png.width, png.height, mask);
+    const poses = [
+      { zoom: 0.92, dx: 0, dy: 0, flipX: false },
+      { zoom: 0.98, dx: -1, dy: 2, flipX: false },
+      { zoom: 0.94, dx: 0, dy: -2, flipX: true },
+      { zoom: 0.98, dx: 1, dy: 2, flipX: true }
+    ];
+    poses.forEach((p, idx) => {
+      const f = sampleMaskedPngFrame(png, mask, bounds, `ult_naishi_${idx}`, box, box, {
+        zoom: p.zoom,
+        dx: p.dx,
+        dy: p.dy,
+        flipX: p.flipX,
+        anchorBottom: true
+      });
+      const glint = hexToRgba(idx % 2 === 0 ? '#FEF08A' : '#FFFFFF');
+      setPx(f, 8 + idx * 2, 7, glint);
+      setPx(f, box - 8 - idx * 2, 10, glint);
+      const outlined = apply1pxOutline(f, '#181425');
+      outlined.name = `ult_naishi_${idx}`;
+      out.push(outlined);
+    });
+  }
+
+  // 7) ult_naishu_0..3: Authentic User-Uploaded 奶鼠 4-Frame Vortex Wave GIF (meme_orig_naishu.png)
+  const naishuPath = path.join(rawDir, 'meme_orig_naishu.png');
+  if (fs.existsSync(naishuPath)) {
+    const png = PNG.sync.read(fs.readFileSync(naishuPath));
+    const mask = extractWhiteBgForegroundMask(png.width, png.height, png.data);
+    const bounds = findMaskBounds(png.width, png.height, mask);
+    const poses = [
+      { zoom: 0.94, dx: 0, dy: 0, flipX: false },
+      { zoom: 0.98, dx: -2, dy: -2, flipX: false },
+      { zoom: 0.94, dx: 0, dy: 0, flipX: true },
+      { zoom: 0.98, dx: 2, dy: -2, flipX: true }
+    ];
+    poses.forEach((p, idx) => {
+      const f = sampleMaskedPngFrame(png, mask, bounds, `ult_naishu_${idx}`, box, box, {
+        zoom: p.zoom,
+        dx: p.dx,
+        dy: p.dy,
+        flipX: p.flipX,
+        anchorBottom: true
+      });
+      if (idx % 2 === 1) drawImpactLines(f, idx === 1 ? 'left' : 'right', 14);
+      const outlined = apply1pxOutline(f, '#181425');
+      outlined.name = `ult_naishu_${idx}`;
+      out.push(outlined);
+    });
+  }
+
+  // 8) v4.9 《奶蛙学》Iconic Pixel Props: 黄桃罐头 (vfx_peach_can), 银胶带沉默 (vfx_duct_tape), 「无了」吃瘪蛙 (ui_wule_frog)
+  out.push(
+    paintPixelGrid(
+      'vfx_peach_can',
+      [
+        '................',
+        '....SSSSSSSS....',
+        '...SWWWWWWWWS...',
+        '...SSCCCCCCSS...',
+        '..SCGGGGGGGGCS..',
+        '..SCGOOOOOOGCS..',
+        '..SCGOYYYYOGCS..',
+        '..SCGOYWWYOGCS..',
+        '..SCGOYYYYOGCS..',
+        '..SCGOOOOOOGCS..',
+        '..SCGGGGGGGGCS..',
+        '..SSCCCCCCCCSS..',
+        '...SSSSSSSSSS...',
+        '....DDDDDDDD....',
+        '................',
+        '................'
+      ],
+      {
+        W: '#FFFFFF',
+        S: '#CBD5E1',
+        D: '#64748B',
+        C: '#67E8F9',
+        G: '#FACC15',
+        O: '#FB923C',
+        Y: '#FEF08A'
+      }
+    )
+  );
+  out.push(
+    paintPixelGrid(
+      'vfx_duct_tape',
+      [
+        '................',
+        '................',
+        '................',
+        '..DDDDDDDDDDDD..',
+        '.DSSSSSSSSSSSSD.',
+        '.DSWWWWSSSSSSSD.',
+        '.DSSSSSWWWWSSSD.',
+        '.DSSSSSSSSSSSSD.',
+        '.DSSSWWWWSSSSSD.',
+        '.DSSSSSSSSSSSSD.',
+        '..DDDDDDDDDDDD..',
+        '................',
+        '................',
+        '................',
+        '................',
+        '................'
+      ],
+      {
+        W: '#FFFFFF',
+        S: '#CBD5E1',
+        D: '#475569'
+      }
+    )
+  );
+  out.push(
+    paintPixelGrid(
+      'ui_wule_frog',
+      [
+        '......YYYY......',
+        '....YYYYYYYY....',
+        '...YYGGGGGGYY...',
+        '..YYGWWGGWWGYY..',
+        '..YYGWKGGKWGYY..',
+        '..YYYYYYYYYYYY..',
+        '.BYYYYRRRRYYYYB.',
+        '.BYYYRRRRRRYYYB.',
+        '.BYYYYYYYYYYYYB.',
+        '..YYYYCCCCYYYY..',
+        '..YYYCCCCCCYYY..',
+        '..YYYCCCCCCYYY..',
+        '...YYYYYYYYYY...',
+        '...YYBB..BBYY...',
+        '...BBB....BBB...',
+        '................'
+      ],
+      {
+        Y: '#FACC15',
+        G: '#86EFAC',
+        W: '#FFFFFF',
+        K: '#0D0D12',
+        R: '#991B1B',
+        C: '#FFF9DB',
+        B: '#7A6B48'
+      }
+    )
+  );
 
   return out;
 }
@@ -5440,7 +5607,7 @@ function main() {
 
   const { png, manifest } = packAtlas(allSprites);
   // Alias `ult_<id>` -> `ult_<id>_0` with 0 extra texture pixels so static buttons & animated GIFs share one manifest!
-  for (const memeKey of ['ult_laugh', 'ult_boxing', 'ult_glance', 'ult_stare', 'ult_rare_beam']) {
+  for (const memeKey of ['ult_laugh', 'ult_boxing', 'ult_glance', 'ult_stare', 'ult_rare_beam', 'ult_naishi', 'ult_naishu']) {
     if (manifest.frames[`${memeKey}_0`]) {
       manifest.frames[memeKey] = manifest.frames[`${memeKey}_0`];
     }

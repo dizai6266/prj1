@@ -113,3 +113,61 @@ export function resetPickedSkills(target: Record<RogueSkillId, number>): void {
     target[ROGUE_SKILL_ORDER[i]] = 0;
   }
 }
+
+export type ComboEvoId = 'blizzard' | 'thunder_lance' | 'laugh_plague' | 'tape_silence';
+
+export interface ComboEvoDef {
+  id: ComboEvoId;
+  name: string;
+  pair: readonly [RogueSkillId, RogueSkillId];
+  desc: string;
+  accentHex: string;
+}
+
+export const COMBO_EVO_DEFS: readonly ComboEvoDef[] = [
+  {
+    id: 'blizzard',
+    name: '极寒暴风雪',
+    pair: ['frost_nova', 'multishot_fan'],
+    desc: '冰霜扇形弹幕翻倍 + 冻伤增伤额外 +25%',
+    accentHex: '#67E8F9'
+  },
+  {
+    id: 'thunder_lance',
+    name: '天雷贯通枪',
+    pair: ['chain_thunder', 'giant_pierce'],
+    desc: '穿透弹每次贯穿必劈连锁天雷',
+    accentHex: '#C084FC'
+  },
+  {
+    id: 'laugh_plague',
+    name: '大笑传染源',
+    pair: ['hyper_gatling', 'ricochet_plus'],
+    desc: '命中感染怪物原地捧腹狂笑2.2秒并连锁传染',
+    accentHex: '#FACC15'
+  },
+  {
+    id: 'tape_silence',
+    name: '银胶带沉默',
+    pair: ['emergency_squad', 'ult_overcharge'],
+    desc: '每8.5秒给Boss嘴贴银胶带沉默2.6秒打断弹幕',
+    accentHex: '#CBD5E1'
+  }
+];
+
+export function hasComboEvo(picked: Readonly<Record<RogueSkillId, number>>, id: ComboEvoId): boolean {
+  const def = COMBO_EVO_DEFS.find((c) => c.id === id);
+  if (!def) return false;
+  return (picked[def.pair[0]] ?? 0) > 0 && (picked[def.pair[1]] ?? 0) > 0;
+}
+
+export function getComboPartnerHint(
+  skillId: RogueSkillId,
+  picked: Readonly<Record<RogueSkillId, number>>
+): ComboEvoDef | null {
+  for (const c of COMBO_EVO_DEFS) {
+    if (c.pair[0] === skillId && (picked[c.pair[1]] ?? 0) > 0) return c;
+    if (c.pair[1] === skillId && (picked[c.pair[0]] ?? 0) > 0) return c;
+  }
+  return null;
+}

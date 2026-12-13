@@ -44,7 +44,7 @@ export class CombatEventBuffer {
   private readonly items: CombatEvent[];
   private count = 0;
 
-  constructor(capacity = 384) {
+  constructor(capacity = 1024) {
     this.items = new Array<CombatEvent>(capacity);
     for (let i = 0; i < capacity; i++) {
       this.items[i] = {
@@ -76,7 +76,12 @@ export class CombatEventBuffer {
     x2 = 0,
     y2 = 0
   ): void {
-    if (this.count >= this.items.length) return;
+    const isCritical =
+      kind === 'RUN_ENDED' || kind === 'BOSS_DEFEATED' || kind === 'BOSS_WARNING' || kind === 'BOSS_ENRAGED';
+    if (this.count >= this.items.length) {
+      if (!isCritical) return;
+      this.count = this.items.length - 1;
+    }
     const ev = this.items[this.count++];
     ev.kind = kind;
     ev.x = x;
