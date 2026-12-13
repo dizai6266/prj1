@@ -40,18 +40,13 @@ function sampleLogo(u, v) {
   return [Math.round(r), Math.round(g), Math.round(b)];
 }
 
-function insideRoundedRect(x, y, w, h, r, inset = 0) {
-  const rx0 = inset;
-  const ry0 = inset;
-  const rx1 = w - inset;
-  const ry1 = h - inset;
-  if (x < rx0 || x >= rx1 || y < ry0 || y >= ry1) return false;
-  const rad = Math.max(0, r - inset);
-  const cx = x < rx0 + rad ? rx0 + rad : x > rx1 - rad ? rx1 - rad : x;
-  const cy = y < ry0 + rad ? ry0 + rad : y > ry1 - rad ? ry1 - rad : y;
+function insideRoundedRect(x, y, w, h, r) {
+  if (x < 0 || x >= w || y < 0 || y >= h) return false;
+  const cx = x < r ? r : x > w - r ? w - r : x;
+  const cy = y < r ? r : y > h - r ? h - r : y;
   const dx = x - cx;
   const dy = y - cy;
-  return dx * dx + dy * dy <= rad * rad;
+  return dx * dx + dy * dy <= r * r;
 }
 
 function renderIcon(size, mode) {
@@ -59,16 +54,15 @@ function renderIcon(size, mode) {
   const cx = size / 2;
   const cy = size / 2;
   const cornerR = size * 0.22;
-  const borderW = Math.max(1, Math.round(size * 0.025));
-  const rimCol = [34, 211, 238]; // crisp subtle cyan rim on square/round legacy icons
-  const edgeBg = [18, 27, 58];   // #121B3A matching ic_launcher_background.xml
+  const edgeBg = [18, 27, 58]; // #121B3A matching ic_launcher_background.xml
 
   if (mode === 'foreground') {
-    // Android Adaptive Icon foreground (108dp canvas; center 72dp = 66.7% is safe visible circle/squircle).
-    // Frame the Big-Head Agent Naiwa at 82% inset so head + sunglasses + red tie fill the icon boldly with 0 clipping!
-    const innerSpan = size * 0.82;
+    // Android Adaptive Icon foreground (108dp canvas; center 72dp = 66.7% is visible circle/squircle safe zone).
+    // Frame Big-Head Agent Naiwa cleanly at 68% inset so full head + sunglasses + white collar + red tie
+    // sit inside EVERY launcher mask (circle, squircle, rounded-square) with zero clipping!
+    const innerSpan = size * 0.68;
     const offX = (size - innerSpan) * 0.5;
-    const offY = (size - innerSpan) * 0.5;
+    const offY = (size - innerSpan) * 0.49;
     for (let y = 0; y < size; y++) {
       for (let x = 0; x < size; x++) {
         const di = (y * size + x) * 4;
@@ -81,10 +75,10 @@ function renderIcon(size, mode) {
           png.data[di + 2] = b;
           png.data[di + 3] = 255;
         } else {
-          // Seamless clamped edge blend into adaptive background
+          // Smooth radial edge bleed out to 108dp edges (zero dark box seam on any launcher shape!)
           const cu = Math.max(0, Math.min(1, u));
           const cv = Math.max(0, Math.min(1, v));
-          const distOut = Math.min(1, Math.hypot(u - cu, v - cv) * 8);
+          const distOut = Math.min(1, Math.hypot(u - cu, v - cv) * 3.5);
           const [r, g, b] = sampleLogo(cu, cv);
           png.data[di] = Math.round(r * (1 - distOut) + edgeBg[0] * distOut);
           png.data[di + 1] = Math.round(g * (1 - distOut) + edgeBg[1] * distOut);
@@ -96,38 +90,26 @@ function renderIcon(size, mode) {
     return PNG.sync.write(png);
   }
 
-  const circleR = size * 0.49;
+  const circleR = size * 0.5;
   for (let y = 0; y < size; y++) {
     for (let x = 0; x < size; x++) {
       const px = x + 0.5;
       const py = y + 0.5;
       let inside = false;
-      let inner = false;
       if (mode === 'full') {
         inside = true;
-        inner = true;
-      } else if (mode === 'square') {
-        inside = insideRoundedRect(px, py, size, size, cornerR, size * 0.015);
-        inner = insideRoundedRect(px, py, size, size, cornerR, size * 0.015 + borderW);
+      } else if (mode === 'rounded') {
+        inside = insideRoundedRect(px, py, size, size, cornerR);
       } else if (mode === 'round') {
-        const dist = Math.hypot(px - cx, py - cy);
-        inside = dist <= circleR;
-        inner = dist <= circleR - borderW;
+        inside = Math.hypot(px - cx, py - cy) <= circleR;
       }
       if (!inside) continue;
       const di = (y * size + x) * 4;
-      if (!inner) {
-        png.data[di] = rimCol[0];
-        png.data[di + 1] = rimCol[1];
-        png.data[di + 2] = rimCol[2];
-        png.data[di + 3] = 255;
-      } else {
-        const [r, g, b] = sampleLogo(px / size, py / size);
-        png.data[di] = r;
-        png.data[di + 1] = g;
-        png.data[di + 2] = b;
-        png.data[di + 3] = 255;
-      }
+      const [r, g, b] = sampleLogo(px / size, py / size);
+      png.data[di] = r;
+      png.data[di + 1] = g;
+      png.data[di + 2] = b;
+      png.data[di + 3] = 255;
     }
   }
   return PNG.sync.write(png);
@@ -144,19 +126,20 @@ const MIPMAPS = [
 for (const m of MIPMAPS) {
   const dirPath = path.join(RES_DIR, m.dir);
   fs.mkdirSync(dirPath, { recursive: true });
-  fs.writeFileSync(path.join(dirPath, 'ic_launcher.png'), renderIcon(m.icon, 'square'));
+  // Full-bleed edge-to-edge legacy icon (zero double-border / zero black-corner artifacts in OEM masks & APK installers!)
+  fs.writeFileSync(path.join(dirPath, 'ic_launcher.png'), renderIcon(m.icon, 'full'));
   fs.writeFileSync(path.join(dirPath, 'ic_launcher_round.png'), renderIcon(m.icon, 'round'));
   fs.writeFileSync(path.join(dirPath, 'ic_launcher_foreground.png'), renderIcon(m.fg, 'foreground'));
 }
 
-// Export crisp Web favicon (128x128) & 512x512 Store/Mini-Game Icon (in releases/ to keep web/minigame slim)
+// Export crisp Web favicon (128x128 rounded) & 512x512 Store/Mini-Game Icon (in releases/ to keep web/minigame slim)
 fs.mkdirSync(PUBLIC_DIR, { recursive: true });
-fs.writeFileSync(path.join(PUBLIC_DIR, 'favicon.png'), renderIcon(128, 'square'));
+fs.writeFileSync(path.join(PUBLIC_DIR, 'favicon.png'), renderIcon(128, 'rounded'));
 const RELEASES_DIR = '/Users/dizai/Documents/prj1/frog-shooter-pixel/releases';
 fs.mkdirSync(RELEASES_DIR, { recursive: true });
 fs.writeFileSync(path.join(RELEASES_DIR, 'app_icon_512.png'), renderIcon(512, 'full'));
 
-// Update all Android splash.png drawables with Big-Head Agent Naiwa badge centered on #0E0C16
+// Update all Android splash.png drawables with clean borderless Big-Head Agent Naiwa emblem on #0E0C16
 for (const entry of fs.readdirSync(RES_DIR)) {
   if (!entry.startsWith('drawable')) continue;
   const splashPath = path.join(RES_DIR, entry, 'splash.png');
@@ -172,7 +155,7 @@ for (const entry of fs.readdirSync(RES_DIR)) {
     splash.data[i * 4 + 3] = 255;
   }
   const badgeSize = Math.round(Math.min(sw, sh) * 0.42);
-  const badgePng = PNG.sync.read(renderIcon(badgeSize, 'square'));
+  const badgePng = PNG.sync.read(renderIcon(badgeSize, 'rounded'));
   const bx0 = Math.round((sw - badgeSize) * 0.5);
   const by0 = Math.round((sh - badgeSize) * 0.5);
   for (let y = 0; y < badgeSize; y++) {
@@ -190,4 +173,4 @@ for (const entry of fs.readdirSync(RES_DIR)) {
   fs.writeFileSync(splashPath, PNG.sync.write(splash));
 }
 
-console.log('✅ Generated Big-Head Agent Naiwa app icons (all mipmaps, adaptive foreground, splash screens, favicon.png & app_icon_512.png)!');
+console.log('✅ Regenerated clean full-bleed & 68% safe-zone adaptive Big-Head Agent Naiwa app icons & Android 12+ splashes!');

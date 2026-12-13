@@ -15,7 +15,7 @@ rm -rf "$ANDROID_PUBLIC"/*
 cp -R "$ROOT/dist/web/"* "$ANDROID_PUBLIC"/
 
 cd "$ROOT/platforms/android-apk/android"
-./gradlew assembleRelease --quiet
+./gradlew clean assembleRelease --quiet
 
 APK_REL="app/build/outputs/apk/release/app-release.apk"
 "$ANDROID_HOME/build-tools/34.0.0/apksigner" verify --verbose "$APK_REL" | head -n 6
