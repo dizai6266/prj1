@@ -2846,8 +2846,13 @@ export class GameApp {
       const by = br.y + oy;
       b.drawSprite('shadow_oval', bx, by + 22, 46, 14);
       const spName = br.isTrial ? 'barrel_gold' : 'barrel_wood';
-      const squash = br.hitFlash > 0 ? 1.12 : 1.0;
-      b.drawSprite(spName, bx, by, 48 * squash, 52 / squash, 0.5, 0.5, 0, 1, 1, 1, 1, br.hitFlash > 0 ? 0.7 : 0);
+      const squash = br.hitFlash > 0 ? 1.13 : 1.0;
+      const jitterX = br.hitFlash > 0 ? Math.sin(this.animTime * 90) * 3.5 : 0;
+      // Zero-whitewash impact feedback on barrels too (elastic squash + jitter + impact spark)!
+      b.drawSprite(spName, bx + jitterX, by, 48 * squash, 52 / squash, 0.5, 0.5, 0, 1, 1, 1, 1, 0);
+      if (br.hitFlash > 0) {
+        this.pushPropGlow('vfx_sparkle_4pt', bx + jitterX, by + 12, 22, 22, this.animTime * 16, 1.0, 0.94, 0.45, 0.92);
+      }
       b.drawBitmapNumber(this.formatBitmapText(Math.ceil(br.hp)), bx, by + 2, 2.0, 1, 1, 1, 1, 'center');
       b.drawNineSlice(br.isTrial ? 'ui_btn_purple' : 'ui_panel_dark', bx - 56, by - 50, 112, 24, 6, 1.5);
       b.drawLabel(br.reward.label, bx, by - 38, 13, '#FDE047', 'center');
@@ -3063,7 +3068,12 @@ export class GameApp {
 
       this.enqueueBossPropGlows(bs.bossId, isDarkHero, bCfg.colorHex, bx, by, targetSpan);
 
-      if (bs.enraged) {
+      if (bs.phaseArmorTimer > 0) {
+        const ap = 1 + Math.sin(this.animTime * 22) * 0.1;
+        const armorSz = targetSpan * 1.32 * ap;
+        b.drawSprite('vfx_shield_ring', bx, by + 4, armorSz, armorSz, 0.5, 0.5, -this.animTime * 5.2, 1.0, 0.85, 0.25, 0.94);
+        this.pushPropGlow('vfx_glow_orb', bx, by + 4, armorSz * 1.15, armorSz * 1.15, 0, 0.35, 0.92, 1.0, 0.38);
+      } else if (bs.enraged) {
         const ep = 1 + Math.sin(this.animTime * 14) * 0.08;
         const ringSz = targetSpan * 1.18 * ep;
         b.drawSprite('vfx_fire_ring', bx, by + 6, ringSz, ringSz, 0.5, 0.5, this.animTime * 3.4, 1, 0.25, 0.28, 0.9);
@@ -3896,11 +3906,13 @@ export class GameApp {
 
   private renderSingleGate(g: ExtendedGateView, cy: number, shakeX: number): void {
     const b = this.batcher;
-    const x = g.x + 5 + shakeX;
+    const hitJit = g.hitFlash > 0 ? Math.sin(this.animTime * 88) * 2.2 : 0;
+    const x = g.x + 5 + shakeX + hitJit;
     const w = g.w - 10;
     const h = 70;
     const top = cy - h * 0.5;
-    const flash = g.hitFlash > 0 ? 0.65 : 0;
+    // Zero-whitewash on shootable gates too: use crisp tactile jitter + shimmer instead of white wash!
+    const flash = 0;
 
     if (g.isMystery) {
       const mysPanel = this.resolveSprite('gate_mystery', 'ui_btn_purple');
@@ -4870,8 +4882,9 @@ export class GameApp {
       const unlockedSlots = getUnlockedArmorySlots(this.save);
       if (arm.pendingCrates > 0) {
         arm.pendingCrates--;
-        const res = spawnArmoryItem(arm, (Date.now() ^ (arm.nextUid * 2654435761)) | 0, floorLv, unlockedSlots);
+        const res = spawnArmoryItem(arm, (Date.now() ^ (arm.nextUid * 2654435761)) | 0, floorLv, unlockedSlots, this.save.unlockedStage);
         if (res) {
+          if (res.recycledCoins > 0) this.save.coins += res.recycledCoins;
           const info = getItemSummary(res.item);
           const gr = this.armoryGridRects[res.gridIndex];
           this.spawnPuff(gr.x + gr.w * 0.5, gr.y + gr.h * 0.5, 2.0);
@@ -4885,8 +4898,9 @@ export class GameApp {
         }
       } else if (this.save.coins >= craftCost) {
         this.save.coins -= craftCost;
-        const res = spawnArmoryItem(arm, (Date.now() ^ (arm.nextUid * 2246822519)) | 0, floorLv, unlockedSlots);
+        const res = spawnArmoryItem(arm, (Date.now() ^ (arm.nextUid * 2246822519)) | 0, floorLv, unlockedSlots, this.save.unlockedStage);
         if (res) {
+          if (res.recycledCoins > 0) this.save.coins += res.recycledCoins;
           const info = getItemSummary(res.item);
           const gr = this.armoryGridRects[res.gridIndex];
           this.spawnPuff(gr.x + gr.w * 0.5, gr.y + gr.h * 0.5, 2.0);
@@ -5001,8 +5015,11 @@ export class GameApp {
             if (countEmptyGridCells(arm) < 3) quickMergeAndEquipAll(arm, curUnlocked);
             let spawned = 0;
             for (let k = 0; k < 3; k++) {
-              const r = spawnArmoryItem(arm, (Date.now() + k * 7919) | 0, highLv, curUnlocked);
-              if (r) spawned++;
+              const r = spawnArmoryItem(arm, (Date.now() + k * 7919) | 0, highLv, curUnlocked, this.save.unlockedStage);
+              if (r) {
+                if (r.recycledCoins > 0) this.save.coins += r.recycledCoins;
+                spawned++;
+              }
             }
             this.armoryAd3StageAnchor = this.save.unlockedStage;
             this.armoryAd3Claims++;
@@ -5176,7 +5193,7 @@ export class GameApp {
     } else {
       this.drawIconLabel(
         'ui_spark',
-        '同系2/3只激活羁绊：奥术(天/魔/法) 功夫(悟/厨/海) 赛博(特/宇/机)',
+        '同系2/3只激活羁绊：奥术 · 功夫 · 赛博',
         225,
         bondY + 13,
         13,
@@ -5653,11 +5670,11 @@ export class GameApp {
       const by = topSafeY + 64;
       b.drawNineSlice(isDarkHero ? 'ui_btn_purple' : 'ui_panel_dark', bx, by, 394, 50, 6, 2, 1, 1, 1, 0.92);
 
-      const bossIcon = w.boss.enraged ? 'ui_bolt' : isDarkHero ? 'ui_skull' : 'ui_sword';
-      const prefix = w.boss.enraged ? '狂暴·' : '';
-      this.drawIconLabel(bossIcon, `${prefix}${w.boss.name}`, 225, by + 13, 16, isDarkHero ? '#FDE047' : '#FFA8A8');
+      const bossIcon = w.boss.phaseArmorTimer > 0 ? 'ui_shield' : w.boss.enraged ? 'ui_bolt' : isDarkHero ? 'ui_skull' : 'ui_sword';
+      const prefix = w.boss.phaseArmorTimer > 0 ? '霸体转阶·' : w.boss.enraged ? '狂暴·' : '';
+      this.drawIconLabel(bossIcon, `${prefix}${w.boss.name}`, 225, by + 13, 16, w.boss.phaseArmorTimer > 0 ? '#67E8F9' : isDarkHero ? '#FDE047' : '#FFA8A8');
 
-      // 18px Thick Health Bar with formatCompactNum(hp) / formatCompactNum(maxHp) inside!
+      // 18px Thick Health Bar with Phase-Lock Gold Notches & Super-Armor Tint!
       const barX = bx + 12;
       const barY = by + 26;
       const barW = 370;
@@ -5669,17 +5686,29 @@ export class GameApp {
         barY + 2,
         (barW - 4) * hpPct,
         barH - 4,
-        isDarkHero ? 0.95 : 1.0,
-        isDarkHero ? 0.18 : 0.32,
-        isDarkHero ? 0.52 : 0.25,
+        w.boss.phaseArmorTimer > 0 ? 1.0 : isDarkHero ? 0.95 : 1.0,
+        w.boss.phaseArmorTimer > 0 ? 0.82 : isDarkHero ? 0.18 : 0.32,
+        w.boss.phaseArmorTimer > 0 ? 0.2 : isDarkHero ? 0.52 : 0.25,
         1
       );
+      // Draw 55% (and 25% for Ch.8-10 Dark Hero) Phase-Lock Notch markers on Boss HP bar!
+      const curCh = Math.ceil((w.stage.id >= 9000 ? this.save.unlockedStage : w.stage.id) / 10);
+      if (isDarkHero || curCh >= 3) {
+        const n1x = Math.round(barX + 2 + (barW - 4) * 0.55);
+        b.drawRect(n1x - 1, barY + 1, 3, barH - 2, 1.0, 0.92, 0.3, 0.95);
+      }
+      if (isDarkHero && curCh >= 8) {
+        const n2x = Math.round(barX + 2 + (barW - 4) * 0.25);
+        b.drawRect(n2x - 1, barY + 1, 3, barH - 2, 1.0, 0.92, 0.3, 0.95);
+      }
       b.drawLabel(
-        `${formatCompactNum(Math.ceil(w.boss.hp))} / ${formatCompactNum(w.boss.maxHp)}`,
+        w.boss.phaseArmorTimer > 0
+          ? '霸体狂暴觉醒中!'
+          : `${formatCompactNum(Math.ceil(w.boss.hp))} / ${formatCompactNum(w.boss.maxHp)}`,
         225,
         barY + 9,
         14,
-        '#FFFFFF'
+        w.boss.phaseArmorTimer > 0 ? '#181425' : '#FFFFFF'
       );
     }
 
@@ -6093,8 +6122,8 @@ export class GameApp {
     // Card 2 (h = 170px): 魔王悬赏桩
     const c2Y = py + 224;
     b.drawNineSlice('ui_panel_card', px + 16, c2Y, pw - 32, 170, 6, 2);
-    this.drawIconLabel('ui_skull', '魔王悬赏桩（回响极限打伤害）', 225, c2Y + 24, 18, '#F472B6');
-    b.drawLabel('45秒不死巨型魔神 · 叠门狂轰冲段位领海量盲盒', 225, c2Y + 52, 14, '#E2E8F0');
+    this.drawIconLabel('ui_skull', `魔王悬赏桩（LV.${ch} 阶魔神）`, 225, c2Y + 24, 18, '#F472B6');
+    b.drawLabel('45秒高难魔神弹幕战 · 冲段位每章独立领盲盒', 225, c2Y + 52, 14, '#E2E8F0');
 
     const bestDmg = this.save.bountyBestDamage || 0;
     let nextRankName = BOUNTY_RANK_TIERS[0]?.name ?? '青铜见习';

@@ -29,6 +29,8 @@ import {
   createInitialSave,
   evalBountyResult,
   FREE_SUPPLY_FULL_CHARGES,
+  getBountyChapterTierKey,
+  getBountyTierThreshold,
   getFreeSupplyPreview,
   getHeroCost,
   getTechSpriteKey,
@@ -771,5 +773,68 @@ describe('v4.0 100-Stage Campaign, Anti-Inflation Math, 20-Boss Variety & Max-Ga
       'utf-8'
     );
     expect(javaSrc).toContain('__naiwaHandleBack');
+  });
+
+  it('enforces v4.8 commercial anti-inflation math, mandatory Boss phase-lock super-armor, per-chapter Bounty keys & armory full-grid coin refund', () => {
+    // 1. Mandatory Boss Phase-Lock Super-Armor: a massive 1-shot burst CANNOT skip the 55% Phase 2 enrage transition!
+    const save = createInitialSave();
+    save.unlockedStage = 10;
+    save.upgrades = { atk: 8, squad: 3, rate: 6 };
+    save.heroes.basic.level = 4;
+    const world = new CombatWorld();
+    world.resetRun(10, save, 2026480, false);
+    // Advance until Boss spawns
+    for (let f = 0; f < 60 * 50 && !world.boss.active && !world.isFinished; f++) {
+      stepBotDecision(world, 'smart');
+      world.step(FIXED_DT);
+      world.events.clear();
+    }
+    expect(world.boss.active).toBe(true);
+    const maxHp = world.boss.maxHp;
+    // Simulate overwhelming single-frame damage (10x Boss maxHp) via internal applyBossDamage path via Ult + burst:
+    world.boss.hp = maxHp;
+    world.boss.phaseLocksTriggered = 0;
+    world.boss.phaseArmorTimer = 0;
+    (world as unknown as { applyBossDamage: (d: number) => void }).applyBossDamage(maxHp * 10);
+    expect(world.boss.hp).toBeGreaterThanOrEqual(maxHp * 0.54);
+    expect(world.boss.phaseArmorTimer).toBeGreaterThan(0.5);
+    expect(world.boss.enraged).toBe(true);
+    expect(world.boss.phaseLocksTriggered).toBeGreaterThanOrEqual(1);
+
+    // 2. Per-chapter Bounty Rank milestone keys unlock fresh crate rewards on Chapter 2+ without duplicating Ch.1
+    const bSave = createInitialSave();
+    bSave.unlockedStage = 1;
+    const ch1Thr = getBountyTierThreshold(1, 0);
+    const ch1Res = evalBountyResult(bSave, ch1Thr + 50, 45);
+    expect(ch1Res.newlyUnlockedTiers).toContain(getBountyChapterTierKey(1, 0));
+    bSave.bountyClaimedTiers.push(...ch1Res.newlyUnlockedTiers);
+
+    // Advance to Chapter 2: tier 0 key (20) is unclaimed and awards new milestone crates!
+    bSave.unlockedStage = 15;
+    const ch2Thr = getBountyTierThreshold(15, 0);
+    expect(bSave.bountyClaimedTiers).not.toContain(getBountyChapterTierKey(2, 0));
+    const ch2Res = evalBountyResult(bSave, ch2Thr + 50, 45);
+    expect(ch2Res.newlyUnlockedTiers).toContain(getBountyChapterTierKey(2, 0));
+
+    // 3. Full 12-item unmergeable Armory grid (12 distinct levels 1..12 with Lv.12 equipped) safely refunds exact coin value on fallback eviction
+    const aSave = createInitialSave();
+    aSave.unlockedStage = 30;
+    const slots = ['blaster', 'ammo', 'charm', 'ult'] as const;
+    for (let s = 0; s < slots.length; s++) {
+      aSave.armory.equipped[slots[s]] = { uid: 400 + s, slot: slots[s], level: MAX_EQUIP_LEVEL };
+    }
+    for (let i = 0; i < 12; i++) {
+      aSave.armory.grid[i] = { uid: 500 + i, slot: slots[i % 4], level: 1 + i };
+    }
+    const spawnRes = spawnArmoryItem(aSave.armory, 123, 1, ['blaster', 'ammo', 'charm', 'ult'], 30);
+    expect(spawnRes).not.toBeNull();
+    expect(spawnRes!.recycledCoins).toBeGreaterThan(0);
+
+    // 4. Zero whitewash on Barrels & Gates in GameApp.ts + webglcontextlost handler in PixelBatcher.ts
+    const appSrc = fs.readFileSync(path.resolve(process.cwd(), 'src/app/GameApp.ts'), 'utf-8');
+    expect(appSrc).not.toContain('br.hitFlash > 0 ? Math.min(0.65');
+    expect(appSrc).not.toContain('g.hitFlash > 0 ? Math.min(0.55');
+    const batcherSrc = fs.readFileSync(path.resolve(process.cwd(), 'src/view/webgl/PixelBatcher.ts'), 'utf-8');
+    expect(batcherSrc).toContain('webglcontextlost');
   });
 });

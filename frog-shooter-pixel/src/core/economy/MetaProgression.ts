@@ -515,7 +515,7 @@ export function migrateSaveWithReport(raw: unknown, nowMs = 0): SaveMigrationRep
   const claimedSet = new Set<number>();
   if (Array.isArray(srcRaw.bountyClaimedTiers)) {
     for (const idx of srcRaw.bountyClaimedTiers) {
-      if (typeof idx === 'number' && Number.isInteger(idx) && idx >= 0 && idx < BOUNTY_RANK_TIERS.length) {
+      if (typeof idx === 'number' && Number.isInteger(idx) && idx >= 0 && idx <= 104) {
         claimedSet.add(idx);
       }
     }
@@ -1124,6 +1124,11 @@ export function getBountyTierThreshold(unlockedStage: number, tierIdx: number): 
   return Math.round(anchor.recPower * BOUNTY_RANK_TIERS[clampedIdx].powerMult);
 }
 
+export function getBountyChapterTierKey(chapter: number, tierIdx: number): number {
+  const ch = Math.max(1, Math.min(10, Math.floor(chapter || 1)));
+  return ch === 1 ? tierIdx : ch * 10 + tierIdx;
+}
+
 export function evalBountyResult(
   save: Readonly<SaveSnapshot>,
   totalDamage: number,
@@ -1170,8 +1175,9 @@ export function evalBountyResult(
   let totalCrates = rankIdx >= 0 || survivedSec >= 18 ? 1 : 0;
 
   for (let i = 0; i <= rankIdx; i++) {
-    if (!claimed.has(i)) {
-      newlyUnlockedTiers.push(i);
+    const key = getBountyChapterTierKey(chapter, i);
+    if (!claimed.has(key)) {
+      newlyUnlockedTiers.push(key);
       milestoneCoins += Math.round(anchor.clearBonus * BOUNTY_RANK_TIERS[i].coinMult);
       totalCrates += BOUNTY_RANK_TIERS[i].crates;
     }

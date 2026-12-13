@@ -254,8 +254,9 @@ export function autoPromoteOutdatedGridItems(armory: ArmoryState, minLevel: numb
 
 function freeWorkbenchSlotOnFullGrid(
   armory: ArmoryState,
-  allowedSlots?: readonly EquipSlotType[]
-): boolean {
+  allowedSlots?: readonly EquipSlotType[],
+  unlockedStage = 1
+): { freed: boolean; recycledCoins: number } {
   // 1. If any two grid items share the same level < MAX_EQUIP_LEVEL (even across different slots),
   // fuse them into level + 1 (preferring lowest level pair first to preserve top gear!).
   let pairA = -1;
@@ -286,7 +287,7 @@ function freeWorkbenchSlotOnFullGrid(
     armory.grid[keepIdx]!.level = Math.min(MAX_EQUIP_LEVEL, armory.grid[keepIdx]!.level + 1);
     armory.grid[clearIdx] = null;
     quickMergeAndEquipAll(armory, allowedSlots);
-    return true;
+    return { freed: true, recycledCoins: 0 };
   }
 
   // 2. Auto-equip any strictly better items first (strictly respecting unlocked slots!)
@@ -294,11 +295,11 @@ function freeWorkbenchSlotOnFullGrid(
     tryAutoEquipBetter(armory, i, allowedSlots);
   }
   if (countEmptyGridCells(armory) > 0) {
-    return true;
+    return { freed: true, recycledCoins: 0 };
   }
 
   // 3. Otherwise (e.g. 12 distinct unmergeable levels or excess Lv.12 max items sitting in grid),
-  // automatically recycle the lowest-level (tie-breaker: oldest uid) redundant grid cell to free 1 slot!
+  // automatically recycle the lowest-level (tie-breaker: oldest uid) redundant grid cell WITH fair coin refund!
   let victimIdx = -1;
   let victimLv = Infinity;
   let victimUid = Infinity;
@@ -313,10 +314,12 @@ function freeWorkbenchSlotOnFullGrid(
   }
 
   if (victimIdx !== -1) {
+    const victim = armory.grid[victimIdx]!;
+    const refund = getDisassembleCoinValue(victim, unlockedStage);
     armory.grid[victimIdx] = null;
-    return true;
+    return { freed: true, recycledCoins: refund };
   }
-  return false;
+  return { freed: false, recycledCoins: 0 };
 }
 
 /**
@@ -388,9 +391,11 @@ export function spawnArmoryItem(
   armory: ArmoryState,
   deterministicRoll: number,
   minLevel = 1,
-  allowedSlots?: readonly EquipSlotType[]
-): { gridIndex: number; item: ArmoryItem } | null {
+  allowedSlots?: readonly EquipSlotType[],
+  unlockedStage = 1
+): { gridIndex: number; item: ArmoryItem; recycledCoins: number } | null {
   const floorLv = Math.max(1, Math.min(MAX_EQUIP_LEVEL, Math.floor(minLevel)));
+  let recycledCoins = 0;
 
   if (floorLv > 1) {
     autoPromoteOutdatedGridItems(armory, floorLv);
@@ -399,7 +404,8 @@ export function spawnArmoryItem(
     quickMergeAndEquipAll(armory, allowedSlots);
   }
   if (countEmptyGridCells(armory) === 0) {
-    freeWorkbenchSlotOnFullGrid(armory, allowedSlots);
+    const freedRes = freeWorkbenchSlotOnFullGrid(armory, allowedSlots, unlockedStage);
+    recycledCoins += freedRes.recycledCoins;
   }
 
   let emptyIdx = -1;
@@ -437,7 +443,7 @@ export function spawnArmoryItem(
   };
   armory.grid[emptyIdx] = item;
   armory.craftCount++;
-  return { gridIndex: emptyIdx, item };
+  return { gridIndex: emptyIdx, item, recycledCoins };
 }
 
 export function tryAutoEquipBetter(

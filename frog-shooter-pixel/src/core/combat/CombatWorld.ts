@@ -245,6 +245,8 @@ export interface BossState {
   attackCycle: number;
   bountyPhase: 1 | 2 | 3 | 4;
   demonTier: number;
+  phaseArmorTimer: number;
+  phaseLocksTriggered: number;
 }
 
 export interface BossProjSlot {
@@ -298,6 +300,7 @@ export class CombatWorld {
   public isFinished = false;
   public isVictory = false;
   public bossSpawnTime = 0;
+  public bossKillTime = 0;
   public bossEntryDps = 0;
   public startingGateEnergyDps = 45;
 
@@ -405,7 +408,9 @@ export class CombatWorld {
     aimY: SQUAD_Y,
     attackCycle: 0,
     bountyPhase: 1,
-    demonTier: 1
+    demonTier: 1,
+    phaseArmorTimer: 0,
+    phaseLocksTriggered: 0
   };
 
   private nextEventIdx = 0;
@@ -606,6 +611,7 @@ export class CombatWorld {
     this.bountyTotalDamage = 0;
     this.bountyTimeLimit = this.isBountyMode ? this.stage.duration : 0;
     this.bossSpawnTime = 0;
+    this.bossKillTime = 0;
     this.bossEntryDps = 0;
     this.nextEventIdx = 0;
     this.nextEntityId = 1;
@@ -688,6 +694,8 @@ export class CombatWorld {
     this.boss.maxHp = this.boss.hp;
     this.boss.attackCycle = 0;
     this.boss.bountyPhase = 1;
+    this.boss.phaseArmorTimer = 0;
+    this.boss.phaseLocksTriggered = 0;
     this.boss.demonTier = this.isBountyMode
       ? Math.max(1, Math.min(10, this.stage.id - 9100))
       : Math.max(1, Math.min(10, Math.ceil(Math.max(1, save.unlockedStage) / 10)));
@@ -763,7 +771,41 @@ export class CombatWorld {
 
   private applyBossDamage(rawAmount: number): number {
     if (!this.boss.active || this.boss.hp <= 0 || rawAmount <= 0) return 0;
-    const dealt = Math.max(0, Math.min(this.boss.hp, rawAmount));
+    // Commercial Boss Phase-Lock Super-Armor: takes 10% chip damage during 0.9s enrage roar!
+    const effRaw = this.boss.phaseArmorTimer > 0 ? rawAmount * 0.1 : rawAmount;
+    let dealt = Math.max(0, Math.min(this.boss.hp, effRaw));
+
+    // Mandatory Phase-Lock Gate (prevents over-geared squads from skipping Phase 2 in 2 seconds!)
+    if (!this.isBountyMode && this.boss.phaseArmorTimer <= 0) {
+      const bCfg = ConfigRegistry.bundle.bosses[this.boss.bossId];
+      const isDark = bCfg.bossTier === 'dark_hero';
+      const ch = Math.max(1, Math.min(10, Math.ceil((this.stage.id >= 9000 ? this.save.unlockedStage : this.stage.id) / 10)));
+      const hasFirstLock = isDark || ch >= 3;
+      const hasSecondLock = isDark && ch >= 8;
+      if (hasFirstLock && this.boss.phaseLocksTriggered === 0) {
+        const lockHp = Math.max(1, Math.round(this.boss.maxHp * 0.55));
+        if (this.boss.hp - dealt <= lockHp) {
+          dealt = Math.max(0, this.boss.hp - lockHp);
+          this.boss.phaseLocksTriggered = 1;
+          this.boss.phaseArmorTimer = 0.9;
+          this.boss.enraged = true;
+          this.boss.attackTimer = Math.min(this.boss.attackTimer, 0.25);
+          this.events.push('BOSS_ENRAGED', this.boss.x, this.boss.y, lockHp);
+          this.events.push('AOE_RING', this.boss.x, this.boss.y, 130, true, 'devil');
+        }
+      } else if (hasSecondLock && this.boss.phaseLocksTriggered === 1) {
+        const lockHp2 = Math.max(1, Math.round(this.boss.maxHp * 0.25));
+        if (this.boss.hp - dealt <= lockHp2) {
+          dealt = Math.max(0, this.boss.hp - lockHp2);
+          this.boss.phaseLocksTriggered = 2;
+          this.boss.phaseArmorTimer = 0.75;
+          this.boss.attackTimer = Math.min(this.boss.attackTimer, 0.2);
+          this.events.push('BOSS_ENRAGED', this.boss.x, this.boss.y, lockHp2);
+          this.events.push('AOE_RING', this.boss.x, this.boss.y, 145, true, 'mecha');
+        }
+      }
+    }
+
     this.recordLiveDamage(dealt);
     this.boss.hp -= dealt;
     if (this.isBountyMode) {
@@ -836,8 +878,31 @@ export class CombatWorld {
   }
 
   private softCapMult(raw: number): number {
-    if (raw <= 1.55) return raw;
-    return 1.55 + Math.pow(raw - 1.55, 0.58) * 0.52;
+    if (raw <= 1.45) return raw;
+    return 1.45 + Math.pow(raw - 1.45, 0.52) * 0.45;
+  }
+
+  /**
+   * Commercial Additive Meta Damage Pool:
+   * Gear ATK + Faction Bond ATK + Captain Aura add cleanly instead of compounding exponentially!
+   */
+  private getMetaBaseDamage(): number {
+    const additiveMetaBonus =
+      (this.gearBonuses.atkMult - 1) +
+      (this.lineupSynergy.atkMult - 1) +
+      (this.lineupSynergy.captainDmgMult - 1);
+    return getBaseDamage(this.save) * Math.max(1, 1 + additiveMetaBonus);
+  }
+
+  /**
+   * Commercial Additive In-Run Damage Pool:
+   * In-run ATK gates + Frenzy gates + Hero Promote auras combine additively (zero 9-layer runaway!).
+   */
+  private getInRunDmgMult(isSpecialHero: boolean): number {
+    const atkBonus = this.softCapMult(this.runAtkMult) - 1;
+    const frenzyBonus = this.runFinalDmgMult - 1;
+    const auraBonus = isSpecialHero ? this.runHeroAuraMult - 1 : 0;
+    return Math.max(0.55, 1 + atkBonus + frenzyBonus + auraBonus);
   }
 
   public canTriggerUltimate(): boolean {
@@ -1127,61 +1192,53 @@ export class CombatWorld {
 
   public estimateSingleTargetDps(): number {
     const b = ConfigRegistry.bundle;
-    const base = getBaseDamage(this.save) * this.gearBonuses.atkMult * this.lineupSynergy.atkMult;
-    const effAtk = this.softCapMult(this.runAtkMult);
+    const base = this.getMetaBaseDamage();
     const effRate = this.softCapMult(this.runRateMult);
     const rate =
       getMetaFireRateMult(this.save) *
       this.lineupSynergy.rateMult *
       effRate *
-      (this.overdriveTimer > 0 ? 1.55 : 1.0);
+      (this.overdriveTimer > 0 ? 1.45 : 1.0);
     const overload = calcOverloadDamageMult(this.totalFrogCount, this.frogs.length);
-    const dmgScale = effAtk * overload * this.tuners.playerDmgMult * this.runFinalDmgMult;
-    const rogueBonusMult = 1 + this.rogueFrostStacks * 0.12 + this.rogueThunderStacks * 0.14;
+    const rogueBonusMult = 1 + Math.min(0.45, this.rogueFrostStacks * 0.14) + Math.min(0.35, this.rogueThunderStacks * 0.12);
 
     let dps = 0;
     for (let i = 0; i < this.frogs.length; i++) {
       const f = this.frogs[i];
       const cfg = b.heroes[f.type];
-      const captainMult = i === 0 ? this.lineupSynergy.captainDmgMult : 1.0;
-      const heroAura = f.type !== 'basic' ? this.runHeroAuraMult : 1.0;
-      const hDmg = base * getHeroDamageMult(this.save, f.type) * dmgScale * captainMult * heroAura;
+      const inRun = this.getInRunDmgMult(f.type !== 'basic');
+      const dmgScale = inRun * overload * this.tuners.playerDmgMult;
+      const hDmg = base * getHeroDamageMult(this.save, f.type) * dmgScale;
       const cc = Math.min(0.95, cfg.critChance + this.critBonus);
       const critFactor = cc > 0 ? 1 + cc * (Math.max(1.8, cfg.critMult) - 1) : 1;
 
       switch (f.type) {
         case 'angel':
-          dps += ((hDmg * 2.4 * critFactor) / cfg.fireInterval) * rate;
+          dps += ((hDmg * 2.2 * critFactor) / cfg.fireInterval) * rate;
           break;
         case 'devil':
           dps += (((hDmg + base * cfg.burnDpsMult * dmgScale) * critFactor) / cfg.fireInterval) * rate;
           break;
         case 'wukong':
-          dps += ((hDmg * 1.85 * critFactor) / cfg.fireInterval) * rate;
+        case 'agent':
+        case 'pirate':
+        case 'astro':
+          dps += ((hDmg * 1.15 * critFactor) / cfg.fireInterval) * rate;
           break;
         case 'chef':
-          dps += ((hDmg * 1.9 * critFactor) / cfg.fireInterval) * rate;
-          break;
-        case 'agent':
-          dps += ((hDmg * critFactor) / cfg.fireInterval) * rate;
-          break;
-        case 'pirate':
-          dps += ((hDmg * 1.95 * critFactor) / cfg.fireInterval) * rate;
+          dps += ((hDmg * 1.45 * critFactor) / cfg.fireInterval) * rate;
           break;
         case 'wizard':
-          dps += ((hDmg * (1 + cfg.chainMult * 0.5) * critFactor) / cfg.fireInterval) * rate;
+          dps += ((hDmg * (1 + cfg.chainMult * 0.4) * critFactor) / cfg.fireInterval) * rate;
           break;
         case 'pharaoh':
-          dps += ((hDmg * 2.0 * critFactor) / cfg.fireInterval) * rate;
-          break;
-        case 'astro':
           dps += ((hDmg * 1.85 * critFactor) / cfg.fireInterval) * rate;
           break;
         case 'mecha':
           dps += ((hDmg * Math.max(1, cfg.pellets) * critFactor) / cfg.fireInterval) * rate;
           break;
         default: {
-          const spreadMult = 1 + this.spreadLevel * 0.5;
+          const spreadMult = 1 + this.spreadLevel * 0.45;
           dps += ((hDmg * spreadMult * critFactor) / cfg.fireInterval) * rate;
           break;
         }
@@ -1291,7 +1348,8 @@ export class CombatWorld {
   }
 
   private getEffectiveBossDmgMult(): number {
-    return this.lineupSynergy.bossDmgMult * this.runBossSlayerMult;
+    const additive = 1 + (this.lineupSynergy.bossDmgMult - 1) + (this.runBossSlayerMult - 1);
+    return Math.min(2.15, Math.max(1, additive));
   }
 
   private removeFrogs(count: number): void {
@@ -1606,11 +1664,18 @@ export class CombatWorld {
             1,
             Math.min(10, Math.ceil((this.stage.id >= 9000 ? this.save.unlockedStage : this.stage.id) / 10))
           );
+      const isDark = bCfg.bossTier === 'dark_hero';
+      // Commercial 10-22s Boss TTK curve: prevents early 4-5s melts while keeping Ch.8-10 tough yet fair!
+      const endgameArmor = chapter >= 9 ? (chapter - 8) * 0.34 : 0;
       const bossTankBoost = this.isBountyMode
         ? 1.0
-        : this.stage.id <= 2
-          ? 0.96
-          : 1.15 + (chapter - 1) * 0.055;
+        : this.stage.id === 1
+          ? 1.25
+          : this.stage.id <= 4
+            ? 1.48
+            : isDark
+              ? Math.min(3.35, 1.95 + (chapter - 1) * 0.08 + endgameArmor)
+              : Math.min(2.75, 1.65 + (chapter - 1) * 0.07 + endgameArmor * 0.8);
       const hp = this.isBountyMode
         ? 999_999_999
         : Math.max(100, Math.round(this.stage.bossHp * this.tuners.bossHpMult * bossTankBoost));
@@ -1643,6 +1708,8 @@ export class CombatWorld {
       this.boss.aimY = this.squadY;
       this.boss.attackCycle = 0;
       this.boss.bountyPhase = 1;
+      this.boss.phaseArmorTimer = 0;
+      this.boss.phaseLocksTriggered = 0;
       this.boss.demonTier = chapter;
       this.events.push('BOSS_WARNING', ROAD_CENTER, targetY, hp);
     }
@@ -1687,16 +1754,14 @@ export class CombatWorld {
     const cfg = ConfigRegistry.bundle.heroes[frog.type];
     const fx = this.squadX + frog.offsetX;
     const fy = this.squadY + frog.offsetY - 14;
-    const effAtk = this.softCapMult(this.runAtkMult);
-    const dmgScale = effAtk * overloadMult * this.tuners.playerDmgMult * this.runFinalDmgMult;
-    // Captain bonus genuinely applies teamwide as promised in Codex/Lineup UI!
-    const captainMult = this.lineupSynergy.captainDmgMult;
-    const heroAura = frog.type !== 'basic' ? this.runHeroAuraMult : 1.0;
-    const rawDmg = baseDmg * getHeroDamageMult(this.save, frog.type) * dmgScale * captainMult * heroAura;
+    const inRunDmg = this.getInRunDmgMult(frog.type !== 'basic');
+    const dmgScale = inRunDmg * overloadMult * this.tuners.playerDmgMult;
+    const rawDmg = baseDmg * getHeroDamageMult(this.save, frog.type) * dmgScale;
     frog.recoil = 1.0;
     this.events.push('HERO_FIRED', fx, fy, 0, false, frog.type);
 
     // Equivalent gate energy per shot is normalized across single-shot sniper vs multi-pellet heroes!
+    const effAtk = this.softCapMult(this.runAtkMult);
     const shotGateEnergy = baseDmg * effAtk * overloadMult * this.lineupSynergy.gateEnergyMult;
     const extraPierce = this.bonusPierce;
     const bounces = this.bonusBounces;
@@ -1979,7 +2044,7 @@ export class CombatWorld {
   ): void {
     let finalDmg = dmg;
     if (target.chillTimer > 0 && this.rogueFrostStacks > 0) {
-      finalDmg *= 1 + 0.25 * this.rogueFrostStacks;
+      finalDmg *= 1 + Math.min(0.55, 0.22 * this.rogueFrostStacks);
     }
     if (this.gearBonuses.frostDuration > 0 || this.rogueFrostStacks > 0 || kind === 'astro') {
       target.chillTimer = Math.max(target.chillTimer, Math.max(kind === 'astro' ? 2.1 : 1.8, this.gearBonuses.frostDuration));
@@ -2274,9 +2339,9 @@ export class CombatWorld {
     }
 
     // 1. Frogs fire (Fix 1: frame-remainder-preserving timer!) & shield pulse
-    const baseDmg = getBaseDamage(this.save) * this.gearBonuses.atkMult * this.lineupSynergy.atkMult;
+    const baseDmg = this.getMetaBaseDamage();
     const overloadMult = calcOverloadDamageMult(this.totalFrogCount, this.frogs.length);
-    const overdriveRate = this.overdriveTimer > 0 ? 1.55 : 1.0;
+    const overdriveRate = this.overdriveTimer > 0 ? 1.45 : 1.0;
     const effRateMult = this.softCapMult(this.runRateMult);
     const globalRate = Math.max(
       0.1,
@@ -2697,10 +2762,8 @@ export class CombatWorld {
     const burnDps =
       baseDmg *
       ConfigRegistry.bundle.heroes.devil.burnDpsMult *
-      this.softCapMult(this.runAtkMult) *
-      overloadMult *
-      this.tuners.playerDmgMult *
-      this.runFinalDmgMult;
+      this.getInRunDmgMult(true) *
+      this.tuners.playerDmgMult;
     const chillSlowPct = Math.max(this.gearBonuses.frostSlowPct, this.rogueFrostStacks > 0 ? 0.42 : 0);
     const hasChef = this.hasHeroInSquad('chef');
     const effStage = this.isBountyMode || this.stage.id >= 9000 ? this.save.unlockedStage : this.stage.id;
@@ -2884,6 +2947,7 @@ export class CombatWorld {
       const bs = this.boss;
       const bCfg = ConfigRegistry.bundle.bosses[bs.bossId];
       if (bs.hitFlash > 0) bs.hitFlash -= dt;
+      if (bs.phaseArmorTimer > 0) bs.phaseArmorTimer = Math.max(0, bs.phaseArmorTimer - dt);
       if (bs.burnTimer > 0) {
         bs.burnTimer -= dt;
         const dot = burnDps * dt * effBossMult;
@@ -2905,6 +2969,7 @@ export class CombatWorld {
       if (!this.isBountyMode && bs.hp <= 0) {
         bs.hp = 0;
         bs.active = false;
+        this.bossKillTime = this.time;
         // Clear all remaining hazards/projectiles/minions so player is 100% safe during the Boss shatter buffer!
         for (const bp of this.bossProjectiles) bp.active = false;
         for (const eh of this.enemyHazards) eh.active = false;
@@ -2919,8 +2984,8 @@ export class CombatWorld {
         const isDark = bCfg.bossTier === 'dark_hero';
         this.events.push('EXPLOSION', bs.x, bs.y, 140, true, 'mecha');
         this.events.push('BOSS_DEFEATED', bs.x, bs.y, bossCoinDrop, isDark, 'basic', bs.bossId);
-        // Always hold 1.85s for ALL bosses (regular Chieftains & Dark Heroes) for full shatter explosion + breathing buffer!
-        this.bossVictoryDelayTimer = Math.max(1.85, this.memeUltCutinTimer + 0.35);
+        // Tightly sync 1.85s buffer with bossDeathFx.duration = 1.85s (zero awkward empty tail!)
+        this.bossVictoryDelayTimer = 1.85;
         return;
       }
 
@@ -2960,9 +3025,14 @@ export class CombatWorld {
           this.bossMarchY = baseAnchorY;
         }
       } else {
-        this.bossMarchY += bs.speed * spdMult * dt;
+        // Commercial Arena Boss Pressure: Bosses strafe & fire full bullet-hell patterns while inching down
+        // steadily (~15-22 px/s -> ~23-29s soft-enrage duel window) instead of sprinting into the bottom line in 5s!
+        // During golden Phase-Lock super-armor roar, Boss holds position to channel its phase transition!
+        const marchBase = this.isBountyMode ? 0 : Math.min(21, Math.max(13, bs.speed * 0.36));
+        const marchSpd = bs.phaseArmorTimer > 0 ? 0 : marchBase * (bs.enraged ? 1.18 : 1.0) * bossChillMult;
+        this.bossMarchY += marchSpd * dt;
         if (bs.enraged) {
-          bs.targetY = baseAnchorY + Math.sin(this.time * 1.9) * (this.isBountyMode ? 28 : 52);
+          bs.targetY = baseAnchorY + Math.sin(this.time * 1.9) * (this.isBountyMode ? 28 : 42);
           const desiredY = Math.max(
             108,
             Math.min(PLAYFIELD_H - 36, this.bossMarchY + (bs.targetY - baseAnchorY))

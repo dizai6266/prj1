@@ -81,6 +81,11 @@ export class PixelBatcher {
     });
     if (!gl) throw new Error('WebGL 1.0 context unavailable');
     this.gl = gl;
+    if (typeof canvas.addEventListener === 'function') {
+      canvas.addEventListener('webglcontextlost', (e) => {
+        e.preventDefault();
+      });
+    }
     this.labelCache = new LabelAtlasCache(createOffscreen, () => this.flush());
 
     this.program = this.compileProgram(VERT_SRC, FRAG_SRC);
