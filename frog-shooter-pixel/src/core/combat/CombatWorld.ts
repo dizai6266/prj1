@@ -61,25 +61,20 @@ export const MIN_SQUAD_Y = 195;
 export const MAX_SQUAD_Y = 748;
 export const FIXED_DT = 1 / 60;
 
+export const MAX_SQUAD_FROGS = 10;
+
+// Clean, Zero-Overlap 10-Frog Tactical Formation (46-48px horizontal, 36px vertical spacing!)
 const SQUAD_SLOTS: readonly { x: number; y: number }[] = [
-  { x: 0, y: 0 },
-  { x: -24, y: 8 },
-  { x: 24, y: 8 },
-  { x: -14, y: -22 },
-  { x: 14, y: -22 },
-  { x: -44, y: 16 },
-  { x: 44, y: 16 },
-  { x: 0, y: 24 },
-  { x: -34, y: -14 },
-  { x: 34, y: -14 },
-  { x: -22, y: 32 },
-  { x: 22, y: 32 },
-  { x: 0, y: -38 },
-  { x: -46, y: -4 },
-  { x: 46, y: -4 },
-  { x: -42, y: 38 },
-  { x: 42, y: 38 },
-  { x: 0, y: 44 }
+  { x: 0, y: -40 },
+  { x: -46, y: -6 },
+  { x: 0, y: -6 },
+  { x: 46, y: -6 },
+  { x: -48, y: 30 },
+  { x: 0, y: 30 },
+  { x: 48, y: 30 },
+  { x: -48, y: 66 },
+  { x: 0, y: 66 },
+  { x: 48, y: 66 }
 ];
 
 const HERO_FORMATION_PRIORITY: Record<HeroId, number> = {
@@ -794,8 +789,8 @@ export class CombatWorld {
       const bCfg = ConfigRegistry.bundle.bosses[this.boss.bossId];
       const isDark = bCfg.bossTier === 'dark_hero';
       const ch = Math.max(1, Math.min(10, Math.ceil((this.stage.id >= 9000 ? this.save.unlockedStage : this.stage.id) / 10)));
-      const hasFirstLock = isDark || ch >= 3;
-      const hasSecondLock = isDark && ch >= 8;
+      const hasFirstLock = isDark || this.stage.id >= 2;
+      const hasSecondLock = isDark && ch >= 4;
       if (this.boss.phaseArmorTimer > 0) {
         // Active super-armor floor prevents chip damage from skipping the next phase threshold or killing mid-roar
         const floorPct = this.boss.phaseLocksTriggered === 1 ? 0.45 : 0.18;
@@ -808,9 +803,9 @@ export class CombatWorld {
         if (this.boss.hp - dealt <= lockHp) {
           dealt = Math.max(0, this.boss.hp - lockHp);
           this.boss.phaseLocksTriggered = 1;
-          this.boss.phaseArmorTimer = 0.9;
+          this.boss.phaseArmorTimer = 1.0;
           this.boss.enraged = true;
-          this.boss.attackTimer = Math.min(this.boss.attackTimer, 0.25);
+          this.boss.attackTimer = Math.min(this.boss.attackTimer, 0.2);
           this.events.push('BOSS_ENRAGED', this.boss.x, this.boss.y, lockHp);
           this.events.push('AOE_RING', this.boss.x, this.boss.y, 130, true, 'devil');
         }
@@ -819,8 +814,8 @@ export class CombatWorld {
         if (this.boss.hp - dealt <= lockHp2) {
           dealt = Math.max(0, this.boss.hp - lockHp2);
           this.boss.phaseLocksTriggered = 2;
-          this.boss.phaseArmorTimer = 0.75;
-          this.boss.attackTimer = Math.min(this.boss.attackTimer, 0.2);
+          this.boss.phaseArmorTimer = 0.85;
+          this.boss.attackTimer = Math.min(this.boss.attackTimer, 0.18);
           this.events.push('BOSS_ENRAGED', this.boss.x, this.boss.y, lockHp2);
           this.events.push('AOE_RING', this.boss.x, this.boss.y, 145, true, 'mecha');
         }
@@ -1358,10 +1353,10 @@ export class CombatWorld {
   }
 
   public addFrogs(heroType: HeroId, count: number, silent = false): void {
-    const visCap = ConfigRegistry.bundle.economy.visibleFrogCap;
+    const squadCap = Math.min(MAX_SQUAD_FROGS, ConfigRegistry.bundle.economy.visibleFrogCap);
     for (let i = 0; i < count; i++) {
-      this.totalFrogCount++;
-      if (this.frogs.length < visCap) {
+      if (this.frogs.length < squadCap) {
+        this.totalFrogCount++;
         this.frogs.push({
           type: heroType,
           offsetX: 0,
@@ -1371,15 +1366,24 @@ export class CombatWorld {
           skillTimer: heroType === 'angel' ? 2.5 : 0
         });
       } else if (heroType !== 'basic') {
+        let promoted = false;
         for (let j = this.frogs.length - 1; j >= 0; j--) {
           if (this.frogs[j].type === 'basic') {
             this.frogs[j].type = heroType;
             this.frogs[j].skillTimer = heroType === 'angel' ? 1.8 : 0;
+            promoted = true;
             break;
           }
         }
+        if (!promoted) {
+          this.runAtkMult = Math.min(2.6, this.runAtkMult + 0.03);
+        }
+      } else {
+        // Strict 10-Frog Cap: overflow basic frogs convert to small capped bonus coins instead of infinite DPS stacking!
+        this.runCoins += Math.max(1, Math.round(this.getStageCoinUnit() * 0.6));
       }
     }
+    this.totalFrogCount = Math.min(squadCap, this.frogs.length);
     if (heroType === 'angel') {
       this.shieldCharges = Math.min(3, this.shieldCharges + 1);
       if (!silent) this.events.push('SHIELD_GAINED', this.squadX, SQUAD_Y, this.shieldCharges);
@@ -1480,17 +1484,19 @@ export class CombatWorld {
         const x = Math.max(ROAD_LEFT + 22, Math.min(ROAD_RIGHT - 22, cx + xOffset));
         const effStg = this.stage.id >= 9000 ? this.save.unlockedStage : this.stage.id;
         const ch = Math.max(1, Math.min(10, Math.ceil(effStg / 10)));
-        // v4.9 3x-5x Hardcore Difficulty Lift: minions & elites genuinely pressure the squad instead of vaporizing in 0.1s!
+        // v4.9.1 Calibrated for Strict 10-Frog Cap (~2.8x less squad DPS): fierce pressure through S100 with 100/100 clearability!
         const mobTankBoost =
           this.stage.id >= 9000
-            ? 1.55 + (ch - 1) * 0.18
+            ? 1.15 + (ch - 1) * 0.06
             : effStg === 1
-              ? 1.45
+              ? 1.35
               : effStg <= 4
-                ? 2.25
+                ? 1.65
                 : effStg <= 10
-                  ? 3.05
-                  : Math.min(5.2, 3.25 + (ch - 2) * 0.24);
+                  ? 1.85
+                  : ch <= 4
+                    ? 1.78
+                    : Math.max(1.18, 1.62 - (ch - 4) * 0.075);
         const hp = Math.max(1, Math.round(exactHp * this.tuners.monsterHpMult * mobTankBoost));
         const baseDrop = Math.max(1, Math.round(spec.coins * 0.45 * stageCoinUnit));
         const rawCoinDrop =
@@ -1763,16 +1769,20 @@ export class CombatWorld {
             Math.min(10, Math.ceil((this.stage.id >= 9000 ? this.save.unlockedStage : this.stage.id) / 10))
           );
       const isDark = bCfg.bossTier === 'dark_hero';
-      // v4.9 3x-5x Commercial Difficulty Curve: forces real upgrades, smart gate routing & bullet-hell dodging!
+      // v4.9.1 3x Overlord Boss Buff (combined with 10-frog strict cap -> epic 15-28s bullet-hell Boss duels across all 100 stages!)
       const bossTankBoost = this.isBountyMode
         ? 1.0
         : this.stage.id === 1
-          ? 1.35
+          ? 2.05
           : this.stage.id <= 4
-            ? 2.05
+            ? 2.85
             : isDark
-              ? Math.min(5.6, 3.1 + (chapter - 1) * 0.27)
-              : Math.min(4.7, 2.65 + (chapter - 1) * 0.22);
+              ? chapter <= 4
+                ? Math.min(4.0, 3.4 + (chapter - 1) * 0.18)
+                : Math.max(2.15, 3.45 - (chapter - 4) * 0.22)
+              : chapter <= 4
+                ? Math.min(3.3, 2.8 + (chapter - 1) * 0.14)
+                : Math.max(1.85, 2.9 - (chapter - 4) * 0.18);
       const hp = this.isBountyMode
         ? 999_999_999
         : Math.max(100, Math.round(this.stage.bossHp * this.tuners.bossHpMult * bossTankBoost));
@@ -2355,18 +2365,18 @@ export class CombatWorld {
     if (this.invulnTimer > 0) return;
     // Never kill the player on the exact frame the Boss already hit 0 HP!
     if (this.boss.active && !this.isBountyMode && this.boss.hp <= 0) return;
-    let remaining = Math.max(1, Math.round(dmgUnits));
+    let remaining = Math.max(1, Math.min(this.isBountyMode ? 3 : 2, Math.round(dmgUnits)));
     if (this.shieldCharges > 0) {
       const blocked = Math.min(this.shieldCharges, remaining);
       this.shieldCharges -= blocked;
       remaining -= blocked;
       this.events.push('SHIELD_BLOCKED', this.squadX, this.squadY, this.shieldCharges);
       if (remaining <= 0) {
-        this.invulnTimer = 0.34;
+        this.invulnTimer = 0.42;
         return;
       }
     }
-    this.invulnTimer = remaining >= 2 ? 0.36 : 0.28;
+    this.invulnTimer = remaining >= 2 ? 0.52 : 0.42;
     this.events.push('SQUAD_HURT', hitX, hitY, remaining);
     this.removeFrogs(remaining);
   }
@@ -3145,10 +3155,10 @@ export class CombatWorld {
       }
 
       const demonTierBoost = this.isBountyMode
-        ? 1 + (bs.demonTier - 1) * 0.045 + (bs.bountyPhase - 1) * 0.11
-        : 1.0;
+        ? 1.22 + (bs.demonTier - 1) * 0.055 + (bs.bountyPhase - 1) * 0.14
+        : 1.26;
       const spdMult = (bs.enraged ? bCfg.enrageSpeedMult : 1.0) * bossChillMult * (this.isBountyMode ? 1 + (bs.bountyPhase - 1) * 0.08 : 1);
-      const atkMult = (bs.enraged ? Math.min(1.42, bCfg.enrageAttackMult) : 1.0) * demonTierBoost;
+      const atkMult = (bs.enraged ? Math.min(1.65, bCfg.enrageAttackMult * 1.08) : 1.0) * demonTierBoost;
       const baseAnchorY = this.isBountyMode ? 148 : 155;
 
       if (!this.bossEntered) {
@@ -3160,10 +3170,9 @@ export class CombatWorld {
           this.bossMarchY = baseAnchorY;
         }
       } else {
-        // Commercial Arena Boss Pressure: Bosses strafe & fire full bullet-hell patterns while inching down
-        // steadily (~15-22 px/s -> ~23-29s soft-enrage duel window) instead of sprinting into the bottom line in 5s!
-        // During golden Phase-Lock super-armor roar, Boss holds position to channel its phase transition!
-        const marchBase = this.isBountyMode ? 0 : Math.min(21, Math.max(13, bs.speed * 0.36));
+        // Epic 20-36s Bullet-Hell Arena Boss Pressure: slower downward march (9-15 px/s) so 3x tankier Bosses
+        // deliver relentless full-screen attack waves without cheaply breaching the bottom wall!
+        const marchBase = this.isBountyMode ? 0 : Math.min(14.5, Math.max(9.0, bs.speed * 0.24));
         const marchSpd = bs.phaseArmorTimer > 0 ? 0 : marchBase * (bs.enraged ? 1.18 : 1.0) * bossChillMult;
         this.bossMarchY += marchSpd * dt;
         if (bs.enraged) {
@@ -3208,7 +3217,7 @@ export class CombatWorld {
           if (bs.telegraphTimer > 0) {
             bs.telegraphTimer -= dt;
             if (bs.telegraphTimer <= 0) {
-              this.executeBossAttack(bs, bCfg.projSpeed);
+              this.executeBossAttack(bs, bCfg.projSpeed * 1.15);
             }
           } else {
             bs.attackTimer -= dt * atkMult;

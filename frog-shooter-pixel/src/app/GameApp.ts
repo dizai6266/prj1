@@ -5638,10 +5638,10 @@ export class GameApp {
       this.platform.platformId === 'web' || !hasCapsuleHud
         ? this.viewW - 10
         : Math.min(this.viewW - 10, this.capsuleLeftX - 4);
-    const squadPillW = 102;
+    const squadPillW = 108;
     const squadPillX = rightEdge - squadPillW;
     b.drawNineSlice('ui_panel_dark', squadPillX, rowY + 1, squadPillW, 44, 6, 1.5, 1, 1, 1, 0.82);
-    this.drawIconLabel('hero_basic_0', `× ${w.totalFrogCount}`, squadPillX + squadPillW * 0.5, rowY + 23, 18, '#8FD18E', 'center', 22);
+    this.drawIconLabel('hero_basic_0', `${w.totalFrogCount}/10`, squadPillX + squadPillW * 0.5, rowY + 23, 17, '#8FD18E', 'center', 22);
 
     // Center: Stage / Gold Rush / Bounty label (single clean pill — top ribbon already shows stage progress!)
     const midX = 68;
@@ -5735,13 +5735,13 @@ export class GameApp {
         w.boss.phaseArmorTimer > 0 ? 0.2 : isDarkHero ? 0.52 : 0.25,
         1
       );
-      // Draw 55% (and 25% for Ch.8-10 Dark Hero) Phase-Lock Notch markers on Boss HP bar!
+      // Draw 55% (all Stage 2+ Bosses) and 25% (Ch.4-10 Dark Hero) Phase-Lock Notch markers on Boss HP bar!
       const curCh = Math.ceil((w.stage.id >= 9000 ? this.save.unlockedStage : w.stage.id) / 10);
-      if (isDarkHero || curCh >= 3) {
+      if (isDarkHero || w.stage.id >= 2) {
         const n1x = Math.round(barX + 2 + (barW - 4) * 0.55);
         b.drawRect(n1x - 1, barY + 1, 3, barH - 2, 1.0, 0.92, 0.3, 0.95);
       }
-      if (isDarkHero && curCh >= 8) {
+      if (isDarkHero && curCh >= 4) {
         const n2x = Math.round(barX + 2 + (barW - 4) * 0.25);
         b.drawRect(n2x - 1, barY + 1, 3, barH - 2, 1.0, 0.92, 0.3, 0.95);
       }

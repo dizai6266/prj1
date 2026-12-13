@@ -71,17 +71,17 @@ describe('M0 & M1 Architecture, Config Schema & Deterministic Core Guards', () =
     }
   });
 
-  it('enforces strictly diminishing marginal returns on overload frogs (>18 cap)', () => {
-    const m18 = calcOverloadDamageMult(18, 18);
-    const m19 = calcOverloadDamageMult(19, 18);
-    const m25 = calcOverloadDamageMult(25, 18);
-    const m26 = calcOverloadDamageMult(26, 18);
+  it('enforces strictly diminishing marginal returns on overload frogs (>10 cap)', () => {
+    const m10 = calcOverloadDamageMult(10, 10);
+    const m11 = calcOverloadDamageMult(11, 10);
+    const m17 = calcOverloadDamageMult(17, 10);
+    const m18 = calcOverloadDamageMult(18, 10);
 
-    expect(m18).toBe(1.0);
-    // Frog #19 marginal multiplier increase must be strictly <= 1/18 (~0.0556), NOT +0.07!
-    expect(m19 - m18).toBeLessThanOrEqual(1 / 18 + 1e-6);
-    // Diminishing returns: frog #26 adds strictly less than frog #19
-    expect(m26 - m25).toBeLessThan(m19 - m18);
+    expect(m10).toBe(1.0);
+    // Frog #11 marginal multiplier increase must be strictly <= 1/10 (0.10)
+    expect(m11 - m10).toBeLessThanOrEqual(1 / 10 + 1e-6);
+    // Diminishing returns: frog #18 adds strictly less than frog #11
+    expect(m18 - m17).toBeLessThan(m11 - m10);
   });
 
   it('rejects broken foreign keys in CSV tables with exact file and line number', () => {

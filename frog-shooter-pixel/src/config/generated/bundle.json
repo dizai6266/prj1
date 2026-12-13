@@ -2,7 +2,7 @@
   "version": "4.0.0",
   "economy": {
     "startingCoins": 90,
-    "visibleFrogCap": 18,
+    "visibleFrogCap": 10,
     "overloadExponent": 0.75,
     "gateBaseEnergyPerStep": 32,
     "adBoxMinUpgradeRatio": 0.85,

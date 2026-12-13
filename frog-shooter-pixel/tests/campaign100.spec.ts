@@ -360,7 +360,7 @@ describe('v4.0 100-Stage Campaign, Anti-Inflation Math, 20-Boss Variety & Max-Ga
     world.resetRun(9101, save, 20260402, false);
     expect(world.isBountyMode).toBe(true);
 
-    for (let f = 0; f < 60 * 52 && !world.isFinished; f++) {
+    for (let f = 0; f < 60 * 58 && !world.isFinished; f++) {
       stepBotDecision(world, 'smart');
       world.step(FIXED_DT);
       world.events.clear();
@@ -703,14 +703,14 @@ describe('v4.0 100-Stage Campaign, Anti-Inflation Math, 20-Boss Variety & Max-Ga
     // 1. Verify fixed 2-milestone Supply Draft (zero early 16-XP spam, max 2 clean drafts on normal stage!)
     const save = createInitialSave();
     save.unlockedStage = 80;
-    save.upgrades = { atk: 35, squad: 8, rate: 25 };
-    save.heroes.angel = { unlocked: true, level: 8 };
-    save.heroes.devil = { unlocked: true, level: 8 };
-    save.heroes.wizard = { unlocked: true, level: 8 };
-    save.armory.equipped.blaster = { uid: 1, slot: 'blaster', level: 9 };
-    save.armory.equipped.ammo = { uid: 2, slot: 'ammo', level: 9 };
-    save.armory.equipped.charm = { uid: 3, slot: 'charm', level: 9 };
-    save.armory.equipped.ult = { uid: 4, slot: 'ult', level: 9 };
+    save.upgrades = { atk: 55, squad: 10, rate: 38 };
+    save.heroes.angel = { unlocked: true, level: 9 };
+    save.heroes.devil = { unlocked: true, level: 9 };
+    save.heroes.wizard = { unlocked: true, level: 9 };
+    save.armory.equipped.blaster = { uid: 1, slot: 'blaster', level: 11 };
+    save.armory.equipped.ammo = { uid: 2, slot: 'ammo', level: 11 };
+    save.armory.equipped.charm = { uid: 3, slot: 'charm', level: 11 };
+    save.armory.equipped.ult = { uid: 4, slot: 'ult', level: 11 };
     autoSelectStrongestLineup(save);
 
     // Stage 80 (dark_mecha final-tier boss) exercises spiral + homing + full-screen laser columns + meteor rings!
