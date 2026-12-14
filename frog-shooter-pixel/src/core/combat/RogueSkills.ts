@@ -6,12 +6,19 @@ export type RogueSkillId =
   | 'giant_pierce'
   | 'chain_thunder'
   | 'emergency_squad'
-  | 'ult_overcharge';
+  | 'ult_overcharge'
+  | 'laugh_virus'
+  | 'tape_seal'
+  | 'orbit_blades'
+  | 'vamp_shield';
+
+export type RogueSkillBucket = 'offense' | 'control' | 'tactical';
 
 export interface RogueSkillDef {
   id: RogueSkillId;
   title: string;
   tag: string;
+  bucket: RogueSkillBucket;
   desc: string;
   spriteKey: string;
   accentHex: string;
@@ -25,15 +32,20 @@ export const ROGUE_SKILL_ORDER: readonly RogueSkillId[] = [
   'giant_pierce',
   'chain_thunder',
   'emergency_squad',
-  'ult_overcharge'
+  'ult_overcharge',
+  'laugh_virus',
+  'tape_seal',
+  'orbit_blades',
+  'vamp_shield'
 ];
 
 export const ROGUE_SKILL_DEFS: Record<RogueSkillId, RogueSkillDef> = {
   multishot_fan: {
     id: 'multishot_fan',
-    title: '扇形齐射·改',
+    title: '全军齐射·改',
     tag: '弹幕流',
-    desc: '主武器散射弹道 +2，全屏弹雨暴力清场',
+    bucket: 'offense',
+    desc: '基础蛙散射+2道，百变英雄全军齐射伤害 +22%',
     spriteKey: 'rogue_fan',
     accentHex: '#FACC15'
   },
@@ -41,15 +53,17 @@ export const ROGUE_SKILL_DEFS: Record<RogueSkillId, RogueSkillDef> = {
     id: 'ricochet_plus',
     title: '折跃弹射·改',
     tag: '弹射流',
-    desc: '子弹折跃弹射 +2 次，且全军火力 +18%',
+    bucket: 'offense',
+    desc: '子弹折跃弹射 +2 次，全军基础火力 +20%',
     spriteKey: 'rogue_bounce',
     accentHex: '#38BDF8'
   },
   frost_nova: {
     id: 'frost_nova',
     title: '极寒冰霜·改',
-    tag: '控制流',
-    desc: '全军附带强力冰缓减速，对冰冻敌人增伤 +42%',
+    tag: '冰控流',
+    bucket: 'control',
+    desc: '全军附带 42% 强力减速，对冻伤目标增伤 +30%',
     spriteKey: 'rogue_frost',
     accentHex: '#67E8F9'
   },
@@ -57,7 +71,8 @@ export const ROGUE_SKILL_DEFS: Record<RogueSkillId, RogueSkillDef> = {
     id: 'hyper_gatling',
     title: '狂暴机枪·改',
     tag: '攻速流',
-    desc: '全军射击攻速 +42%，冲红门与打 Boss 效率翻倍',
+    bucket: 'offense',
+    desc: '全军射击攻速 +42%，冲红门与压制 Boss 效率暴涨',
     spriteKey: 'rogue_gatling',
     accentHex: '#4ADE80'
   },
@@ -65,7 +80,8 @@ export const ROGUE_SKILL_DEFS: Record<RogueSkillId, RogueSkillDef> = {
     id: 'giant_pierce',
     title: '贯通重弹·改',
     tag: '穿透流',
-    desc: '全军子弹穿透 +2，且全军基础伤害 +35%',
+    bucket: 'offense',
+    desc: '全军子弹穿透 +2，全军基础伤害 +35%',
     spriteKey: 'rogue_pierce',
     accentHex: '#FB7185'
   },
@@ -73,6 +89,7 @@ export const ROGUE_SKILL_DEFS: Record<RogueSkillId, RogueSkillDef> = {
     id: 'chain_thunder',
     title: '雷霆感电·改',
     tag: '闪电链',
+    bucket: 'control',
     desc: '命中 60% 概率劈出高压连锁闪电清扫周围敌人',
     spriteKey: 'rogue_thunder',
     accentHex: '#C084FC'
@@ -80,8 +97,9 @@ export const ROGUE_SKILL_DEFS: Record<RogueSkillId, RogueSkillDef> = {
   emergency_squad: {
     id: 'emergency_squad',
     title: '王牌蛙空降',
-    tag: '召唤流',
-    desc: '空降 +3 奶蛙 + 1 天使蛙，立即补满 +2 层圣盾',
+    tag: '升星流',
+    bucket: 'tactical',
+    desc: '空降 +4 蛙(满编直接晋升/升星) + 立即补 +2 圣盾',
     spriteKey: 'rogue_squad',
     accentHex: '#FDE047'
   },
@@ -89,9 +107,46 @@ export const ROGUE_SKILL_DEFS: Record<RogueSkillId, RogueSkillDef> = {
     id: 'ult_overcharge',
     title: '超能大招核心',
     tag: '大招流',
+    bucket: 'tactical',
     desc: '立即充能 +85% 大招能量，且主动大招威力 +55%',
     spriteKey: 'rogue_ult',
     accentHex: '#FB923C'
+  },
+  laugh_virus: {
+    id: 'laugh_virus',
+    title: '大笑传染弹',
+    tag: '奶蛙学',
+    bucket: 'control',
+    desc: '普攻 22% 概率让怪原地捧腹狂笑 2.2s 并传染周边',
+    spriteKey: 'ult_laugh_0',
+    accentHex: '#FDE047'
+  },
+  tape_seal: {
+    id: 'tape_seal',
+    title: '银胶带封印',
+    tag: '克王流',
+    bucket: 'control',
+    desc: '每 9 秒自动给 Boss 贴银胶带沉默 2.4s 打断弹幕',
+    spriteKey: 'vfx_duct_tape',
+    accentHex: '#CBD5E1'
+  },
+  orbit_blades: {
+    id: 'orbit_blades',
+    title: '环绕奶蛋刃',
+    tag: '护体流',
+    bucket: 'tactical',
+    desc: '召唤 3 颗发光奶蛋环绕小队高速旋转绞杀贴脸怪',
+    spriteKey: 'ult_rare_beam_0',
+    accentHex: '#F472B6'
+  },
+  vamp_shield: {
+    id: 'vamp_shield',
+    title: '圣光蓄能盾',
+    tag: '续航流',
+    bucket: 'tactical',
+    desc: '每杀 16 怪自动回 +1 圣盾，持盾时全军伤害 +22%',
+    spriteKey: 'ui_shield',
+    accentHex: '#34D399'
   }
 };
 
@@ -104,7 +159,11 @@ export function createEmptyPickedSkills(): Record<RogueSkillId, number> {
     giant_pierce: 0,
     chain_thunder: 0,
     emergency_squad: 0,
-    ult_overcharge: 0
+    ult_overcharge: 0,
+    laugh_virus: 0,
+    tape_seal: 0,
+    orbit_blades: 0,
+    vamp_shield: 0
   };
 }
 
@@ -114,7 +173,13 @@ export function resetPickedSkills(target: Record<RogueSkillId, number>): void {
   }
 }
 
-export type ComboEvoId = 'blizzard' | 'thunder_lance' | 'laugh_plague' | 'tape_silence';
+export type ComboEvoId =
+  | 'blizzard'
+  | 'thunder_lance'
+  | 'bullet_storm'
+  | 'egg_cyclone'
+  | 'tape_silence'
+  | 'immortal_legion';
 
 export interface ComboEvoDef {
   id: ComboEvoId;
@@ -129,29 +194,43 @@ export const COMBO_EVO_DEFS: readonly ComboEvoDef[] = [
     id: 'blizzard',
     name: '极寒暴风雪',
     pair: ['frost_nova', 'multishot_fan'],
-    desc: '冰霜扇形弹幕翻倍 + 冻伤增伤额外 +25%',
+    desc: '冻伤目标额外 +25% 易伤，齐射附带暴雪穿透',
     accentHex: '#67E8F9'
   },
   {
     id: 'thunder_lance',
     name: '天雷贯通枪',
     pair: ['chain_thunder', 'giant_pierce'],
-    desc: '穿透弹每次贯穿必劈连锁天雷',
+    desc: '穿透重弹每次贯穿必劈高压连锁天雷',
     accentHex: '#C084FC'
   },
   {
-    id: 'laugh_plague',
-    name: '大笑传染源',
+    id: 'bullet_storm',
+    name: '无限弹雨风暴',
     pair: ['hyper_gatling', 'ricochet_plus'],
-    desc: '命中感染怪物原地捧腹狂笑2.2秒并连锁传染',
-    accentHex: '#FACC15'
+    desc: '全军攻速再 +20%，弹射伤害不再衰减',
+    accentHex: '#4ADE80'
+  },
+  {
+    id: 'egg_cyclone',
+    name: '魔性奶蛋旋风',
+    pair: ['laugh_virus', 'orbit_blades'],
+    desc: '护体奶蛋扩至 5 颗且撞击必触发大笑传染',
+    accentHex: '#F472B6'
   },
   {
     id: 'tape_silence',
-    name: '银胶带沉默',
-    pair: ['emergency_squad', 'ult_overcharge'],
-    desc: '每8.5秒给Boss嘴贴银胶带沉默2.6秒打断弹幕',
+    name: '终极禁言领域',
+    pair: ['tape_seal', 'ult_overcharge'],
+    desc: 'Boss 沉默延至 3.4s，大招充能速度大幅提升',
     accentHex: '#CBD5E1'
+  },
+  {
+    id: 'immortal_legion',
+    name: '不死圣光军团',
+    pair: ['vamp_shield', 'emergency_squad'],
+    desc: '每杀 10 怪自动回盾，持盾全军增伤升至 +35%',
+    accentHex: '#FDE047'
   }
 ];
 
@@ -168,6 +247,14 @@ export function getComboPartnerHint(
   for (const c of COMBO_EVO_DEFS) {
     if (c.pair[0] === skillId && (picked[c.pair[1]] ?? 0) > 0) return c;
     if (c.pair[1] === skillId && (picked[c.pair[0]] ?? 0) > 0) return c;
+  }
+  return null;
+}
+
+export function getComboPartnerSkillId(skillId: RogueSkillId): RogueSkillId | null {
+  for (const c of COMBO_EVO_DEFS) {
+    if (c.pair[0] === skillId) return c.pair[1];
+    if (c.pair[1] === skillId) return c.pair[0];
   }
   return null;
 }

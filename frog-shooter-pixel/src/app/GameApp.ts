@@ -2999,6 +2999,12 @@ export class GameApp {
         this.pushPropGlow('vfx_glow_orb', mx, shY, shW * 1.12, 17, 0, 0.2, 0.9, 1.0, 0.52);
       }
 
+      if (m.laughTimer > 0) {
+        const lPulse = 0.88 + Math.sin(this.animTime * 22 + m.id) * 0.16;
+        this.pushPropGlow('vfx_glow_orb', mx, my, m.radius * 2.5 * lPulse, m.radius * 2.5 * lPulse, 0, 1.0, 0.86, 0.22, 0.62);
+        b.drawLabel('哈!', mx + Math.sin(this.animTime * 24 + m.id) * 6, my - m.radius - 18, 15, '#FDE047');
+      }
+
       if (m.dashState === 1) {
         // Flashing crimson lock-on sightline before high-speed lunge!
         const pulse = 0.55 + Math.sin(this.animTime * 36) * 0.35;
@@ -3032,9 +3038,10 @@ export class GameApp {
       const bs = w.boss;
       const bCfg = ConfigRegistry.bundle.bosses[bs.bossId];
       const isDarkHero = bCfg.bossTier === 'dark_hero';
-      const targetSpan = isDarkHero
-        ? Math.max(134, Math.round(bs.radius * 2.22))
-        : Math.max(114, Math.round(bs.radius * 2.15));
+      const phaseScaleBoost = w.bossPhase === 3 ? 1.2 : w.bossPhase === 2 ? 1.12 : 1.0;
+      const targetSpan = Math.round(
+        (isDarkHero ? Math.max(134, bs.radius * 2.22) : Math.max(114, bs.radius * 2.15)) * phaseScaleBoost
+      );
       const bx = bs.x + shakeX;
       const groundBy = bs.y + oy;
 
@@ -3091,10 +3098,51 @@ export class GameApp {
         const armorSz = targetSpan * 1.32 * ap;
         b.drawSprite('vfx_shield_ring', bx, by + 4, armorSz, armorSz, 0.5, 0.5, -this.animTime * 5.2, 1.0, 0.85, 0.25, 0.94);
         this.pushPropGlow('vfx_glow_orb', bx, by + 4, armorSz * 1.15, armorSz * 1.15, 0, 0.35, 0.92, 1.0, 0.38);
-      } else if (bs.enraged) {
-        const ep = 1 + Math.sin(this.animTime * 14) * 0.08;
-        const ringSz = targetSpan * 1.18 * ep;
-        b.drawSprite('vfx_fire_ring', bx, by + 6, ringSz, ringSz, 0.5, 0.5, this.animTime * 3.4, 1, 0.25, 0.28, 0.9);
+      } else if (w.bossPhase >= 2 || bs.enraged) {
+        const ep = 1 + Math.sin(this.animTime * (w.bossPhase === 3 ? 18 : 14)) * 0.09;
+        const ringSz = targetSpan * (w.bossPhase === 3 ? 1.32 : 1.22) * ep;
+        b.drawSprite(
+          'vfx_fire_ring',
+          bx,
+          by + 6,
+          ringSz,
+          ringSz,
+          0.5,
+          0.5,
+          this.animTime * (w.bossPhase === 3 ? 5.2 : 3.8),
+          1,
+          w.bossPhase === 3 ? 0.52 : 0.22,
+          w.bossPhase === 3 ? 0.14 : 0.48,
+          0.95
+        );
+        if (w.bossPhase >= 2) {
+          b.drawSprite(
+            'vfx_shield_ring',
+            bx,
+            by + 4,
+            ringSz * 1.12,
+            ringSz * 1.12,
+            0.5,
+            0.5,
+            -this.animTime * 4.4,
+            w.bossPhase === 3 ? 1.0 : 0.95,
+            w.bossPhase === 3 ? 0.86 : 0.28,
+            w.bossPhase === 3 ? 0.2 : 0.92,
+            0.78
+          );
+          this.pushPropGlow(
+            'vfx_glow_orb',
+            bx,
+            by + 2,
+            targetSpan * 1.45,
+            targetSpan * 1.45,
+            0,
+            1.0,
+            w.bossPhase === 3 ? 0.55 : 0.22,
+            w.bossPhase === 3 ? 0.15 : 0.68,
+            0.34
+          );
+        }
       }
 
       const bKey = this.resolveBossSprite(bs.bossId, mobFrameBit);
@@ -3105,8 +3153,8 @@ export class GameApp {
         const hitRecoilY = hitRatio > 0 ? -hitRatio * 4.5 : 0;
         const chilled = bs.chillTimer > 0;
         const tintR = chilled ? 0.55 : 1.0;
-        const tintG = bs.enraged && !isDarkHero ? 0.78 : chilled ? 0.92 : 1.0;
-        const tintB = bs.enraged && !chilled && !isDarkHero ? 0.78 : 1.0;
+        const tintG = chilled ? 0.92 : w.bossPhase === 3 ? 0.62 : w.bossPhase === 2 ? 0.74 : bs.enraged && !isDarkHero ? 0.78 : 1.0;
+        const tintB = chilled ? 1.0 : w.bossPhase === 3 ? 0.58 : w.bossPhase === 2 ? 0.86 : bs.enraged && !isDarkHero ? 0.78 : 1.0;
         const maxSide = Math.max(1, fr.w, fr.h);
         const baseScale = targetSpan / maxSide;
         const breath = 1.0 + Math.sin(this.animTime * (bs.enraged ? 10.5 : 5.4)) * 0.03;
@@ -3390,6 +3438,19 @@ export class GameApp {
     if (w.shieldCharges > 0) {
       const sp = 1 + Math.sin(this.animTime * 6) * 0.04;
       b.drawSprite('vfx_shield_ring', sqX, sqY + 2, 108 * sp, 108 * sp, 0.5, 0.5, this.animTime * 1.8);
+    }
+
+    // v4.9.3 护体奶蛋飞轮 (Orbiting Milk-Egg Blades)
+    if (w.orbitBladeCount > 0) {
+      const count = w.orbitBladeCount;
+      const orbSp = b.getFrame('ult_rare_beam_0') ? 'ult_rare_beam_0' : 'vfx_glow_orb';
+      for (let k = 0; k < count; k++) {
+        const ang = w.orbitAngle + (k / count) * Math.PI * 2;
+        const bx = sqX + Math.cos(ang) * 78;
+        const by = sqY + Math.sin(ang) * 78 * 0.82;
+        this.pushPropGlow('vfx_glow_orb', bx, by, 34, 34, 0, 1.0, 0.86, 0.24, 0.62);
+        b.drawSprite(orbSp, bx, by, 24, 24, 0.5, 0.5, ang * 2.2);
+      }
     }
 
     // Lively 5-Frame Animated Authentic Naiwa Squad (All 11 Heroes + In-Run ★2 Gold / ★3 Legend Star Evolution Aura!)
@@ -5772,25 +5833,50 @@ export class GameApp {
       const by = topSafeY + 64;
       b.drawNineSlice(isDarkHero ? 'ui_btn_purple' : 'ui_panel_dark', bx, by, 394, 50, 6, 2, 1, 1, 1, 0.92);
 
-      const bossIcon = w.boss.phaseArmorTimer > 0 ? 'ui_shield' : w.boss.enraged ? 'ui_bolt' : isDarkHero ? 'ui_skull' : 'ui_sword';
-      const prefix = w.boss.phaseArmorTimer > 0 ? '霸体转阶·' : w.boss.enraged ? '狂暴·' : '';
-      this.drawIconLabel(bossIcon, `${prefix}${w.boss.name}`, 225, by + 13, 16, w.boss.phaseArmorTimer > 0 ? '#67E8F9' : isDarkHero ? '#FDE047' : '#FFA8A8');
+      const bossIcon = w.boss.phaseArmorTimer > 0 ? 'ui_shield' : w.bossPhase >= 2 || w.boss.enraged ? 'ui_bolt' : isDarkHero ? 'ui_skull' : 'ui_sword';
+      const phasePrefix =
+        w.boss.phaseArmorTimer > 0
+          ? '霸体转阶·'
+          : w.bossPhase === 3
+            ? '阶段III 终焉·'
+            : w.bossPhase === 2
+              ? '阶段II 狂暴·'
+              : '阶段I·';
+      this.drawIconLabel(
+        bossIcon,
+        `${phasePrefix}${w.boss.name}`,
+        225,
+        by + 13,
+        16,
+        w.boss.phaseArmorTimer > 0
+          ? '#67E8F9'
+          : w.bossPhase === 3
+            ? '#FDE047'
+            : w.bossPhase === 2
+              ? '#F472B6'
+              : isDarkHero
+                ? '#FDE047'
+                : '#FFA8A8'
+      );
 
-      // 18px Thick Health Bar with Phase-Lock Gold Notches & Super-Armor Tint!
+      // 18px Thick Health Bar with Phase-Lock Gold Notches & Phase 1/2/3 Color Shifts!
       const barX = bx + 12;
       const barY = by + 26;
       const barW = 370;
       const barH = 18;
       b.drawRect(barX, barY, barW, barH, 0.07, 0.06, 0.1, 0.95);
       const hpPct = Math.max(0, Math.min(1, w.boss.hp / Math.max(1, w.boss.maxHp)));
+      const fillR = w.boss.phaseArmorTimer > 0 ? 1.0 : w.bossPhase === 3 ? 1.0 : w.bossPhase === 2 ? 0.96 : isDarkHero ? 0.95 : 1.0;
+      const fillG = w.boss.phaseArmorTimer > 0 ? 0.82 : w.bossPhase === 3 ? 0.48 : w.bossPhase === 2 ? 0.22 : isDarkHero ? 0.18 : 0.32;
+      const fillB = w.boss.phaseArmorTimer > 0 ? 0.2 : w.bossPhase === 3 ? 0.14 : w.bossPhase === 2 ? 0.62 : isDarkHero ? 0.52 : 0.25;
       b.drawRect(
         barX + 2,
         barY + 2,
         (barW - 4) * hpPct,
         barH - 4,
-        w.boss.phaseArmorTimer > 0 ? 1.0 : isDarkHero ? 0.95 : 1.0,
-        w.boss.phaseArmorTimer > 0 ? 0.82 : isDarkHero ? 0.18 : 0.32,
-        w.boss.phaseArmorTimer > 0 ? 0.2 : isDarkHero ? 0.52 : 0.25,
+        fillR,
+        fillG,
+        fillB,
         1
       );
       // Draw 55% (all Stage 2+ Bosses) and 25% (Ch.4-10 Dark Hero) Phase-Lock Notch markers on Boss HP bar!
@@ -5832,6 +5918,35 @@ export class GameApp {
     const cy = topSafeY + (w.boss.active || isBounty ? 122 : 66) - Math.round((ch - baseCoinH) * 0.5);
     b.drawNineSlice('ui_panel_dark', cx, cy, cw, ch, 6, 1.5, 1, 1, 1, coinAlpha * 0.85);
     this.drawIconLabel('ui_coin', formatCompactNum(w.runCoins), cx + cw * 0.5, cy + ch * 0.5, 15, '#FDE047', 'center', 17, coinAlpha);
+
+    // 4b. v4.9.3 Boss Phase-2 / Phase-3 Transformation Arcade Banner & Dynamic Mid-Stage Twist Banner!
+    if (w.bossPhaseBannerTimer > 0 && w.boss.active) {
+      const alpha = Math.min(1, w.bossPhaseBannerTimer * 2.2);
+      const bY = topSafeY + 184;
+      const isP3 = w.bossPhase === 3;
+      b.drawRect(0, bY, this.viewW, 74, isP3 ? 0.34 : 0.26, 0.04, isP3 ? 0.08 : 0.22, 0.88 * alpha);
+      b.drawRect(0, bY, this.viewW, 4, 1.0, isP3 ? 0.82 : 0.32, isP3 ? 0.16 : 0.62, alpha);
+      b.drawRect(0, bY + 70, this.viewW, 4, 1.0, isP3 ? 0.82 : 0.32, isP3 ? 0.16 : 0.62, alpha);
+      this.drawIconLabel(
+        'ui_bolt',
+        isP3 ? `三阶段终焉暴走 · ${w.boss.name}` : `二阶段狂暴觉醒 · ${w.boss.name}`,
+        225,
+        bY + 24,
+        19,
+        '#FDE047',
+        'center',
+        20,
+        alpha
+      );
+      b.drawLabel(w.bossPhaseBannerText || '召唤护卫 · 终焉螺旋弹幕解禁!', 225, bY + 52, 14, '#FFE4E6', 'center', alpha);
+    } else if (w.midEventBannerTimer > 0 && !w.boss.active) {
+      const alpha = Math.min(1, w.midEventBannerTimer * 2.0);
+      const eY = topSafeY + 138;
+      b.drawRect(22, eY, this.viewW - 44, 52, 0.08, 0.12, 0.22, 0.88 * alpha);
+      b.drawRect(22, eY, this.viewW - 44, 3, 0.98, 0.78, 0.18, alpha);
+      b.drawRect(22, eY + 49, this.viewW - 44, 3, 0.98, 0.78, 0.18, alpha);
+      this.drawIconLabel('ui_spark', w.midEventBannerText, 225, eY + 26, 16, '#FDE047', 'center', 18, alpha);
+    }
 
     // 5. Enlarged Bottom-Right Active Naiwa Meme Ultimate Button (88 x 88px, above bottomPad!)
     if (this.screenMode === 'playing' && !this.isBattlePaused && w.pendingDraftChoices.length === 0) {
@@ -6033,34 +6148,41 @@ export class GameApp {
     b.drawNineSlice('ui_panel_dark', 14, panelY, 422, panelH, 6, 2);
     b.drawNineSlice('ui_btn_gold', 65, panelY - 18, 320, 38, 6, 2);
     const waveTag = this.world.supplyMilestonesClaimed <= 1 ? '中场战备补给' : '决战前终极补给';
-    this.drawIconLabel('ui_spark', `${waveTag} · 强力流派三选一`, 225, panelY + 1, 18, '#181425');
-    b.drawLabel('高倍率核心进化，一选即质变！', 225, panelY + 38, 14, '#67E8F9');
+    this.drawIconLabel('ui_spark', `${waveTag} · 12流派三选一`, 225, panelY + 1, 18, '#181425');
+    const hasComboOption = choices.some((sid) => getComboPartnerHint(sid, ext.pickedSkills) !== null);
+    b.drawLabel(
+      hasComboOption ? '已为你锁定「超武进化」必出槽位，点击高亮卡直接合成！' : '攻/控/战三大流派分桶刷新，一选即质变！',
+      225,
+      panelY + 38,
+      13,
+      hasComboOption ? '#FDE047' : '#67E8F9'
+    );
 
     for (let i = 0; i < choices.length; i++) {
       const sid = choices[i];
       const def = ROGUE_SKILL_DEFS[sid];
       const curStack = ext.pickedSkills?.[sid] ?? 0;
+      const comboEvo = getComboPartnerHint(sid, ext.pickedSkills);
       const cy = panelY + 64 + i * 112;
       const pressed = this.registerButton(`pick_rogue_${sid}`, 26, cy, 398, 102, () => {
         this.selectRogueDraftCard(sid);
       });
 
-      b.drawNineSlice('ui_panel_card', 26, cy + (pressed ? 2 : 0), 398, 102, 6, 2);
+      b.drawNineSlice(comboEvo ? 'ui_panel_cyan' : 'ui_panel_card', 26, cy + (pressed ? 2 : 0), 398, 102, 6, 2);
       b.drawNineSlice('ui_panel_dark', 38, cy + 19, 64, 64, 6, 1.5);
       b.drawSprite(this.resolveSprite(def.spriteKey, 'vfx_xp_gem'), 70, cy + 51, 40, 40);
 
-      b.drawNineSlice('ui_btn_purple', 112, cy + 14, 72, 26, 6, 1.5);
-      b.drawLabel(def.tag, 148, cy + 27, 13, '#FFF9DB');
+      b.drawNineSlice(comboEvo ? 'ui_btn_gold' : 'ui_btn_purple', 112, cy + 14, 72, 26, 6, 1.5);
+      b.drawLabel(comboEvo ? '超武必出' : def.tag, 148, cy + 27, 13, comboEvo ? '#181425' : '#FFF9DB');
 
       const stackNote = curStack > 0 ? ` ★×${curStack + 1}` : '';
       b.drawLabel(`${def.title}${stackNote}`, 192, cy + 27, 18, def.accentHex, 'left');
 
-      b.drawNineSlice('ui_btn_green', 350, cy + 12, 62, 32, 6, 1.5);
-      b.drawLabel('选择', 381, cy + 28, 15, '#FFFFFF');
+      b.drawNineSlice(comboEvo ? 'ui_btn_gold' : 'ui_btn_green', 344, cy + 12, 68, 32, 6, 1.5);
+      b.drawLabel(comboEvo ? '进化!' : '选择', 378, cy + 28, 15, comboEvo ? '#181425' : '#FFFFFF');
 
-      const comboEvo = getComboPartnerHint(sid, ext.pickedSkills);
       if (comboEvo) {
-        b.drawLabel(`组合超武进化→【${comboEvo.name}】! ${comboEvo.desc}`, 112, cy + 68, 13, '#FDE047', 'left');
+        b.drawLabel(`合成超武→【${comboEvo.name}】! ${comboEvo.desc}`, 112, cy + 68, 13, '#FDE047', 'left');
       } else {
         b.drawLabel(def.desc, 112, cy + 68, 14, '#E2E8F0', 'left');
       }

@@ -39,8 +39,10 @@ import { Mulberry32 } from '../math/Mulberry32';
 import { DualLaneBuckets } from '../spatial/DualLaneBuckets';
 import {
   createEmptyPickedSkills,
+  getComboPartnerSkillId,
   hasComboEvo,
   resetPickedSkills,
+  ROGUE_SKILL_DEFS,
   ROGUE_SKILL_ORDER,
   RogueSkillId
 } from './RogueSkills';
@@ -149,6 +151,7 @@ export interface MonsterSlot {
   burnTimer: number;
   chillTimer: number;
   laughTimer: number;
+  kbCooldown: number;
   // v4.7 Villain Attack Variety: ranged casters, homing orbs, lock-on dash chargers!
   attackTimer: number;
   dashState: 0 | 1 | 2;
@@ -384,6 +387,18 @@ export class CombatWorld {
   public bossSilenceTimer = 0;
   public tapeSilenceCooldown = 0;
   public peachCanCount = 0;
+  // v4.9.3 True Boss Phase 2/3, Dynamic Mid-Stage Random Encounters, Orbiting Milk-Eggs & Vamp Shield!
+  public bossPhase: 1 | 2 | 3 = 1;
+  public bossPhaseBannerTimer = 0;
+  public bossPhaseBannerText = '';
+  public laneMirror = false;
+  public midEventTriggered = false;
+  public midEventBannerTimer = 0;
+  public midEventBannerText = '';
+  public orbitBladeCount = 0;
+  public orbitAngle = 0;
+  private orbitTickTimer = 0;
+  private vampKillCounter = 0;
 
   public readonly bullets: BulletSlot[] = [];
   public activeBulletCount = 0;
@@ -481,6 +496,7 @@ export class CombatWorld {
         burnTimer: 0,
         chillTimer: 0,
         laughTimer: 0,
+        kbCooldown: 0,
         attackTimer: 2.2,
         dashState: 0,
         dashTimer: 0,
@@ -698,6 +714,17 @@ export class CombatWorld {
     this.bossSilenceTimer = 0;
     this.tapeSilenceCooldown = 0;
     this.peachCanCount = 0;
+    this.bossPhase = 1;
+    this.bossPhaseBannerTimer = 0;
+    this.bossPhaseBannerText = '';
+    this.laneMirror = !this.isBountyMode && this.stage.id >= 2 && this.rng.nextFloat() < 0.5;
+    this.midEventTriggered = false;
+    this.midEventBannerTimer = 0;
+    this.midEventBannerText = '';
+    this.orbitBladeCount = 0;
+    this.orbitAngle = 0;
+    this.orbitTickTimer = 0;
+    this.vampKillCounter = 0;
 
     for (const b of this.bullets) b.active = false;
     this.activeBulletCount = 0;
@@ -815,21 +842,34 @@ export class CombatWorld {
         if (this.boss.hp - dealt <= lockHp) {
           dealt = Math.max(0, this.boss.hp - lockHp);
           this.boss.phaseLocksTriggered = 1;
-          this.boss.phaseArmorTimer = 1.0;
+          this.boss.phaseArmorTimer = 1.15;
           this.boss.enraged = true;
-          this.boss.attackTimer = Math.min(this.boss.attackTimer, 0.2);
+          this.bossPhase = 2;
+          this.bossPhaseBannerTimer = 2.4;
+          this.bossPhaseBannerText = '二阶段觉醒 · 狂暴形态解放!';
+          this.boss.attackTimer = 0.22;
+          // Clear old Phase-1 projectiles cleanly for the dramatic Phase-2 transformation beat!
+          for (const bp of this.bossProjectiles) bp.active = false;
+          // Summon 2 flank elite escorts on Phase 2 awakening!
+          const bCfg2 = ConfigRegistry.bundle.bosses[this.boss.bossId];
+          this.spawnMonster(bCfg2.summonType, 0, this.stage.summonHp * 1.15, -24, this.boss.y + 42);
+          this.spawnMonster(bCfg2.summonType, 1, this.stage.summonHp * 1.15, 24, this.boss.y + 42);
           this.events.push('BOSS_ENRAGED', this.boss.x, this.boss.y, lockHp);
-          this.events.push('AOE_RING', this.boss.x, this.boss.y, 130, true, 'devil');
+          this.events.push('AOE_RING', this.boss.x, this.boss.y, 155, true, 'devil');
         }
       } else if (hasSecondLock && this.boss.phaseLocksTriggered === 1) {
         const lockHp2 = Math.max(1, Math.round(this.boss.maxHp * 0.25));
         if (this.boss.hp - dealt <= lockHp2) {
           dealt = Math.max(0, this.boss.hp - lockHp2);
           this.boss.phaseLocksTriggered = 2;
-          this.boss.phaseArmorTimer = 0.85;
-          this.boss.attackTimer = Math.min(this.boss.attackTimer, 0.18);
+          this.boss.phaseArmorTimer = 0.95;
+          this.bossPhase = 3;
+          this.bossPhaseBannerTimer = 2.4;
+          this.bossPhaseBannerText = '三阶段终焉 · 全弹幕灭世!';
+          this.boss.attackTimer = 0.18;
+          for (const bp of this.bossProjectiles) bp.active = false;
           this.events.push('BOSS_ENRAGED', this.boss.x, this.boss.y, lockHp2);
-          this.events.push('AOE_RING', this.boss.x, this.boss.y, 145, true, 'mecha');
+          this.events.push('AOE_RING', this.boss.x, this.boss.y, 175, true, 'mecha');
         }
       }
     }
@@ -845,14 +885,48 @@ export class CombatWorld {
 
   public rollRogueDraftChoices(): void {
     if (this.pendingDraftChoices.length > 0) return;
-    const pool = ROGUE_SKILL_ORDER.slice();
-    for (let i = pool.length - 1; i > 0; i--) {
-      const j = Math.floor(this.rng.nextFloat() * (i + 1));
-      const tmp = pool[i];
-      pool[i] = pool[j];
-      pool[j] = tmp;
+    const shuffle = <T>(arr: T[]): T[] => {
+      const a = arr.slice();
+      for (let i = a.length - 1; i > 0; i--) {
+        const j = Math.floor(this.rng.nextFloat() * (i + 1));
+        const tmp = a[i];
+        a[i] = a[j];
+        a[j] = tmp;
+      }
+      return a;
+    };
+
+    const chosen: RogueSkillId[] = [];
+    // Draft #2+: Guarantee Slot 1 is a Super-Weapon Combo Partner for a skill already picked!
+    if (this.pickedSkillCount >= 1) {
+      const owned = ROGUE_SKILL_ORDER.filter((id) => (this.pickedSkills[id] || 0) > 0);
+      const partnerCandidates: RogueSkillId[] = [];
+      for (const oid of shuffle(owned)) {
+        const partner = getComboPartnerSkillId(oid);
+        if (partner && (this.pickedSkills[partner] || 0) === 0 && !partnerCandidates.includes(partner)) {
+          partnerCandidates.push(partner);
+        }
+      }
+      if (partnerCandidates.length > 0) {
+        chosen.push(partnerCandidates[0]);
+      }
     }
-    this.pendingDraftChoices = [pool[0], pool[1], pool[2]];
+
+    // Fill remaining slots from DISTINCT buckets (offense / control / tactical) so options are never monotonous!
+    const buckets: readonly ('offense' | 'control' | 'tactical')[] = shuffle(['offense', 'control', 'tactical']);
+    for (const bk of buckets) {
+      if (chosen.length >= 3) break;
+      const inBucket = shuffle(
+        ROGUE_SKILL_ORDER.filter((id) => ROGUE_SKILL_DEFS[id].bucket === bk && !chosen.includes(id))
+      );
+      if (inBucket.length > 0) chosen.push(inBucket[0]);
+    }
+    for (const id of shuffle(ROGUE_SKILL_ORDER.slice())) {
+      if (chosen.length >= 3) break;
+      if (!chosen.includes(id)) chosen.push(id);
+    }
+
+    this.pendingDraftChoices = [chosen[0], chosen[1], chosen[2]];
     this.events.push('LEVEL_UP_READY', this.squadX, this.squadY, this.runLevel);
   }
 
@@ -870,14 +944,15 @@ export class CombatWorld {
     this.pickedSkillCount++;
     this.pickedSkills[skillId] = (this.pickedSkills[skillId] || 0) + 1;
 
-    // Mega-impact 2-milestone cards (2 impactful drafts per stage instead of 6 tedious micro-popups!)
     switch (skillId) {
       case 'multishot_fan':
         this.spreadLevel = Math.min(6, this.spreadLevel + 2);
+        // Also empowers ALL special heroes (+22% volley dmg) so it's NEVER wasted on special-hero lineups!
+        this.runHeroAuraMult = Number((this.runHeroAuraMult + 0.22).toFixed(3));
         break;
       case 'ricochet_plus':
         this.bonusBounces = Math.min(5, this.bonusBounces + 2);
-        this.runAtkMult += 0.18;
+        this.runAtkMult += 0.2;
         break;
       case 'frost_nova':
         this.rogueFrostStacks += 2;
@@ -901,6 +976,28 @@ export class CombatWorld {
         this.addUltCharge(85, false);
         this.ultPowerMult += 0.55;
         break;
+      case 'laugh_virus':
+        // Direct 《奶蛙学》 Laugh Contagion skill!
+        this.runAtkMult += 0.14;
+        break;
+      case 'tape_seal':
+        this.tapeSilenceCooldown = Math.min(this.tapeSilenceCooldown, 0.5);
+        this.runBossSlayerMult = Number((this.runBossSlayerMult + 0.18).toFixed(3));
+        break;
+      case 'orbit_blades':
+        this.orbitBladeCount = Math.min(5, Math.max(3, this.orbitBladeCount + 2));
+        break;
+      case 'vamp_shield':
+        this.shieldCharges = Math.min(3, this.shieldCharges + 1);
+        this.events.push('SHIELD_GAINED', this.squadX, this.squadY, this.shieldCharges, true, 'angel');
+        break;
+    }
+    // Check 2-in-1 Super-Weapon Combo Evolution unlocks!
+    if (hasComboEvo(this.pickedSkills, 'egg_cyclone')) {
+      this.orbitBladeCount = 5;
+    }
+    if (hasComboEvo(this.pickedSkills, 'bullet_storm')) {
+      this.runRateMult += 0.2;
     }
     this.events.push('ROGUE_SKILL_PICKED', this.squadX, this.squadY, this.runLevel, true, 'basic', skillId);
   }
@@ -931,7 +1028,14 @@ export class CombatWorld {
     const atkBonus = this.softCapMult(this.runAtkMult) - 1;
     const frenzyBonus = this.runFinalDmgMult - 1;
     const auraBonus = isSpecialHero ? this.runHeroAuraMult - 1 : 0;
-    return Math.max(0.55, 1 + atkBonus + frenzyBonus + auraBonus);
+    const shieldBonus =
+      this.shieldCharges > 0 && (this.pickedSkills.vamp_shield || 0) > 0
+        ? hasComboEvo(this.pickedSkills, 'immortal_legion')
+          ? 0.35
+          : 0.22
+        : 0;
+    const modeBonus = this.activeMode === 'rage' ? 0.25 : this.activeMode === 'angel' ? 0.14 : 0;
+    return Math.max(0.55, 1 + atkBonus + frenzyBonus + auraBonus + shieldBonus + modeBonus);
   }
 
   public canTriggerUltimate(): boolean {
@@ -1067,8 +1171,8 @@ export class CombatWorld {
           this.recordLiveDamage(Math.min(m.hp, mDmg));
           m.hp -= mDmg;
           m.hitFlash = 0.18;
-          // Wave 1 punches hard (-60px), follow-up waves keep juggling mobs back!
-          m.y = Math.max(36, m.y - (waveIdx === 0 ? 64 : 28));
+          // Wave 1 punches hard (-68px), clamped safely inside screen (>= 96px) so monsters never leave the viewport!
+          m.y = Math.max(96, m.y - (waveIdx === 0 ? 68 : 24));
           this.events.push('ENTITY_DAMAGED', m.x, m.y, Math.round(mDmg), true, 'wukong');
         }
       }
@@ -1584,6 +1688,7 @@ export class CombatWorld {
         slot.burnTimer = 0;
         slot.chillTimer = 0;
         slot.laughTimer = 0;
+        slot.kbCooldown = 0;
         slot.attackTimer = 1.15 + this.rng.nextFloat() * 1.15;
         slot.dashState = 0;
         slot.dashTimer = 0;
@@ -1628,6 +1733,7 @@ export class CombatWorld {
         slot.burnTimer = 0;
         slot.chillTimer = 0;
         slot.laughTimer = 0;
+        slot.kbCooldown = 0;
         return;
       }
     }
@@ -1751,12 +1857,14 @@ export class CombatWorld {
 
   private spawnTimelineEvents(): void {
     const evs = this.stage.events;
+    const mapLane = (ln: 0 | 1): 0 | 1 => (this.laneMirror ? (ln === 0 ? 1 : 0) : ln);
     while ((!this.boss.active || this.isBountyMode) && this.nextEventIdx < evs.length && this.time >= evs[this.nextEventIdx].timeSec) {
       const ev = evs[this.nextEventIdx++];
       if (ev.type === 'monsters') {
+        const effLane = mapLane(ev.lane);
         for (let i = 0; i < ev.count; i++) {
           const spread = ev.count > 1 ? ((i % 3) - 1) * 28 : 0;
-          this.spawnMonster(ev.monsterId, ev.lane, ev.exactHp, spread, -32 - i * ev.spacingY);
+          this.spawnMonster(ev.monsterId, effLane, ev.exactHp, spread, -32 - i * ev.spacingY);
         }
       } else if (ev.type === 'gate_pair') {
         for (let pi = 0; pi < this.gatePairs.length; pi++) {
@@ -1764,19 +1872,22 @@ export class CombatWorld {
           if (!gp.active) {
             gp.active = true;
             gp.y = -52;
-            this.configureGate(gp.gates[0], 0, ev.left);
-            this.configureGate(gp.gates[1], 1, ev.right);
+            const leftSpec = this.laneMirror ? ev.right : ev.left;
+            const rightSpec = this.laneMirror ? ev.left : ev.right;
+            this.configureGate(gp.gates[0], 0, leftSpec);
+            this.configureGate(gp.gates[1], 1, rightSpec);
             this.updateGatePairLayout(gp, pi);
             break;
           }
         }
       } else if (ev.type === 'barrel') {
+        const effLane = mapLane(ev.lane);
         for (const br of this.barrels) {
           if (!br.active) {
             const hp = Math.max(10, Math.round(ev.hp * this.tuners.monsterHpMult));
             br.active = true;
-            br.lane = ev.lane;
-            br.x = this.laneCenterX(ev.lane);
+            br.lane = effLane;
+            br.x = this.laneCenterX(effLane);
             br.y = -55;
             br.radius = 25;
             br.hp = hp;
@@ -1791,15 +1902,16 @@ export class CombatWorld {
         if (ev.guard) {
           for (let i = 0; i < ev.guard.count; i++) {
             const spread = ev.guard.count > 1 ? (i - 0.5) * 34 : 0;
-            this.spawnMonster(ev.guard.monsterId, ev.lane, ev.guard.exactHp, spread, -4 - i * 26);
+            this.spawnMonster(ev.guard.monsterId, effLane, ev.guard.exactHp, spread, -4 - i * 26);
           }
         }
       } else if (ev.type === 'hazard') {
+        const effLane = mapLane(ev.lane);
         const hz = this.allocHazard();
         hz.active = true;
         hz.kind = ev.kind;
-        hz.lane = ev.lane;
-        hz.x = this.laneCenterX(ev.lane);
+        hz.lane = effLane;
+        hz.x = this.laneCenterX(effLane);
         hz.triggered = false;
         if (ev.kind === 'lava_geyser') {
           hz.y = Math.max(230, Math.min(680, this.squadY - 85));
@@ -1813,6 +1925,58 @@ export class CombatWorld {
           hz.maxTimer = 8.0;
         }
       }
+    }
+
+    // Dynamic Mid-Stage Random Encounter Director (44% stage progress): 5 exciting per-run twists!
+    if (
+      !this.isBountyMode &&
+      this.stage.id < 9000 &&
+      !this.boss.active &&
+      !this.midEventTriggered &&
+      this.time >= this.stage.duration * 0.44
+    ) {
+      this.midEventTriggered = true;
+      const roll = Math.floor(this.rng.nextFloat() * 5);
+      const baseHp = Math.max(25, this.stage.summonHp);
+      if (roll === 0) {
+        this.midEventBannerText = '突发变局 · 财迷蛙大暴走!';
+        for (let i = 0; i < 5; i++) {
+          this.spawnMonster('golden_thief', (i % 2) as 0 | 1, baseHp * 0.9, (i - 2) * 26, -24 - i * 24);
+        }
+      } else if (roll === 1) {
+        this.midEventBannerText = '突发变局 · 红线冲锋突袭!';
+        for (let i = 0; i < 4; i++) {
+          this.spawnMonster(i % 2 === 0 ? 'beetle' : 'monkey_imp', (i % 2) as 0 | 1, baseHp * 1.1, (i - 1.5) * 32, -26 - i * 26);
+        }
+      } else if (roll === 2) {
+        this.midEventBannerText = '突发变局 · 双子铁壁精英!';
+        this.spawnMonster('crab', 0, baseHp * 2.1, 0, -34);
+        this.spawnMonster('crab', 1, baseHp * 2.1, 0, -34);
+      } else if (roll === 3) {
+        this.midEventBannerText = '突发变局 · 异兽弹幕狂潮!';
+        for (let i = 0; i < 4; i++) {
+          this.spawnMonster(i % 2 === 0 ? 'void_cultist' : 'shroom', (i % 2) as 0 | 1, baseHp * 1.05, (i - 1.5) * 34, -28 - i * 24);
+        }
+      } else {
+        this.midEventBannerText = '突发变局 · 天降黄金空投!';
+        for (const br of this.barrels) {
+          if (!br.active) {
+            br.active = true;
+            br.lane = this.rng.nextFloat() < 0.5 ? 0 : 1;
+            br.x = this.laneCenterX(br.lane);
+            br.y = -48;
+            br.radius = 25;
+            br.hp = Math.max(20, Math.round(baseHp * 2.2));
+            br.maxHp = br.hp;
+            br.isTrial = false;
+            br.reward = { type: 'atk', value: 25, label: '空投攻击+25%' };
+            br.hitFlash = 0;
+            break;
+          }
+        }
+      }
+      this.midEventBannerTimer = 2.6;
+      this.events.push('GATE_UPGRADED', ROAD_CENTER, 160, 0, true, 'angel', this.midEventBannerText);
     }
 
     const shouldSpawnBoss = this.isBountyMode
@@ -2195,7 +2359,10 @@ export class CombatWorld {
     const speed = b.homing ? 540 : 580;
     b.bouncesLeft--;
     b.pierce = 1;
-    b.dmg *= 0.55;
+    // 超武「绝对零度弹幕风」弹射零衰减，普通弹射保留 55% 伤害
+    if (!hasComboEvo(this.pickedSkills, 'bullet_storm')) {
+      b.dmg *= 0.55;
+    }
     b.x = fromX;
     b.y = fromY;
     b.vx = (dx / len) * speed;
@@ -2213,13 +2380,17 @@ export class CombatWorld {
     let finalDmg = dmg;
     if (target.chillTimer > 0 && this.rogueFrostStacks > 0) {
       const blizBonus = hasComboEvo(this.pickedSkills, 'blizzard') ? 0.25 : 0;
-      finalDmg *= 1 + Math.min(0.8, 0.22 * this.rogueFrostStacks + blizBonus);
+      finalDmg *= 1 + Math.min(0.85, 0.15 * this.rogueFrostStacks + blizBonus);
     }
     if (this.gearBonuses.frostDuration > 0 || this.rogueFrostStacks > 0 || kind === 'astro') {
       target.chillTimer = Math.max(target.chillTimer, Math.max(kind === 'astro' ? 2.1 : 1.8, this.gearBonuses.frostDuration));
     }
-    // 《奶国杀》大笑传染源组合超武: 26% 概率感染怪物原地抱肚狂笑 2.2s 并传染周围怪物！
-    if (isMonster && hasComboEvo(this.pickedSkills, 'laugh_plague') && this.rng.nextFloat() < 0.26) {
+    // 《奶国杀》大笑传染弹 (direct card OR egg_cyclone combo): 22% chance to trigger contagious belly-laugh stun!
+    if (
+      isMonster &&
+      ((this.pickedSkills.laugh_virus || 0) > 0 || hasComboEvo(this.pickedSkills, 'egg_cyclone')) &&
+      this.rng.nextFloat() < 0.22
+    ) {
       const mSlot = target as MonsterSlot;
       mSlot.laughTimer = Math.max(mSlot.laughTimer || 0, 2.2);
     }
@@ -2232,13 +2403,13 @@ export class CombatWorld {
     }
     target.hitFlash = 0.085;
 
-    if (isMonster) {
-      if (kind === 'wukong') {
-        if (target.y > 45) {
-          target.y = Math.max(45, target.y - 11);
-        }
-      } else if (target.y > 10) {
-        target.y -= 3.0;
+    // v4.9.3 Fixed Overpowered Knockback: regular bullets deal ZERO backward push so monsters march into screen properly!
+    // Only Wukong's heavy staff deals a subtle cooldown-gated 3.5px micro-stagger well inside the visible arena (y > 130).
+    if (isMonster && kind === 'wukong') {
+      const mSlot = target as MonsterSlot;
+      if (mSlot.trait === 'none' && mSlot.y > 130 && mSlot.kbCooldown <= 0) {
+        mSlot.y = Math.max(130, mSlot.y - 3.5);
+        mSlot.kbCooldown = 0.45;
       }
     }
     this.events.push('ENTITY_DAMAGED', target.x, target.y, Math.max(1, Math.round(finalDmg)), isCrit, kind);
@@ -2454,13 +2625,60 @@ export class CombatWorld {
     if (this.bossSilenceTimer > 0) {
       this.bossSilenceTimer = Math.max(0, this.bossSilenceTimer - dt);
     }
+    if (this.bossPhaseBannerTimer > 0) {
+      this.bossPhaseBannerTimer = Math.max(0, this.bossPhaseBannerTimer - dt);
+    }
+    if (this.midEventBannerTimer > 0) {
+      this.midEventBannerTimer = Math.max(0, this.midEventBannerTimer - dt);
+    }
+    const hasTapeSeal = (this.pickedSkills.tape_seal || 0) > 0 || hasComboEvo(this.pickedSkills, 'tape_silence');
     if (this.tapeSilenceCooldown > 0) {
       this.tapeSilenceCooldown = Math.max(0, this.tapeSilenceCooldown - dt);
-    } else if (this.boss.active && this.boss.hp > 0 && hasComboEvo(this.pickedSkills, 'tape_silence')) {
-      this.bossSilenceTimer = 2.6;
-      this.tapeSilenceCooldown = 8.5;
+    } else if (this.boss.active && this.boss.hp > 0 && hasTapeSeal) {
+      const silSec = hasComboEvo(this.pickedSkills, 'tape_silence') ? 3.4 : 2.4;
+      this.bossSilenceTimer = silSec;
+      this.tapeSilenceCooldown = 9.0;
       this.boss.telegraphTimer = 0;
-      this.events.push('GATE_UPGRADED', this.boss.x, this.boss.y - 36, 0, true, 'agent', '银胶带沉默 2.6s!');
+      this.events.push('GATE_UPGRADED', this.boss.x, this.boss.y - 36, 0, true, 'agent', `银胶带沉默 ${silSec.toFixed(1)}s!`);
+    }
+    // Orbiting Milk-Eggs 2D Combat Loop (orbit_blades / egg_cyclone combo!)
+    if (this.orbitBladeCount > 0) {
+      this.orbitAngle += dt * 4.4;
+      this.orbitTickTimer -= dt;
+      if (this.orbitTickTimer <= 0) {
+        this.orbitTickTimer = 0.22;
+        const orbRad = 78;
+        const orbDmg = this.getMetaBaseDamage() * this.getInRunDmgMult(true) * 1.45 * this.tuners.playerDmgMult;
+        const isCyclone = hasComboEvo(this.pickedSkills, 'egg_cyclone');
+        for (let k = 0; k < this.orbitBladeCount; k++) {
+          const ang = this.orbitAngle + (k / this.orbitBladeCount) * Math.PI * 2;
+          const ox = this.squadX + Math.cos(ang) * orbRad;
+          const oy = this.squadY + Math.sin(ang) * orbRad * 0.82;
+          for (const m of this.monsters) {
+            if (!m.active || m.hp <= 0) continue;
+            const d2 = (m.x - ox) * (m.x - ox) + (m.y - oy) * (m.y - oy);
+            const hr = m.radius + 22;
+            if (d2 <= hr * hr) {
+              this.recordLiveDamage(Math.min(m.hp, orbDmg));
+              m.hp -= orbDmg;
+              m.hitFlash = 0.08;
+              if (isCyclone) m.laughTimer = Math.max(m.laughTimer, 2.0);
+              this.events.push('ENTITY_DAMAGED', m.x, m.y, Math.max(1, Math.round(orbDmg)), false, 'angel');
+            }
+          }
+          if (this.boss.active && this.boss.hp > 0) {
+            const d2 = (this.boss.x - ox) * (this.boss.x - ox) + (this.boss.y - oy) * (this.boss.y - oy);
+            const hr = this.boss.radius + 22;
+            if (d2 <= hr * hr) {
+              const dealt = this.applyBossDamage(orbDmg * this.getEffectiveBossDmgMult());
+              if (dealt > 0.5) {
+                this.boss.hitFlash = 0.08;
+                this.events.push('ENTITY_DAMAGED', this.boss.x, this.boss.y, Math.max(1, Math.round(dealt)), false, 'angel');
+              }
+            }
+          }
+        }
+      }
     }
 
     // Hold victory screen briefly so Boss shatter explosion & Ultimate climax finish cleanly!
@@ -2962,6 +3180,7 @@ export class CombatWorld {
       const m = this.monsters[mi];
       if (!m.active) continue;
       let moveMult = 1.0;
+      if (m.kbCooldown > 0) m.kbCooldown = Math.max(0, m.kbCooldown - dt);
       if (m.chillTimer > 0) {
         m.chillTimer -= dt;
         moveMult = 1 - chillSlowPct;
@@ -3101,6 +3320,19 @@ export class CombatWorld {
         this.runKills++;
         this.runCoins += m.coins;
         this.addUltCharge(5.2, true);
+
+        // v4.9.3 嗜血护盾 / 超武·不灭军团：累计击杀回充护盾
+        if ((this.pickedSkills.vamp_shield || 0) > 0) {
+          this.vampKillCounter++;
+          const reqKills = hasComboEvo(this.pickedSkills, 'immortal_legion') ? 10 : 16;
+          if (this.vampKillCounter >= reqKills) {
+            this.vampKillCounter = 0;
+            if (this.shieldCharges < 6) {
+              this.shieldCharges++;
+              this.events.push('GATE_UPGRADED', this.squadX, this.squadY - 20, 1, true, 'angel', '嗜血护盾回充+1');
+            }
+          }
+        }
 
         if (m.trait === 'treasure') {
           this.addUltCharge(28, true);
@@ -3439,6 +3671,36 @@ export class CombatWorld {
           ? 2
           : 1;
     const normalDmg = this.isBountyMode && (bs.demonTier >= 5 || bs.bountyPhase >= 3) ? 2 : 1;
+
+    // v4.9.3 TRUE BOSS PHASE 2 & PHASE 3 SIGNATURE OVERDRIVE PATTERNS!
+    // Every 2nd cycle in Phase 2 (or every cycle in Phase 3!) unleashes an unmistakable Phase-2/3 arena overdrive combo!
+    if (!this.isBountyMode && (this.bossPhase >= 2 && (this.bossPhase === 3 || stepIdx % 2 === 1))) {
+      const arms = this.bossPhase === 3 ? 12 : 8;
+      const spinOffset = stepIdx * 0.48;
+      for (let i = 0; i < arms; i++) {
+        const ang = spinOffset + (i / arms) * Math.PI * 2;
+        this.fireBossProjectile(
+          bs.x,
+          bs.y + 16,
+          bs.x + Math.cos(ang) * 180,
+          bs.y + 16 + Math.sin(ang) * 180,
+          spd * 0.86,
+          8,
+          0,
+          'spiral',
+          normalDmg
+        );
+      }
+      if (this.bossPhase === 3) {
+        // Phase 3 Final Desperation: Cross Crimson Laser + Targeted Meteor Strike!
+        this.spawnEnemyHazard('laser_col', this.squadX, 400, 44, 0, heavyDmg, 0.88, 0.36);
+        this.spawnEnemyHazard('meteor_ring', ROAD_CENTER + (stepIdx % 2 === 0 ? -90 : 90), this.squadY - 40, 0, 56, heavyDmg, 0.92, 0.28);
+      } else {
+        // Phase 2 Awakening Combo: Targeted Crimson Meteor Ring + Homing Finisher!
+        this.spawnEnemyHazard('meteor_ring', this.squadX, this.squadY, 0, 52, heavyDmg, 0.95, 0.26);
+        this.fireBossProjectile(bs.x, bs.y + 26, this.squadX, this.squadY, spd * 0.82, 8, 0, 'homing', normalDmg, 2.0, 2.0);
+      }
+    }
 
     switch (bs.bossId) {
       // ==================== TIER 1: 入门特色机制（简洁、易读、各具辨识度） ====================

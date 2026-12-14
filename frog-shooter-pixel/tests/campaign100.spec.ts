@@ -16,7 +16,7 @@ import {
   spawnArmoryItem
 } from '../src/core/armory/ArmorySystem';
 import { CombatWorld, FIXED_DT, MAX_SQUAD_X, MIN_SQUAD_X } from '../src/core/combat/CombatWorld';
-import { ROGUE_SKILL_DEFS } from '../src/core/combat/RogueSkills';
+import { getComboPartnerHint, ROGUE_SKILL_DEFS, ROGUE_SKILL_ORDER } from '../src/core/combat/RogueSkills';
 import {
   autoSelectStrongestLineup,
   buildStartingSquad,
@@ -779,10 +779,12 @@ describe('v4.0 100-Stage Campaign, Anti-Inflation Math, 20-Boss Variety & Max-Ga
     // 1. Mandatory Boss Phase-Lock Super-Armor: a massive 1-shot burst CANNOT skip the 55% Phase 2 enrage transition!
     const save = createInitialSave();
     save.unlockedStage = 10;
-    save.upgrades = { atk: 12, squad: 4, rate: 10 };
-    save.heroes.basic.level = 5;
+    save.upgrades = { atk: 16, squad: 5, rate: 12 };
+    save.heroes.basic.level = 6;
     save.armory.equipped.blaster = { uid: 1, slot: 'blaster', level: 4 };
     save.armory.equipped.ammo = { uid: 2, slot: 'ammo', level: 4 };
+    save.armory.equipped.ult = { uid: 3, slot: 'ult', level: 4 };
+    save.armory.equipped.charm = { uid: 4, slot: 'charm', level: 4 };
     const world = new CombatWorld();
     world.resetRun(10, save, 2026480, false);
     // Advance until Boss spawns
@@ -878,5 +880,81 @@ describe('v4.0 100-Stage Campaign, Anti-Inflation Math, 20-Boss Variety & Max-Ga
     expect(rPromo.promoted).toBeGreaterThan(0);
     expect(rPromo.starredUp).toBeGreaterThan(0);
     expect(w2.frogs.some((f) => f.tier >= 2)).toBe(true);
+  });
+
+  it('enforces v4.9.3 zero-bullet-knockback, true Boss Phase-2 transform, dynamic mid-stage events, and 12-card guaranteed combo draft', () => {
+    // 1. 12 distinct supply cards + Draft #2 guarantees Slot 1 is a Combo Partner!
+    expect(ROGUE_SKILL_ORDER.length).toBe(12);
+    const save = createInitialSave();
+    save.unlockedStage = 10;
+    save.upgrades = { atk: 16, squad: 5, rate: 12 };
+    save.armory.equipped.blaster = { uid: 1, slot: 'blaster', level: 4 };
+    save.armory.equipped.ammo = { uid: 2, slot: 'ammo', level: 4 };
+    save.armory.equipped.ult = { uid: 3, slot: 'ult', level: 4 };
+    save.armory.equipped.charm = { uid: 4, slot: 'charm', level: 4 };
+
+    const world = new CombatWorld();
+    world.resetRun(10, save, 2026493, false);
+
+    // 1a. Verify regular bullet hit deals ZERO backward knockback (monsters always march into screen!)
+    const mob = world.monsters[0];
+    mob.active = true;
+    mob.id = 9991;
+    mob.type = 'slime';
+    mob.trait = 'none';
+    mob.x = 225;
+    mob.y = 85;
+    mob.hp = 5000;
+    mob.maxHp = 5000;
+    mob.kbCooldown = 0;
+    (world as unknown as {
+      applyBulletHitEffects: (t: typeof mob, d: number, c: boolean, k: string, isM: boolean) => void;
+    }).applyBulletHitEffects(mob, 25, false, 'basic', true);
+    expect(mob.y).toBe(85); // zero backward push on regular bullets!
+
+    // 1b. Wukong staff deals ZERO knockback above y=130 (never pushes off-screen) and cooldown-gated 3.5px micro-stagger when y > 130
+    (world as unknown as {
+      applyBulletHitEffects: (t: typeof mob, d: number, c: boolean, k: string, isM: boolean) => void;
+    }).applyBulletHitEffects(mob, 25, false, 'wukong', true);
+    expect(mob.y).toBe(85);
+    mob.y = 200;
+    (world as unknown as {
+      applyBulletHitEffects: (t: typeof mob, d: number, c: boolean, k: string, isM: boolean) => void;
+    }).applyBulletHitEffects(mob, 25, false, 'wukong', true);
+    expect(mob.y).toBe(196.5);
+    expect(mob.kbCooldown).toBeGreaterThan(0.3);
+    // Second instant hit is blocked by cooldown!
+    (world as unknown as {
+      applyBulletHitEffects: (t: typeof mob, d: number, c: boolean, k: string, isM: boolean) => void;
+    }).applyBulletHitEffects(mob, 25, false, 'wukong', true);
+    expect(mob.y).toBe(196.5);
+    mob.active = false;
+
+    // 2. Smart Draft #2 guarantees Slot 1 forms a 2-in-1 Super-Weapon Combo with Draft #1!
+    world.pickRogueSkill('orbit_blades');
+    expect(world.orbitBladeCount).toBe(3);
+    (world as unknown as { rollRogueDraftChoices: () => void }).rollRogueDraftChoices();
+    const draft2 = [...world.pendingDraftChoices];
+    expect(draft2.length).toBe(3);
+    expect(getComboPartnerHint(draft2[0], world.pickedSkills)).not.toBeNull();
+    world.pendingDraftChoices = [];
+
+    // 3. Dynamic Mid-Stage Random Event fires before Boss + Boss Phase 2 visibly transforms & summons escorts!
+    for (let f = 0; f < 60 * 50 && !world.boss.active && !world.isFinished; f++) {
+      stepBotDecision(world, 'smart');
+      world.step(FIXED_DT);
+      world.events.clear();
+    }
+    expect(world.midEventTriggered).toBe(true);
+    expect(world.midEventBannerText.length).toBeGreaterThan(0);
+    expect(world.boss.active).toBe(true);
+    expect(world.bossPhase).toBe(1);
+
+    const activeMobsBefore = world.monsters.filter((m) => m.active).length;
+    (world as unknown as { applyBossDamage: (d: number) => void }).applyBossDamage(world.boss.maxHp * 2);
+    expect(world.bossPhase).toBe(2);
+    expect(world.bossPhaseBannerTimer).toBeGreaterThan(1.5);
+    expect(world.bossPhaseBannerText.length).toBeGreaterThan(0);
+    expect(world.monsters.filter((m) => m.active).length).toBeGreaterThan(activeMobsBefore);
   });
 });
