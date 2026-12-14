@@ -1,7 +1,7 @@
 id,name,designGoal,tierTag,recPower,clearBonus,firstBonus,duration,hpScale,bossId,bossHp,summonHp,themeId,volumeId,affix,chunkSequence
-1,第1关·荷塘初遇,新手首战·红门逆转教学与金色天使蛙试用桶,normal,100,38,65,38,1.25,mutant_slime,3600,52,lilypad,1,none,
-2,第2关·堕羽圣莲台,首战黑化大魔王·净化解锁【天使奶蛙】,tactical,165,48,95,40,1.65,dark_angel,6600,69,lilypad,1,none,
-3,第3关·迷雾紫菇洲,验证天使圣羽战力·抢夺金色恶魔蛙试用木桶,normal,235,58,88,42,2.10,mutant_shroom,9400,88,lilypad,1,none,
+1,第1关·荷塘初遇,新手首战·红门逆转教学与金色天使蛙试用桶,normal,100,38,65,38,0.90,mutant_slime,2100,34,lilypad,1,none,
+2,第2关·堕羽圣莲台,首战黑化大魔王·净化解锁【天使奶蛙】,tactical,165,48,95,40,1.35,dark_angel,4600,56,lilypad,1,none,
+3,第3关·迷雾紫菇洲,验证天使圣羽战力·抢夺金色恶魔蛙试用木桶,normal,235,58,88,42,1.85,mutant_shroom,7400,76,lilypad,1,none,
 4,第4关·铁桶拦江坝,初见巨螯铁盾蛙正面盾与横移摆动红门破锁教学,tactical,315,72,108,43,2.55,mutant_armor,12400,107,lilypad,1,none,
 5,第5关·赤焰恶魔滩,半章黑化魔王大考·净化解锁【恶魔奶蛙】,hard,410,95,165,45,3.10,dark_devil,16000,130,lilypad,1,none,
 6,第6关·花果微风溪,解压爆币爽关·体验金色齐天大圣蛙试用木桶,relief,450,120,165,42,3.25,mutant_ape,15800,136,lilypad,1,none,chk_open_rate;chk_bonus_gold;chk_trial_wukong;chk_swarm_dual;chk_dilemma_mult;chk_finisher_crit

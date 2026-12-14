@@ -20,6 +20,7 @@ export type CombatEventKind =
   | 'LEVEL_UP_READY'
   | 'ROGUE_SKILL_PICKED'
   | 'ULTIMATE_CAST'
+  | 'ULT_IMPACT'
   | 'BOSS_WARNING'
   | 'BOSS_ENRAGED'
   | 'BOSS_DEFEATED'

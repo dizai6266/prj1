@@ -519,27 +519,31 @@ describe('v4.0 100-Stage Campaign, Anti-Inflation Math, 20-Boss Variety & Max-Ga
       const fired = world.triggerUltimate();
       expect(fired).toBe(true);
       expect(world.activeUltimateId).toBe(memeId);
-      expect(world.memeUltCutinTimer).toBeGreaterThan(1.2);
-      expect(world.memeUltPendingImpactTimer).toBeGreaterThan(0.6);
-      // Must NOT deal damage instantaneously before the cut-in buildup finishes!
-      expect(slot.hp).toBe(5000);
-      // Step through the 1.35s cut-in buildup to climax detonation!
-      for (let f = 0; f < 84; f++) {
+      // v5.4.0 Non-blocking compact cut-in + REAL physical battlefield entities (zero frozen PPT screen!)
+      expect(world.memeUltCutinTimer).toBeGreaterThanOrEqual(0.5);
+      expect(world.memeUltCutinTimer).toBeLessThanOrEqual(0.8);
+      expect(world.ultEntities.filter((ue) => ue.active).length).toBeGreaterThanOrEqual(3);
+      // Step physical battlefield entities through impacts & verify ULT_IMPACT feedback!
+      let ultImpactCount = 0;
+      for (let f = 0; f < 95; f++) {
         world.step(FIXED_DT);
+        for (let ei = 0; ei < world.events.length; ei++) {
+          if (world.events.at(ei).kind === 'ULT_IMPACT') ultImpactCount++;
+        }
         world.events.clear();
       }
-      expect(world.memeUltPendingImpactTimer).toBe(0);
+      expect(ultImpactCount).toBeGreaterThan(0);
       if (memeId === 'laugh') {
         expect(world.shieldCharges).toBe(shieldsBefore + 1);
         expect(world.runCoins).toBeGreaterThan(coinsBefore);
       } else if (memeId === 'boxing') {
-        if (slot.active) expect(slot.y).toBeLessThan(yBefore - 50);
+        if (slot.active) expect(slot.y).toBeLessThan(yBefore - 30);
       } else if (memeId === 'glance') {
-        expect(world.memeUltFreezeTimer).toBeGreaterThanOrEqual(2.5);
+        expect(world.memeUltFreezeTimer).toBeGreaterThanOrEqual(1.2);
       } else if (memeId === 'stare') {
-        expect(world.memeUltFreezeTimer).toBeGreaterThanOrEqual(4.5);
+        expect(world.memeUltFreezeTimer).toBeGreaterThanOrEqual(3.0);
       } else if (memeId === 'rare_beam') {
-        expect(world.overdriveTimer).toBeGreaterThanOrEqual(5.5);
+        expect(world.overdriveTimer).toBeGreaterThanOrEqual(4.0);
       }
     }
   });
@@ -708,14 +712,14 @@ describe('v4.0 100-Stage Campaign, Anti-Inflation Math, 20-Boss Variety & Max-Ga
     bWorld.boss.y = 180;
     bWorld.ultCharge = 100;
     bWorld.triggerUltimate();
-    // Freeze squad firing during cut-in check by stepping exactly through the 1.35s cut-in impact
-    for (let f = 0; f < 83; f++) {
+    // Step through physical sonic rings (squad firing paused) to verify Boss HP cap is strictly honored!
+    for (let f = 0; f < 100; f++) {
       for (const fr of bWorld.frogs) fr.fireTimer = 99;
       bWorld.step(FIXED_DT);
       bWorld.events.clear();
     }
-    expect(bWorld.boss.hp).toBeGreaterThanOrEqual(8400); // Lv.1 laugh cap = 14% -> >= 8600 HP remaining!
-    expect(bWorld.memeUltAftershockWaves).toBe(2); // 2 additional on-map bombardment waves queued after cut-in!
+    expect(bWorld.boss.hp).toBeGreaterThanOrEqual(7700); // Lv.1 laugh cap = 21% -> >= 7900 HP remaining!
+    expect(bWorld.boss.hp).toBeLessThan(10000); // Must genuinely chunk Boss HP!
     expect(MAX_ULTIMATE_LEVEL).toBe(10);
 
     // 6. v4.6.2 ALL bosses (both regular Chieftain & Dark Hero) trigger BOSS_DEFEATED + 1.85s shatter explosion buffer!
@@ -1240,13 +1244,14 @@ describe('v4.0 100-Stage Campaign, Anti-Inflation Math, 20-Boss Variety & Max-Ga
     expect(atlas.frames['asc_aura_sigil']).toBeDefined();
     expect(atlas.frames['asc_god_wheel']).toBeDefined();
 
-    // 3. Extended Ultimate Cut-In Timers (1.35s Act 1 / 3.20s Total) & Boss Intro Freeze support
+    // 3. v5.4.0 Non-Blocking Physical Battlefield Ultimates (compact 0.65s side cut-in + 3.6-4.2s real entities)
     const uWorld = new CombatWorld();
     uWorld.resetRun(10, aSave, 2026520, false);
     uWorld.ultCharge = 100;
     expect(uWorld.triggerUltimate()).toBe(true);
-    expect(uWorld.memeUltPendingImpactTimer).toBeGreaterThanOrEqual(1.3);
-    expect(uWorld.memeUltMaxTimer).toBeGreaterThanOrEqual(3.0);
+    expect(uWorld.memeUltCutinTimer).toBeLessThanOrEqual(0.7);
+    expect(uWorld.memeUltWaveTimer).toBeGreaterThanOrEqual(3.5);
+    expect(uWorld.ultEntities.filter((ue) => ue.active).length).toBeGreaterThanOrEqual(3);
 
     // 4. Verify 12 Bespoke Boss Intro Choreographies, 4-Act Purification Ceremony & Ascension Ceremony in GameApp.ts
     const appSrc = fs.readFileSync(path.resolve(process.cwd(), 'src/app/GameApp.ts'), 'utf-8');

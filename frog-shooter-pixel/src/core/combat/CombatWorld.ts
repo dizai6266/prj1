@@ -122,6 +122,88 @@ export function getFrogTierDmgMult(tier: 1 | 2 | 3): number {
   return tier === 3 ? 1.55 : tier === 2 ? 1.28 : 1.0;
 }
 
+/**
+ * 成熟商业竞品（Last War / Arrow a Row）编队亚线性火力折算公式：
+ * 总火力 = N^0.72（1人=1.00x, 2人=1.65x, 4人=2.71x, 8人=4.47x, 10人=5.25x），
+ * 既让每次加人都实打实提升火力与弹幕覆盖，又彻底杜绝「叠满10人伤害暴走10倍秒杀后期Boss」的曲线崩坏！
+ */
+export function getSquadFormationDpsFactor(squadCount: number): number {
+  const n = Math.max(1, squadCount);
+  return Math.pow(n, 0.72) / n;
+}
+
+export type CombatFactionKey = 'kungfu' | 'arcane' | 'cyber';
+
+export interface BossFactionAffinity {
+  weak: CombatFactionKey;
+  resist: CombatFactionKey;
+  weakLabel: string;
+  resistLabel: string;
+}
+
+const FACTION_SHORT_CN: Record<CombatFactionKey, string> = {
+  kungfu: '功夫',
+  arcane: '奥术',
+  cyber: '赛博'
+};
+
+/**
+ * 对标《向僵尸开炮》轻度系别弱点/抗性策略层（S21+ 渐进启用，绝不强行 90% 免疫锁死）：
+ * 弱点系伤害 +30%、抗性系 -20%，鼓励玩家按 Boss 切换 4 人阵容与羁绊；
+ * 原皮奶蛙永不被克制，S300 星海创世奶蛙（全能）恒吃 +30% 弱点增伤。
+ */
+export function getBossFactionAffinity(bossId: BossId, stageId: number): BossFactionAffinity | null {
+  if (stageId < 21 || stageId >= 9000 || bossId === 'dark_cosmos_god') return null;
+  let weak: CombatFactionKey;
+  let resist: CombatFactionKey;
+  if (
+    bossId === 'dark_mecha' ||
+    bossId === 'dark_agent' ||
+    bossId === 'dark_astro' ||
+    bossId === 'mutant_armor' ||
+    bossId === 'mutant_starship' ||
+    bossId === 'mutant_golem'
+  ) {
+    weak = 'kungfu';
+    resist = 'cyber';
+  } else if (
+    bossId === 'dark_wizard' ||
+    bossId === 'dark_pharaoh' ||
+    bossId === 'dark_angel' ||
+    bossId === 'dark_devil' ||
+    bossId === 'mutant_mummy' ||
+    bossId === 'mutant_shroom'
+  ) {
+    weak = 'cyber';
+    resist = 'arcane';
+  } else {
+    weak = 'arcane';
+    resist = 'kungfu';
+  }
+  return {
+    weak,
+    resist,
+    weakLabel: FACTION_SHORT_CN[weak],
+    resistLabel: FACTION_SHORT_CN[resist]
+  };
+}
+
+export function getHeroBossAffinityMult(
+  heroId: HeroId | undefined,
+  bossId: BossId,
+  stageId: number
+): number {
+  if (!heroId) return 1.0;
+  const aff = getBossFactionAffinity(bossId, stageId);
+  if (!aff) return 1.0;
+  const hCfg = ConfigRegistry.bundle.heroes[heroId];
+  if (!hCfg) return 1.0;
+  if (hCfg.faction === 'omni') return 1.3;
+  if (hCfg.faction === aff.weak) return 1.3;
+  if (hCfg.faction === aff.resist) return 0.8;
+  return 1.0;
+}
+
 export interface BulletSlot {
   active: boolean;
   kind: HeroId;
@@ -293,6 +375,41 @@ export interface BossProjSlot {
 
 export type EnemyHazardKind = 'laser_col' | 'laser_row' | 'meteor_ring';
 
+export type UltFieldEntityKind =
+  | 'sonic_wave'
+  | 'reflected_orb'
+  | 'giant_fist'
+  | 'sniper_lock'
+  | 'icicle_drop'
+  | 'egg_meteor'
+  | 'taunt_totem'
+  | 'milk_rat';
+
+export interface UltFieldEntity {
+  active: boolean;
+  kind: UltFieldEntityKind;
+  x: number;
+  y: number;
+  vx: number;
+  vy: number;
+  targetX: number;
+  targetY: number;
+  targetMonsterId: number;
+  targetBoss: boolean;
+  radius: number;
+  maxRadius: number;
+  delay: number;
+  timer: number;
+  maxTimer: number;
+  tickCooldown: number;
+  dmg: number;
+  bossDmg: number;
+  hitBoss: boolean;
+  hitCount: number;
+  hitIds: Int32Array;
+  phase: number; // 0=telegraph/wait, 1=active/falling, 2=impact-flash
+}
+
 export interface EnemyHazardSlot {
   active: boolean;
   kind: EnemyHazardKind;
@@ -428,6 +545,7 @@ export class CombatWorld {
   public readonly hazards: HazardSlot[] = [];
   public readonly bossProjectiles: BossProjSlot[] = [];
   public readonly enemyHazards: EnemyHazardSlot[] = [];
+  public readonly ultEntities: UltFieldEntity[] = [];
   public readonly chainScratch: { x: number; y: number }[] = [];
 
   public readonly boss: BossState = {
@@ -632,6 +750,32 @@ export class CombatWorld {
         hitCooldown: 0
       });
     }
+    for (let i = 0; i < 32; i++) {
+      this.ultEntities.push({
+        active: false,
+        kind: 'sonic_wave',
+        x: ROAD_CENTER,
+        y: 400,
+        vx: 0,
+        vy: 0,
+        targetX: ROAD_CENTER,
+        targetY: 300,
+        targetMonsterId: 0,
+        targetBoss: false,
+        radius: 28,
+        maxRadius: 260,
+        delay: 0,
+        timer: 0,
+        maxTimer: 1,
+        tickCooldown: 0,
+        dmg: 0,
+        bossDmg: 0,
+        hitBoss: false,
+        hitCount: 0,
+        hitIds: new Int32Array(32),
+        phase: 0
+      });
+    }
   }
 
   public initStage(
@@ -762,6 +906,7 @@ export class CombatWorld {
     for (const hz of this.hazards) hz.active = false;
     for (const bp of this.bossProjectiles) bp.active = false;
     for (const eh of this.enemyHazards) eh.active = false;
+    for (const ue of this.ultEntities) ue.active = false;
     this.boss.active = false;
     this.boss.hp = this.isBountyMode
       ? 999_999_999
@@ -794,6 +939,7 @@ export class CombatWorld {
     for (const m of this.monsters) m.active = false;
     for (const bp of this.bossProjectiles) bp.active = false;
     for (const eh of this.enemyHazards) eh.active = false;
+    for (const ue of this.ultEntities) ue.active = false;
     for (const hz of this.hazards) {
       if (hz.kind === 'lava_geyser') hz.active = false;
     }
@@ -929,11 +1075,12 @@ export class CombatWorld {
     if (!this.boss.active || this.boss.hp <= 0 || rawAmount <= 0) return 0;
     // Vulnerable Stun Bonus (+50% dmg right after breaking Phase-3 Weakness Shield!)
     const stunMult = this.boss.stunVulnerabilityTimer > 0 ? 1.5 : 1.0;
-    // Reaper Execute Bonus (+45% dmg when Boss HP < 35%!) + Tier-3 Ascension Boss-Slayer (+12%)
+    // Reaper Execute Bonus (+25% dmg when Boss HP < 35%) + Tier-3 Ascension Boss-Slayer (+12%) + S21+ Light Faction Affinity (+30%/-20%)!
     const execMult = sourceHero === 'reaper' && this.boss.hp < this.boss.maxHp * 0.35 ? 1.25 : 1.0;
     const ascBossMult = sourceHero ? getHeroTierDef(this.save.heroes[sourceHero]?.level || 1).bossDmgMult : 1.0;
+    const affinityMult = getHeroBossAffinityMult(sourceHero, this.boss.bossId, this.stage.id);
     // Commercial Boss Phase-Lock Super-Armor: takes 10% chip damage during enrage roar, and NEVER bypasses phase locks!
-    let effRaw = (this.boss.phaseArmorTimer > 0 ? rawAmount * 0.1 : rawAmount) * stunMult * execMult * ascBossMult;
+    let effRaw = (this.boss.phaseArmorTimer > 0 ? rawAmount * 0.1 : rawAmount) * stunMult * execMult * ascBossMult * affinityMult;
 
     // v5.0 Phase-3 Weakness Shield Absorption: breaking the shield triggers 3.2s Stun Vulnerability (+50% dmg)!
     if (!this.isBountyMode && this.boss.weakShieldHp > 0 && this.boss.phaseArmorTimer <= 0) {
@@ -1192,36 +1339,331 @@ export class CombatWorld {
     return !this.isFinished && this.bossVictoryDelayTimer <= 0 && this.ultCharge >= 100;
   }
 
+  private allocUltEntity(): UltFieldEntity | null {
+    for (let i = 0; i < this.ultEntities.length; i++) {
+      if (!this.ultEntities[i].active) {
+        const ue = this.ultEntities[i];
+        ue.active = true;
+        ue.vx = 0;
+        ue.vy = 0;
+        ue.targetMonsterId = 0;
+        ue.targetBoss = false;
+        ue.hitBoss = false;
+        ue.hitCount = 0;
+        ue.tickCooldown = 0;
+        ue.phase = 0;
+        return ue;
+      }
+    }
+    return null;
+  }
+
+  private dealUltBossDamage(raw: number, shieldMult = 1.8, heroHint?: HeroId): number {
+    if (!this.boss.active || this.boss.hp <= 0 || raw <= 0) return 0;
+    let allowed = raw;
+    if (!this.isBountyMode) {
+      allowed = Math.max(0, Math.min(raw, this.memeUltBossDmgBudget));
+      this.memeUltBossDmgBudget = Math.max(0, this.memeUltBossDmgBudget - allowed);
+    }
+    if (allowed <= 0) return 0;
+    // Extra Weakness Shield shredding so Ultimates feel awesome against Phase-3 shields!
+    if (!this.isBountyMode && this.boss.weakShieldHp > 0 && this.boss.phaseArmorTimer <= 0 && shieldMult > 1) {
+      const bonusSh = Math.min(this.boss.weakShieldHp, allowed * (shieldMult - 1));
+      this.boss.weakShieldHp = Math.max(0, this.boss.weakShieldHp - bonusSh);
+    }
+    const dealt = this.applyBossDamage(allowed, heroHint);
+    this.boss.hitFlash = 0.2;
+    if (dealt > 0.5) {
+      this.events.push('ENTITY_DAMAGED', this.boss.x, this.boss.y, Math.round(dealt), true, heroHint ?? 'mecha');
+    }
+    return dealt;
+  }
+
+  private dealUltMonsterDamage(m: MonsterSlot, dmg: number, heroHint: HeroId): void {
+    if (!m.active || m.hp <= 0 || dmg <= 0) return;
+    const finalDmg = dmg * (m.trait !== 'none' ? this.getEffectiveBossDmgMult() : 1.0);
+    this.recordLiveDamage(Math.min(m.hp, finalDmg));
+    m.hp -= finalDmg;
+    m.hitFlash = 0.18;
+    this.events.push('ENTITY_DAMAGED', m.x, m.y, Math.round(finalDmg), true, heroHint);
+  }
+
   public triggerUltimate(): boolean {
     if (!this.canTriggerUltimate()) return false;
     const ultId = this.activeUltimateId;
     this.ultCharge = 0;
     this.ultCastCount++;
-    // v5.2 Extended 2-Act Cinematic Ultimate (3.20s total):
-    // Act 1 (0.00s..1.35s): Full-clarity animated pixel meme cut-in (combat & timers safely frozen!)
-    // Act 2 (1.35s..3.20s): 1.85s Full-Map Unique Battlefield Bombardment (3 staggered waves @ 0.50s cadence!)
-    this.memeUltCutinTimer = 3.2;
-    this.memeUltMaxTimer = 3.2;
-    this.memeUltWaveTimer = 3.2;
-    this.memeUltPendingImpactTimer = 1.35;
+    // v5.4.0 Non-Blocking Physical Battlefield Ultimates:
+    // ZERO frozen PPT screen! Snappy 0.65s compact side-banner portrait flash + 3.2-4.2s REAL physical battlefield entities!
+    this.memeUltCutinTimer = 0.65;
+    this.memeUltMaxTimer = 0.65;
+    this.memeUltWaveTimer = 4.2;
+    this.memeUltPendingImpactTimer = 0.16;
     this.memeUltAftershockWaves = 0;
     this.memeUltAftershockTimer = 0;
-    this.memeUltBossDmgBudget = 0;
-
-    // Immediately clear incoming Boss projectiles & active arena hazards so player is 100% safe during cut-in!
-    for (const bp of this.bossProjectiles) bp.active = false;
-    for (const eh of this.enemyHazards) eh.active = false;
 
     const ultLvMult = getUltimateLevelDmgMult(this.save, ultId);
-    const previewDmg = Math.max(
-      90,
-      this.estimateSingleTargetDps() * 1.65 * ultLvMult * this.gearBonuses.ultDamageMult * this.ultPowerMult
+    const ultLvOverdriveBonus = getUltimateOverdriveBonusSec(this.save, ultId);
+    const bossCapPct = getUltimateBossHpCapPct(this.save, ultId);
+    const gearOverdriveBonus = Math.max(0, this.gearBonuses.ultOverdriveSec - 4.0) + ultLvOverdriveBonus;
+    const dps = this.estimateSingleTargetDps();
+
+    this.memeUltBossDmgBudget = this.isBountyMode
+      ? Number.MAX_SAFE_INTEGER
+      : Math.max(220, Math.round(this.boss.maxHp * bossCapPct));
+
+    // Strong wave-clearing & Boss-chunking baseline power!
+    const totalMobPower = Math.max(180, dps * 3.1 * ultLvMult * this.gearBonuses.ultDamageMult * this.ultPowerMult);
+    const totalBossPower = Math.max(
+      160,
+      dps * 2.2 * ultLvMult * this.gearBonuses.ultDamageMult * this.ultPowerMult * this.getEffectiveBossDmgMult()
     );
+
+    // Clear active enemy ground hazards immediately so Ult always rescues player cleanly!
+    for (const eh of this.enemyHazards) eh.active = false;
+
+    if (ultId === 'laugh') {
+      // 1. 捧腹大笑: Reflect EVERY Boss projectile into golden homing counter-missiles + 3 expanding physical sonic rings!
+      this.overdriveTimer = Math.max(this.overdriveTimer, 5.2 + gearOverdriveBonus);
+      if (this.shieldCharges < 3) {
+        this.shieldCharges = Math.min(3, this.shieldCharges + 1);
+        this.events.push('SHIELD_GAINED', this.squadX, this.squadY, this.shieldCharges, true, 'angel');
+      }
+      let reflected = 0;
+      for (const bp of this.bossProjectiles) {
+        if (!bp.active) continue;
+        bp.active = false;
+        if (reflected < 10) {
+          const orb = this.allocUltEntity();
+          if (orb) {
+            orb.kind = 'reflected_orb';
+            orb.x = bp.x;
+            orb.y = bp.y;
+            orb.vx = (this.rng.nextFloat() - 0.5) * 140;
+            orb.vy = -340;
+            orb.radius = 13;
+            orb.maxRadius = 13;
+            orb.delay = reflected * 0.03;
+            orb.timer = 2.2;
+            orb.maxTimer = 2.2;
+            orb.dmg = totalMobPower * 0.24;
+            orb.bossDmg = totalBossPower * 0.16;
+            orb.targetBoss = this.boss.active;
+            reflected++;
+          }
+        }
+      }
+      for (let w = 0; w < 3; w++) {
+        const ring = this.allocUltEntity();
+        if (!ring) break;
+        ring.kind = 'sonic_wave';
+        ring.x = this.squadX;
+        ring.y = this.squadY - 24;
+        ring.radius = 32;
+        ring.maxRadius = 580 + w * 24;
+        ring.delay = 0.06 + w * 0.42;
+        ring.timer = 0.68;
+        ring.maxTimer = 0.68;
+        ring.dmg = totalMobPower * 0.44;
+        ring.bossDmg = totalBossPower * 0.38;
+      }
+      const bonusCoins = Math.max(3, Math.round(this.getStageCoinUnit() * 14));
+      this.runCoins += bonusCoins;
+      this.events.push('COIN_PICKUP', this.squadX, this.squadY - 40, bonusCoins, true);
+    } else if (ultId === 'boxing') {
+      // 2. 摆架势·奶蛙拳: 4 giant physical golden fists rocketing up alternating lanes, shattering locks (3x) & shields (2.4x)!
+      for (const bp of this.bossProjectiles) bp.active = false;
+      this.overdriveTimer = Math.max(this.overdriveTimer, 5.6 + gearOverdriveBonus);
+      const fistLanes: readonly number[] = [152, 298, 192, 258];
+      for (let k = 0; k < 4; k++) {
+        const fist = this.allocUltEntity();
+        if (!fist) break;
+        fist.kind = 'giant_fist';
+        fist.x = fistLanes[k];
+        fist.y = SQUAD_Y + 12;
+        fist.vx = 0;
+        fist.vy = -680;
+        fist.radius = 84;
+        fist.maxRadius = 84;
+        fist.delay = 0.06 + k * 0.24;
+        fist.timer = 1.05;
+        fist.maxTimer = 1.05;
+        fist.dmg = totalMobPower * 0.52;
+        fist.bossDmg = totalBossPower * 0.34;
+      }
+    } else if (ultId === 'glance') {
+      // 3. 惊鸿一瞥: Time-freeze enemies 3.2s + attach 5 real sniper lock-on bolts onto Boss & top-HP elites!
+      for (const bp of this.bossProjectiles) bp.active = false;
+      const freezeDur = 3.2 + ultLvOverdriveBonus * 0.45;
+      this.memeUltFreezeTimer = Math.max(this.memeUltFreezeTimer, freezeDur);
+      this.overdriveTimer = Math.max(this.overdriveTimer, 4.4 + gearOverdriveBonus);
+      for (const m of this.monsters) {
+        if (m.active && m.hp > 0) m.chillTimer = Math.max(m.chillTimer, freezeDur);
+      }
+      if (this.boss.active && this.boss.hp > 0) {
+        this.boss.chillTimer = Math.max(this.boss.chillTimer, freezeDur);
+      }
+      // Pick up to 5 highest-value targets (prioritizing Boss + elites!)
+      const activeMobs = this.monsters
+        .filter((m) => m.active && m.hp > 0)
+        .sort((a, b) => b.hp - a.hp);
+      for (let k = 0; k < 5; k++) {
+        const lk = this.allocUltEntity();
+        if (!lk) break;
+        lk.kind = 'sniper_lock';
+        const hitBossSlot = this.boss.active && (k === 0 || k === 2 || k === 4 || activeMobs.length === 0);
+        if (hitBossSlot) {
+          lk.targetBoss = true;
+          lk.x = this.boss.x + (k - 2) * 14;
+          lk.y = this.boss.y;
+        } else {
+          const mob = activeMobs[k % Math.max(1, activeMobs.length)];
+          lk.targetMonsterId = mob ? mob.id : 0;
+          lk.x = mob ? mob.x : ROAD_CENTER + (k - 2) * 58;
+          lk.y = mob ? mob.y : 260 + (k % 2) * 90;
+        }
+        lk.radius = 66;
+        lk.maxRadius = 66;
+        lk.delay = 0.22 + k * 0.24;
+        lk.timer = 0.24;
+        lk.maxTimer = 0.24;
+        lk.dmg = totalMobPower * 0.62;
+        lk.bossDmg = totalBossPower * 0.42;
+      }
+    } else if (ultId === 'stare') {
+      // 4. 抱胸审视: 5.0s 65% arctic slow + 8 real crystal icicles spiking down onto monsters & Boss!
+      for (const bp of this.bossProjectiles) bp.active = false;
+      const slowDur = 5.0 + ultLvOverdriveBonus * 0.5;
+      this.memeUltFreezeTimer = Math.max(this.memeUltFreezeTimer, slowDur);
+      this.overdriveTimer = Math.max(this.overdriveTimer, 4.8 + gearOverdriveBonus);
+      for (const m of this.monsters) {
+        if (m.active && m.hp > 0) {
+          m.chillTimer = Math.max(m.chillTimer, slowDur);
+          m.burnTimer = Math.max(m.burnTimer, 4.2);
+        }
+      }
+      if (this.boss.active && this.boss.hp > 0) {
+        this.boss.chillTimer = Math.max(this.boss.chillTimer, slowDur);
+        this.boss.burnTimer = Math.max(this.boss.burnTimer, 4.2);
+      }
+      const mobs = this.monsters.filter((m) => m.active && m.hp > 0);
+      for (let k = 0; k < 8; k++) {
+        const ic = this.allocUltEntity();
+        if (!ic) break;
+        ic.kind = 'icicle_drop';
+        if (this.boss.active && k % 2 === 0) {
+          ic.targetBoss = true;
+          ic.targetX = this.boss.x + ((k % 4) - 1.5) * 26;
+          ic.targetY = this.boss.y + 8;
+        } else if (mobs.length > 0) {
+          const mob = mobs[k % mobs.length];
+          ic.targetMonsterId = mob.id;
+          ic.targetX = mob.x;
+          ic.targetY = mob.y;
+        } else {
+          ic.targetX = ROAD_LEFT + 55 + ((k * 73) % (ROAD_WIDTH - 110));
+          ic.targetY = 210 + (k % 3) * 110;
+        }
+        ic.x = ic.targetX;
+        ic.y = ic.targetY - 260;
+        ic.radius = 68;
+        ic.maxRadius = 68;
+        ic.delay = 0.1 + k * 0.22;
+        ic.timer = 0.24;
+        ic.maxTimer = 0.24;
+        ic.dmg = totalMobPower * 0.32;
+        ic.bossDmg = totalBossPower * 0.19;
+      }
+    } else if (ultId === 'naishi') {
+      // 5. 黄金小堆·奶屎: Physically drop 3 Golden Taunt Totems onto the road (3.0s real taunt pull + 3-2-1 fuse blasts + shield)!
+      for (const bp of this.bossProjectiles) bp.active = false;
+      this.overdriveTimer = Math.max(this.overdriveTimer, 5.0 + gearOverdriveBonus);
+      if (this.shieldCharges < 3) {
+        this.shieldCharges = Math.min(3, this.shieldCharges + 1);
+        this.events.push('SHIELD_GAINED', this.squadX, this.squadY, this.shieldCharges, true, 'chef');
+      }
+      const spots: readonly [number, number][] = [
+        [128, 355],
+        [225, 290],
+        [322, 355]
+      ];
+      for (let k = 0; k < spots.length; k++) {
+        const tm = this.allocUltEntity();
+        if (!tm) break;
+        tm.kind = 'taunt_totem';
+        tm.x = spots[k][0];
+        tm.y = spots[k][1];
+        tm.targetX = spots[k][0];
+        tm.targetY = spots[k][1];
+        tm.radius = 128;
+        tm.maxRadius = 155;
+        tm.delay = k * 0.08;
+        tm.timer = 1.45 + k * 0.35; // Snappy 1.45s taunt pull -> rapid 3-beat countdown explosions!
+        tm.maxTimer = tm.timer;
+        tm.dmg = totalMobPower * 0.56;
+        tm.bossDmg = totalBossPower * 0.42;
+      }
+    } else if (ultId === 'naishu') {
+      // 6. 奶鼠旋风·聚怪: Summon 6 real AI-steered Milk Rats chasing, biting & pulling monsters toward center for 3.8s!
+      for (const bp of this.bossProjectiles) bp.active = false;
+      this.overdriveTimer = Math.max(this.overdriveTimer, 5.2 + gearOverdriveBonus);
+      for (let k = 0; k < 6; k++) {
+        const rat = this.allocUltEntity();
+        if (!rat) break;
+        const ang = (k / 6) * Math.PI * 2;
+        rat.kind = 'milk_rat';
+        rat.x = this.squadX + Math.cos(ang) * 34;
+        rat.y = this.squadY - 24 + Math.sin(ang) * 18;
+        rat.vx = Math.cos(ang) * 280;
+        rat.vy = -260;
+        rat.radius = 40;
+        rat.maxRadius = 140;
+        rat.delay = k * 0.05;
+        rat.timer = 3.6;
+        rat.maxTimer = 3.6;
+        rat.tickCooldown = 0.08 + k * 0.04;
+        rat.dmg = totalMobPower * 0.14;
+        rat.bossDmg = totalBossPower * 0.09;
+      }
+    } else {
+      // 7. 奶蛋·安迪 (rare_beam): 5 giant orbital rainbow Milk-Egg Meteors dropping from sky onto Boss & clusters!
+      for (const bp of this.bossProjectiles) bp.active = false;
+      this.overdriveTimer = Math.max(this.overdriveTimer, 6.2 + gearOverdriveBonus);
+      const mobs = this.monsters.filter((m) => m.active && m.hp > 0).sort((a, b) => b.hp - a.hp);
+      for (let k = 0; k < 5; k++) {
+        const met = this.allocUltEntity();
+        if (!met) break;
+        met.kind = 'egg_meteor';
+        if (this.boss.active && (k === 0 || k === 2 || k === 4 || mobs.length === 0)) {
+          met.targetBoss = true;
+          met.targetX = this.boss.x + (k - 2) * 18;
+          met.targetY = this.boss.y;
+        } else if (mobs.length > 0) {
+          const mob = mobs[k % mobs.length];
+          met.targetMonsterId = mob.id;
+          met.targetX = mob.x;
+          met.targetY = mob.y;
+        } else {
+          met.targetX = ROAD_LEFT + 68 + ((k * 89) % (ROAD_WIDTH - 136));
+          met.targetY = 230 + (k % 3) * 95;
+        }
+        met.x = met.targetX + 120;
+        met.y = met.targetY - 340;
+        met.radius = 112;
+        met.maxRadius = 148;
+        met.delay = 0.08 + k * 0.34;
+        met.timer = 0.42; // 0.42s crisp lock-on + sky fall -> heavy impact!
+        met.maxTimer = 0.42;
+        met.dmg = totalMobPower * 0.55;
+        met.bossDmg = totalBossPower * 0.34;
+      }
+    }
+
     this.events.push(
       'ULTIMATE_CAST',
-      ROAD_CENTER,
-      340,
-      Math.round(previewDmg),
+      this.squadX,
+      this.squadY - 30,
+      Math.round(totalMobPower),
       true,
       'basic',
       ULTIMATE_MEME_DEFS[ultId].shout
@@ -1229,253 +1671,343 @@ export class CombatWorld {
     return true;
   }
 
-  private executePendingUltimateImpact(waveIdx = 0): void {
-    const ultId = this.activeUltimateId;
-    for (const bp of this.bossProjectiles) bp.active = false;
-    for (const eh of this.enemyHazards) eh.active = false;
+  private updateUltFieldEntities(dt: number): void {
+    for (let i = 0; i < this.ultEntities.length; i++) {
+      const ue = this.ultEntities[i];
+      if (!ue.active) continue;
+      if (ue.delay > 0) {
+        ue.delay -= dt;
+        continue;
+      }
 
-    const ultLvMult = getUltimateLevelDmgMult(this.save, ultId);
-    const ultLvOverdriveBonus = getUltimateOverdriveBonusSec(this.save, ultId);
-    const bossCapPct = getUltimateBossHpCapPct(this.save, ultId);
-    const dps = this.estimateSingleTargetDps();
-
-    // Split total Ultimate burst cleanly across 3 synced on-map bombardment waves (40% + 32% + 28%)!
-    const waveFrac = waveIdx === 0 ? 0.4 : waveIdx === 1 ? 0.32 : 0.28;
-    if (waveIdx === 0) {
-      this.memeUltAftershockWaves = 2;
-      this.memeUltAftershockTimer = 0.5;
-      this.memeUltBossDmgBudget = this.isBountyMode
-        ? Number.MAX_SAFE_INTEGER
-        : Math.max(120, Math.round(this.boss.maxHp * bossCapPct));
-    }
-
-    const baseUltDmg =
-      Math.max(85, dps * 1.65 * ultLvMult * this.gearBonuses.ultDamageMult * this.ultPowerMult) * waveFrac;
-    const bossBaseUltDmg =
-      Math.max(70, dps * 1.1 * ultLvMult * this.gearBonuses.ultDamageMult * this.ultPowerMult) * waveFrac;
-    const capBossBurst = (raw: number): number => {
-      if (this.isBountyMode) return raw;
-      const allowed = Math.max(0, Math.min(raw, this.memeUltBossDmgBudget));
-      this.memeUltBossDmgBudget = Math.max(0, this.memeUltBossDmgBudget - allowed);
-      return allowed;
-    };
-    const gearOverdriveBonus = Math.max(0, this.gearBonuses.ultOverdriveSec - 4.0) + ultLvOverdriveBonus;
-
-    if (ultId === 'laugh') {
-      if (waveIdx === 0) {
-        this.overdriveTimer = Math.max(this.overdriveTimer, 4.2 + gearOverdriveBonus);
-        if (this.shieldCharges < 3) {
-          this.shieldCharges = Math.min(3, this.shieldCharges + 1);
-          this.events.push('SHIELD_GAINED', this.squadX, this.squadY, this.shieldCharges, true, 'angel');
+      if (ue.kind === 'sonic_wave') {
+        if (ue.phase === 0) {
+          ue.phase = 1;
+          this.events.push('ULT_IMPACT', ue.x, ue.y, 2, false, 'angel');
         }
-      }
-      const bonusCoins = Math.max(1, Math.round(this.getStageCoinUnit() * 5));
-      this.runCoins += bonusCoins;
-      this.events.push('COIN_PICKUP', ROAD_CENTER + (waveIdx - 1) * 55, 320 - waveIdx * 40, bonusCoins, true);
-      this.events.push('AOE_RING', this.squadX, this.squadY - 30, 210 + waveIdx * 35, true, 'angel');
-
-      for (const m of this.monsters) {
-        if (m.active && m.hp > 0) {
-          const mDmg = baseUltDmg * 1.0 * (m.trait !== 'none' ? this.getEffectiveBossDmgMult() : 1.0);
-          this.recordLiveDamage(Math.min(m.hp, mDmg));
-          m.hp -= mDmg;
-          m.hitFlash = 0.16;
-          this.events.push('ENTITY_DAMAGED', m.x, m.y, Math.round(mDmg), true, 'angel');
-        }
-      }
-      if (this.boss.active && this.boss.hp > 0) {
-        const bDmg = capBossBurst(bossBaseUltDmg * 1.0 * this.getEffectiveBossDmgMult());
-        if (bDmg > 0) {
-          this.applyBossDamage(bDmg);
-          this.boss.hitFlash = 0.16;
-          this.events.push('ENTITY_DAMAGED', this.boss.x, this.boss.y, Math.round(bDmg), true, 'angel');
-        }
-      }
-    } else if (ultId === 'boxing') {
-      if (waveIdx === 0) {
-        this.overdriveTimer = Math.max(this.overdriveTimer, 5.2 + gearOverdriveBonus);
-      }
-      const punchX = waveIdx % 2 === 0 ? ROAD_CENTER - 76 : ROAD_CENTER + 76;
-      const punchY = 440 - waveIdx * 105;
-      this.events.push('EXPLOSION', punchX, punchY, 130, true, 'wukong');
-
-      const lockDmg = baseUltDmg * 2.1 * this.getEffectiveBossDmgMult();
-      for (const gp of this.gatePairs) {
-        if (!gp.active) continue;
-        for (const g of gp.gates) {
-          if (!g.collected && g.lockHp > 0) {
-            this.recordLiveDamage(Math.min(g.lockHp, lockDmg));
-            g.lockHp -= lockDmg;
-            g.hitFlash = 1;
-            if (g.lockHp <= 0) {
-              g.lockHp = 0;
-              this.events.push('GATE_UPGRADED', g.x + g.w * 0.5, gp.y, g.value, true, g.heroType, '重拳破锁!');
+        ue.timer -= dt;
+        const p = 1 - Math.max(0, ue.timer) / Math.max(0.01, ue.maxTimer);
+        ue.radius = 32 + (ue.maxRadius - 32) * p;
+        // Physical ring-edge collision sweep!
+        for (const m of this.monsters) {
+          if (!m.active || m.hp <= 0) continue;
+          const dist = Math.hypot(m.x - ue.x, m.y - ue.y);
+          if (dist <= ue.radius + m.radius) {
+            let seen = false;
+            for (let h = 0; h < ue.hitCount; h++) {
+              if (ue.hitIds[h] === m.id) {
+                seen = true;
+                break;
+              }
+            }
+            if (!seen) {
+              if (ue.hitCount < ue.hitIds.length) ue.hitIds[ue.hitCount++] = m.id;
+              this.dealUltMonsterDamage(m, ue.dmg, 'angel');
+              m.y = Math.max(88, m.y - 18);
             }
           }
         }
-      }
+        if (!ue.hitBoss && this.boss.active && this.boss.hp > 0) {
+          const bDist = Math.hypot(this.boss.x - ue.x, this.boss.y - ue.y);
+          if (bDist <= ue.radius + this.boss.radius) {
+            ue.hitBoss = true;
+            this.dealUltBossDamage(ue.bossDmg, 1.6, 'angel');
+            this.events.push('ULT_IMPACT', this.boss.x, this.boss.y, 2, true, 'angel');
+          }
+        }
+        if (ue.timer <= 0) ue.active = false;
+      } else if (ue.kind === 'reflected_orb') {
+        ue.timer -= dt;
+        let tx = this.boss.active && this.boss.hp > 0 ? this.boss.x : ROAD_CENTER;
+        let ty = this.boss.active && this.boss.hp > 0 ? this.boss.y : 160;
+        let targetMob: MonsterSlot | null = null;
+        if (!this.boss.active || this.boss.hp <= 0) {
+          let bestD2 = Infinity;
+          for (const m of this.monsters) {
+            if (!m.active || m.hp <= 0) continue;
+            const d2 = (m.x - ue.x) * (m.x - ue.x) + (m.y - ue.y) * (m.y - ue.y);
+            if (d2 < bestD2) {
+              bestD2 = d2;
+              targetMob = m;
+            }
+          }
+          if (targetMob) {
+            tx = targetMob.x;
+            ty = targetMob.y;
+          }
+        }
+        const dx = tx - ue.x;
+        const dy = ty - ue.y;
+        const dist = Math.max(1, Math.hypot(dx, dy));
+        const spd = 560;
+        ue.vx += ((dx / dist) * spd - ue.vx) * Math.min(1, dt * 11);
+        ue.vy += ((dy / dist) * spd - ue.vy) * Math.min(1, dt * 11);
+        ue.x += ue.vx * dt;
+        ue.y += ue.vy * dt;
+        if (this.boss.active && this.boss.hp > 0 && Math.hypot(this.boss.x - ue.x, this.boss.y - ue.y) <= this.boss.radius + 18) {
+          this.dealUltBossDamage(ue.bossDmg, 1.8, 'angel');
+          this.events.push('ULT_IMPACT', ue.x, ue.y, 2, false, 'angel');
+          ue.active = false;
+        } else if (targetMob && targetMob.active && Math.hypot(targetMob.x - ue.x, targetMob.y - ue.y) <= targetMob.radius + 18) {
+          this.dealUltMonsterDamage(targetMob, ue.dmg, 'angel');
+          this.events.push('ULT_IMPACT', ue.x, ue.y, 1, false, 'angel');
+          ue.active = false;
+        } else if (ue.timer <= 0 || ue.y < -40) {
+          ue.active = false;
+        }
+      } else if (ue.kind === 'giant_fist') {
+        ue.timer -= dt;
+        ue.y += ue.vy * dt;
+        // Smash locked gates along the lane (3.0x lock shred!)
+        for (const gp of this.gatePairs) {
+          if (!gp.active || Math.abs(gp.y - ue.y) > 42) continue;
+          for (const g of gp.gates) {
+            if (!g.collected && g.lockHp > 0 && ue.x >= g.x - 16 && ue.x <= g.x + g.w + 16) {
+              const lockDmg = ue.dmg * 3.0;
+              this.recordLiveDamage(Math.min(g.lockHp, lockDmg));
+              g.lockHp -= lockDmg;
+              g.hitFlash = 1;
+              if (g.lockHp <= 0) {
+                g.lockHp = 0;
+                this.events.push('GATE_UPGRADED', g.x + g.w * 0.5, gp.y, g.value, true, g.heroType, '重拳破锁!');
+                this.events.push('ULT_IMPACT', g.x + g.w * 0.5, gp.y, 3, true, 'wukong');
+              }
+            }
+          }
+        }
+        // Smash monsters physically in fist path!
+        for (const m of this.monsters) {
+          if (!m.active || m.hp <= 0) continue;
+          if (Math.hypot(m.x - ue.x, m.y - ue.y) <= ue.radius + m.radius) {
+            let seen = false;
+            for (let h = 0; h < ue.hitCount; h++) {
+              if (ue.hitIds[h] === m.id) {
+                seen = true;
+                break;
+              }
+            }
+            if (!seen) {
+              if (ue.hitCount < ue.hitIds.length) ue.hitIds[ue.hitCount++] = m.id;
+              const shieldBonus = m.trait === 'front_shield' ? 2.4 : 1.15;
+              this.dealUltMonsterDamage(m, ue.dmg * shieldBonus, 'wukong');
+              m.y = Math.max(92, m.y - 88);
+              this.events.push('ULT_IMPACT', m.x, m.y, 2, false, 'wukong');
+            }
+          }
+        }
+        if (!ue.hitBoss && this.boss.active && this.boss.hp > 0 && Math.hypot(this.boss.x - ue.x, this.boss.y - ue.y) <= ue.radius + this.boss.radius + 14) {
+          ue.hitBoss = true;
+          this.dealUltBossDamage(ue.bossDmg, 2.2, 'wukong');
+          this.events.push('ULT_IMPACT', this.boss.x, this.boss.y, 3, true, 'wukong');
+        }
+        if (ue.timer <= 0 || ue.y < 30) ue.active = false;
+      } else if (ue.kind === 'sniper_lock') {
+        // Track live target while locking on, then snap-strike on timer <= 0!
+        if (ue.phase === 0) {
+          if (ue.targetBoss && this.boss.active && this.boss.hp > 0) {
+            ue.x = this.boss.x;
+            ue.y = this.boss.y;
+          } else if (ue.targetMonsterId > 0) {
+            const mob = this.monsters.find((m) => m.active && m.id === ue.targetMonsterId);
+            if (mob) {
+              ue.x = mob.x;
+              ue.y = mob.y;
+            }
+          }
+          ue.timer -= dt;
+          if (ue.timer <= 0) {
+            ue.phase = 2; // Brief 0.16s laser flash after impact
+            ue.timer = 0.16;
+            if (ue.targetBoss && this.boss.active && this.boss.hp > 0) {
+              this.dealUltBossDamage(ue.bossDmg, 1.9, 'wizard');
+              this.events.push('ULT_IMPACT', this.boss.x, this.boss.y, 3, true, 'wizard');
+            } else {
+              let hitAny = false;
+              for (const m of this.monsters) {
+                if (!m.active || m.hp <= 0) continue;
+                if (Math.hypot(m.x - ue.x, m.y - ue.y) <= ue.radius + m.radius) {
+                  const execBonus = m.trait === 'none' ? 2.6 : 1.45;
+                  this.dealUltMonsterDamage(m, ue.dmg * execBonus, 'wizard');
+                  hitAny = true;
+                }
+              }
+              if (!hitAny && this.boss.active && this.boss.hp > 0) {
+                this.dealUltBossDamage(ue.bossDmg * 0.75, 1.6, 'wizard');
+              }
+              this.events.push('ULT_IMPACT', ue.x, ue.y, 2, false, 'wizard');
+            }
+          }
+        } else {
+          ue.timer -= dt;
+          if (ue.timer <= 0) ue.active = false;
+        }
+      } else if (ue.kind === 'icicle_drop') {
+        if (ue.phase === 0) {
+          if (ue.targetBoss && this.boss.active && this.boss.hp > 0) {
+            ue.targetX = this.boss.x;
+            ue.targetY = this.boss.y;
+          } else if (ue.targetMonsterId > 0) {
+            const mob = this.monsters.find((m) => m.active && m.id === ue.targetMonsterId);
+            if (mob) {
+              ue.targetX = mob.x;
+              ue.targetY = mob.y;
+            }
+          }
+          ue.timer -= dt;
+          const p = 1 - Math.max(0, ue.timer) / Math.max(0.01, ue.maxTimer);
+          ue.x = ue.targetX;
+          ue.y = ue.targetY - (1 - p) * 240;
+          if (ue.timer <= 0) {
+            ue.phase = 2;
+            ue.timer = 0.14;
+            for (const m of this.monsters) {
+              if (!m.active || m.hp <= 0) continue;
+              if (Math.hypot(m.x - ue.targetX, m.y - ue.targetY) <= ue.radius + m.radius) {
+                this.dealUltMonsterDamage(m, ue.dmg, 'astro');
+                m.chillTimer = Math.max(m.chillTimer, 5.0);
+              }
+            }
+            if (this.boss.active && this.boss.hp > 0 && Math.hypot(this.boss.x - ue.targetX, this.boss.y - ue.targetY) <= ue.radius + this.boss.radius + 10) {
+              this.dealUltBossDamage(ue.bossDmg, 1.5, 'astro');
+              this.boss.chillTimer = Math.max(this.boss.chillTimer, 5.0);
+            }
+            this.events.push('ULT_IMPACT', ue.targetX, ue.targetY, 1, false, 'astro');
+          }
+        } else {
+          ue.timer -= dt;
+          if (ue.timer <= 0) ue.active = false;
+        }
+      } else if (ue.kind === 'egg_meteor') {
+        if (ue.phase === 0) {
+          if (ue.targetBoss && this.boss.active && this.boss.hp > 0) {
+            ue.targetX = this.boss.x;
+            ue.targetY = this.boss.y;
+          } else if (ue.targetMonsterId > 0) {
+            const mob = this.monsters.find((m) => m.active && m.id === ue.targetMonsterId);
+            if (mob) {
+              ue.targetX = mob.x;
+              ue.targetY = mob.y;
+            }
+          }
+          ue.timer -= dt;
+          const p = 1 - Math.max(0, ue.timer) / Math.max(0.01, ue.maxTimer);
+          const fallP = Math.max(0, (p - 0.25) / 0.75);
+          ue.x = ue.targetX + (1 - fallP) * 115;
+          ue.y = ue.targetY - (1 - fallP) * 340;
+          if (ue.timer <= 0) {
+            ue.phase = 2;
+            ue.timer = 0.22;
+            for (const m of this.monsters) {
+              if (!m.active || m.hp <= 0) continue;
+              if (Math.hypot(m.x - ue.targetX, m.y - ue.targetY) <= ue.radius + m.radius) {
+                this.dealUltMonsterDamage(m, ue.dmg * (m.trait !== 'none' ? 1.5 : 1.0), 'mecha');
+              }
+            }
+            if (this.boss.active && this.boss.hp > 0 && Math.hypot(this.boss.x - ue.targetX, this.boss.y - ue.targetY) <= ue.radius + this.boss.radius + 18) {
+              this.dealUltBossDamage(ue.bossDmg, 2.1, 'mecha');
+            }
+            this.events.push('ULT_IMPACT', ue.targetX, ue.targetY, 3, true, 'mecha');
+          }
+        } else {
+          ue.timer -= dt;
+          if (ue.timer <= 0) ue.active = false;
+        }
+      } else if (ue.kind === 'taunt_totem') {
+        if (ue.phase === 0) {
+          ue.phase = 1;
+          this.events.push('ULT_IMPACT', ue.x, ue.y, 1, false, 'chef');
+        }
+        ue.timer -= dt;
+        // Real physical taunt pull every frame toward the Golden Totem!
+        for (const m of this.monsters) {
+          if (!m.active || m.hp <= 0) continue;
+          const dx = ue.x - m.x;
+          const dy = ue.y - m.y;
+          const dist = Math.hypot(dx, dy);
+          if (dist > 14 && dist < 210) {
+            const pull = 125 * dt;
+            m.x += (dx / dist) * pull;
+            m.y = Math.max(90, m.y + (dy / dist) * pull * 0.72);
+          }
+        }
+        if (ue.timer <= 0) {
+          // Staggered heavy detonation!
+          for (const m of this.monsters) {
+            if (!m.active || m.hp <= 0) continue;
+            if (Math.hypot(m.x - ue.x, m.y - ue.y) <= ue.maxRadius + m.radius) {
+              this.dealUltMonsterDamage(m, ue.dmg, 'chef');
+            }
+          }
+          if (this.boss.active && this.boss.hp > 0) {
+            this.dealUltBossDamage(ue.bossDmg, 1.8, 'chef');
+          }
+          this.events.push('ULT_IMPACT', ue.x, ue.y, 3, true, 'chef');
+          ue.active = false;
+        }
+      } else if (ue.kind === 'milk_rat') {
+        ue.timer -= dt;
+        ue.tickCooldown -= dt;
+        // Actively steer toward nearest active monster (or Boss)!
+        let tx = ROAD_CENTER;
+        let ty = 300;
+        let targetMob: MonsterSlot | null = null;
+        let bestD2 = Infinity;
+        for (const m of this.monsters) {
+          if (!m.active || m.hp <= 0) continue;
+          const d2 = (m.x - ue.x) * (m.x - ue.x) + (m.y - ue.y) * (m.y - ue.y);
+          if (d2 < bestD2) {
+            bestD2 = d2;
+            targetMob = m;
+          }
+        }
+        if (targetMob) {
+          tx = targetMob.x;
+          ty = targetMob.y;
+        } else if (this.boss.active && this.boss.hp > 0) {
+          tx = this.boss.x;
+          ty = this.boss.y;
+        }
+        const dx = tx - ue.x;
+        const dy = ty - ue.y;
+        const dist = Math.max(1, Math.hypot(dx, dy));
+        const spd = 340;
+        ue.vx += ((dx / dist) * spd - ue.vx) * Math.min(1, dt * 8);
+        ue.vy += ((dy / dist) * spd - ue.vy) * Math.min(1, dt * 8);
+        ue.x = Math.max(ROAD_LEFT + 18, Math.min(ROAD_RIGHT - 18, ue.x + ue.vx * dt));
+        ue.y = Math.max(92, Math.min(SQUAD_Y - 12, ue.y + ue.vy * dt));
 
-      for (const m of this.monsters) {
-        if (m.active && m.hp > 0) {
-          const mult = m.trait === 'front_shield' ? 2.0 : 1.15;
-          const mDmg = baseUltDmg * mult * (m.trait !== 'none' ? this.getEffectiveBossDmgMult() : 1.0);
-          this.recordLiveDamage(Math.min(m.hp, mDmg));
-          m.hp -= mDmg;
-          m.hitFlash = 0.18;
-          // Wave 1 punches hard (-68px), clamped safely inside screen (>= 96px) so monsters never leave the viewport!
-          m.y = Math.max(96, m.y - (waveIdx === 0 ? 68 : 24));
-          this.events.push('ENTITY_DAMAGED', m.x, m.y, Math.round(mDmg), true, 'wukong');
+        if (ue.tickCooldown <= 0) {
+          ue.tickCooldown = 0.28;
+          let bit = false;
+          for (const m of this.monsters) {
+            if (!m.active || m.hp <= 0) continue;
+            if (Math.hypot(m.x - ue.x, m.y - ue.y) <= ue.radius + m.radius) {
+              this.dealUltMonsterDamage(m, ue.dmg, 'astro');
+              // Pull bitten monster gently toward road center!
+              m.x += (ROAD_CENTER - m.x) * 0.24;
+              m.y += (310 - m.y) * 0.16;
+              m.laughTimer = Math.max(m.laughTimer, 1.2);
+              bit = true;
+            }
+          }
+          if (this.boss.active && this.boss.hp > 0 && Math.hypot(this.boss.x - ue.x, this.boss.y - ue.y) <= ue.radius + this.boss.radius) {
+            this.dealUltBossDamage(ue.bossDmg, 1.6, 'astro');
+            bit = true;
+          }
+          if (bit) {
+            this.events.push('ULT_IMPACT', ue.x, ue.y, 1, false, 'astro');
+          }
         }
-      }
-      if (this.boss.active && this.boss.hp > 0) {
-        const bDmg = capBossBurst(bossBaseUltDmg * 1.15 * this.getEffectiveBossDmgMult());
-        if (bDmg > 0) {
-          this.applyBossDamage(bDmg);
-          this.boss.hitFlash = 0.18;
-          this.events.push('ENTITY_DAMAGED', this.boss.x, this.boss.y, Math.round(bDmg), true, 'wukong');
-        }
-      }
-    } else if (ultId === 'glance') {
-      if (waveIdx === 0) {
-        this.memeUltFreezeTimer = 3.0 + ultLvOverdriveBonus * 0.45;
-        this.overdriveTimer = Math.max(this.overdriveTimer, 3.8 + gearOverdriveBonus);
-      }
-      this.events.push('FROST_RING', ROAD_CENTER + (waveIdx - 1) * 70, 310 - waveIdx * 55, 165, true, 'wizard');
-
-      for (const m of this.monsters) {
-        if (m.active && m.hp > 0) {
-          const mult = m.trait === 'none' ? 2.2 : 1.25;
-          const mDmg = baseUltDmg * mult * (m.trait !== 'none' ? this.getEffectiveBossDmgMult() : 1.0);
-          this.recordLiveDamage(Math.min(m.hp, mDmg));
-          m.hp -= mDmg;
-          m.hitFlash = 0.18;
-          m.chillTimer = Math.max(m.chillTimer, 3.0 + ultLvOverdriveBonus * 0.45);
-          this.events.push('ENTITY_DAMAGED', m.x, m.y, Math.round(mDmg), true, 'wizard');
-        }
-      }
-      if (this.boss.active && this.boss.hp > 0) {
-        const bDmg = capBossBurst(bossBaseUltDmg * 1.2 * this.getEffectiveBossDmgMult());
-        if (bDmg > 0) {
-          this.applyBossDamage(bDmg);
-          this.boss.hitFlash = 0.18;
-          this.boss.chillTimer = Math.max(this.boss.chillTimer, 3.0 + ultLvOverdriveBonus * 0.45);
-          this.events.push('ENTITY_DAMAGED', this.boss.x, this.boss.y, Math.round(bDmg), true, 'wizard');
-        }
-      }
-    } else if (ultId === 'stare') {
-      if (waveIdx === 0) {
-        this.memeUltFreezeTimer = 5.0 + ultLvOverdriveBonus * 0.5;
-        this.overdriveTimer = Math.max(this.overdriveTimer, 4.5 + gearOverdriveBonus);
-      }
-      this.events.push('FROST_RING', ROAD_CENTER, 460 - waveIdx * 130, 210, true, 'astro');
-
-      for (const m of this.monsters) {
-        if (m.active && m.hp > 0) {
-          const mDmg = baseUltDmg * 0.95 * (m.trait !== 'none' ? this.getEffectiveBossDmgMult() : 1.0);
-          this.recordLiveDamage(Math.min(m.hp, mDmg));
-          m.hp -= mDmg;
-          m.hitFlash = 0.16;
-          m.chillTimer = Math.max(m.chillTimer, 5.0 + ultLvOverdriveBonus * 0.5);
-          m.burnTimer = Math.max(m.burnTimer, 4.5 + ultLvOverdriveBonus * 0.5);
-          this.events.push('ENTITY_DAMAGED', m.x, m.y, Math.round(mDmg), true, 'astro');
-        }
-      }
-      if (this.boss.active && this.boss.hp > 0) {
-        const bDmg = capBossBurst(bossBaseUltDmg * 0.95 * this.getEffectiveBossDmgMult());
-        if (bDmg > 0) {
-          this.applyBossDamage(bDmg);
-          this.boss.hitFlash = 0.16;
-          this.boss.chillTimer = Math.max(this.boss.chillTimer, 5.0 + ultLvOverdriveBonus * 0.5);
-          this.boss.burnTimer = Math.max(this.boss.burnTimer, 4.5 + ultLvOverdriveBonus * 0.5);
-          this.events.push('ENTITY_DAMAGED', this.boss.x, this.boss.y, Math.round(bDmg), true, 'astro');
-        }
-      }
-    } else if (ultId === 'naishi') {
-      // 黄金小堆·奶屎: Drops 3 giant golden taunt totems that pull monsters in & blast them + grant shield!
-      if (waveIdx === 0) {
-        this.overdriveTimer = Math.max(this.overdriveTimer, 4.6 + gearOverdriveBonus);
-        if (this.shieldCharges < 3) {
-          this.shieldCharges = Math.min(3, this.shieldCharges + 1);
-          this.events.push('SHIELD_GAINED', this.squadX, this.squadY, this.shieldCharges, true, 'chef');
-        }
-      }
-      const totemX = ROAD_CENTER + (waveIdx - 1) * 92;
-      const totemY = 340 - (waveIdx % 2) * 58;
-      this.events.push('EXPLOSION', totemX, totemY, 155, true, 'chef');
-      for (const m of this.monsters) {
-        if (m.active && m.hp > 0) {
-          // Taunt-pull nearby monsters toward the golden totem!
-          m.x += (totemX - m.x) * 0.42;
-          m.y += (totemY - m.y) * 0.28;
-          const mDmg = baseUltDmg * 1.18 * (m.trait !== 'none' ? this.getEffectiveBossDmgMult() : 1.0);
-          this.recordLiveDamage(Math.min(m.hp, mDmg));
-          m.hp -= mDmg;
-          m.hitFlash = 0.18;
-          this.events.push('ENTITY_DAMAGED', m.x, m.y, Math.round(mDmg), true, 'chef');
-        }
-      }
-      if (this.boss.active && this.boss.hp > 0) {
-        const bDmg = capBossBurst(bossBaseUltDmg * 1.18 * this.getEffectiveBossDmgMult());
-        if (bDmg > 0) {
-          const dealt = this.applyBossDamage(bDmg);
-          this.boss.hitFlash = 0.18;
-          if (dealt > 0.5) this.events.push('ENTITY_DAMAGED', this.boss.x, this.boss.y, Math.round(dealt), true, 'chef');
-        }
-      }
-    } else if (ultId === 'naishu') {
-      // 奶鼠旋风·聚怪: 5 spinning Milk Rats vortex-pull all monsters into the center & shred them!
-      if (waveIdx === 0) {
-        this.memeUltFreezeTimer = 2.6 + ultLvOverdriveBonus * 0.35;
-        this.overdriveTimer = Math.max(this.overdriveTimer, 4.8 + gearOverdriveBonus);
-      }
-      const vortexX = ROAD_CENTER;
-      const vortexY = 330;
-      this.events.push('AOE_RING', vortexX, vortexY, 190, true, 'astro');
-      for (const m of this.monsters) {
-        if (m.active && m.hp > 0) {
-          m.x += (vortexX - m.x) * 0.65;
-          m.y += (vortexY - m.y) * 0.48;
-          m.laughTimer = Math.max(m.laughTimer, 1.8);
-          const mDmg = baseUltDmg * 1.24 * (m.trait !== 'none' ? this.getEffectiveBossDmgMult() : 1.0);
-          this.recordLiveDamage(Math.min(m.hp, mDmg));
-          m.hp -= mDmg;
-          m.hitFlash = 0.18;
-          this.events.push('ENTITY_DAMAGED', m.x, m.y, Math.round(mDmg), true, 'astro');
-        }
-      }
-      if (this.boss.active && this.boss.hp > 0) {
-        const bDmg = capBossBurst(bossBaseUltDmg * 1.24 * this.getEffectiveBossDmgMult());
-        if (bDmg > 0) {
-          const dealt = this.applyBossDamage(bDmg);
-          this.boss.hitFlash = 0.18;
-          this.boss.chillTimer = Math.max(this.boss.chillTimer, 3.2);
-          if (dealt > 0.5) this.events.push('ENTITY_DAMAGED', this.boss.x, this.boss.y, Math.round(dealt), true, 'astro');
-        }
-      }
-    } else {
-      if (waveIdx === 0) {
-        this.overdriveTimer = Math.max(this.overdriveTimer, 6.0 + gearOverdriveBonus);
-      }
-      const impactX = this.boss.active ? this.boss.x + (waveIdx - 1) * 32 : ROAD_CENTER + (waveIdx - 1) * 75;
-      const impactY = this.boss.active ? this.boss.y : 340 - waveIdx * 60;
-      this.events.push('EXPLOSION', impactX, impactY, 175, true, 'mecha');
-
-      for (const m of this.monsters) {
-        if (m.active && m.hp > 0) {
-          const mult = m.trait !== 'none' ? 1.85 : 1.0;
-          const mDmg = baseUltDmg * mult * (m.trait !== 'none' ? this.getEffectiveBossDmgMult() : 1.0);
-          this.recordLiveDamage(Math.min(m.hp, mDmg));
-          m.hp -= mDmg;
-          m.hitFlash = 0.2;
-          this.events.push('ENTITY_DAMAGED', m.x, m.y, Math.round(mDmg), true, 'mecha');
-        }
-      }
-      if (this.boss.active && this.boss.hp > 0) {
-        const bDmg = capBossBurst(bossBaseUltDmg * 1.45 * this.getEffectiveBossDmgMult());
-        if (bDmg > 0) {
-          this.applyBossDamage(bDmg);
-          this.boss.hitFlash = 0.22;
-          this.events.push('ENTITY_DAMAGED', this.boss.x, this.boss.y, Math.round(bDmg), true, 'mecha');
+        if (ue.timer <= 0) {
+          // Final converge pop!
+          for (const m of this.monsters) {
+            if (!m.active || m.hp <= 0) continue;
+            if (Math.hypot(m.x - ue.x, m.y - ue.y) <= 115 + m.radius) {
+              this.dealUltMonsterDamage(m, ue.dmg * 1.4, 'astro');
+            }
+          }
+          this.events.push('ULT_IMPACT', ue.x, ue.y, 2, false, 'astro');
+          ue.active = false;
         }
       }
     }
@@ -1557,6 +2089,7 @@ export class CombatWorld {
       effRate *
       (this.overdriveTimer > 0 ? 1.45 : 1.0);
     const overload = calcOverloadDamageMult(this.totalFrogCount, this.frogs.length);
+    const squadFormFactor = getSquadFormationDpsFactor(this.frogs.length);
     const rogueBonusMult = 1 + Math.min(0.45, this.rogueFrostStacks * 0.14) + Math.min(0.35, this.rogueThunderStacks * 0.12);
 
     let dps = 0;
@@ -1564,7 +2097,7 @@ export class CombatWorld {
       const f = this.frogs[i];
       const cfg = b.heroes[f.type];
       const inRun = this.getInRunDmgMult(f.type !== 'basic');
-      const dmgScale = inRun * overload * this.tuners.playerDmgMult;
+      const dmgScale = inRun * overload * squadFormFactor * this.tuners.playerDmgMult;
       const hDmg = base * getHeroDamageMult(this.save, f.type) * getFrogTierDmgMult(f.tier) * dmgScale;
       const cc = Math.min(0.95, cfg.critChance + this.critBonus);
       const critFactor = cc > 0 ? 1 + cc * (Math.max(1.8, cfg.critMult) - 1) : 1;
@@ -1820,23 +2353,26 @@ export class CombatWorld {
         const x = Math.max(ROAD_LEFT + 22, Math.min(ROAD_RIGHT - 22, cx + xOffset));
         const effStg = this.stage.id >= 9000 ? this.save.unlockedStage : this.stage.id;
         const ch = Math.max(1, Math.min(10, Math.ceil(effStg / 10)));
-        // v5.2.4 Calibrated for Lv.1-40 Breakthrough Ascensions (Tier 0/1/2/3): fierce wave pressure through S300 with 300/300 clearability!
+        // v5.4.0 Commercial 5-Zone Curve (Benchmark: Survivor.io / BangBang / Last War):
+        // S1-S3 approachable hook -> S4-S10 tactical ramp -> S11-S300 monotonic effective HP matched to normalized hero + N^0.72 squad power!
         const mobTankBoost =
           this.stage.id >= 9000
-            ? 1.4 + (ch - 1) * 0.08
+            ? 1.1 + (ch - 1) * 0.06
             : effStg === 1
-              ? 1.45
-              : effStg <= 4
-                ? 1.85
-                : effStg <= 10
-                  ? 2.2
-                  : effStg <= 20
-                    ? 2.5
-                    : effStg <= 100
-                      ? 2.95
-                      : effStg <= 200
-                        ? 3.1
-                        : 3.2;
+              ? 0.72
+              : effStg === 2
+                ? 0.92
+                : effStg === 3
+                  ? 1.08
+                  : effStg <= 10
+                    ? 1.15 + (effStg - 3) * 0.085
+                    : effStg <= 50
+                      ? 1.75 + (effStg - 10) * 0.017
+                      : effStg <= 120
+                        ? 2.43 + (effStg - 50) * 0.005
+                        : effStg <= 200
+                          ? 2.78 - (effStg - 120) * 0.005
+                          : 2.38 - (effStg - 200) * 0.0045;
         const hp = Math.max(1, Math.round(exactHp * this.tuners.monsterHpMult * mobTankBoost));
         const baseDrop = Math.max(1, Math.round(spec.coins * 0.45 * stageCoinUnit));
         const rawCoinDrop =
@@ -2169,28 +2705,26 @@ export class CombatWorld {
             Math.min(30, Math.ceil((this.stage.id >= 9000 ? this.save.unlockedStage : this.stage.id) / 10))
           );
       const isDark = bCfg.bossTier === 'dark_hero';
-      // v5.2.4 Calibrated Boss Tank Curve matched to Lv.1-40 Ascension DPS (S1 approachable, S20-S300 juicy 16-28s multi-phase duels!)
-      const bossTankBoost = this.isBountyMode
-        ? 1.0
-        : this.stage.id === 1
-          ? 2.2
-          : this.stage.id <= 4
-            ? 3.35
-            : this.stage.id <= 20
-              ? isDark
-                ? 4.6
-                : 3.8
-              : this.stage.id <= 100
-                ? isDark
-                  ? 6.1
-                  : 4.9
-                : this.stage.id <= 200
-                  ? isDark
-                    ? 5.9
-                    : 4.8
-                  : isDark
-                    ? 5.5
-                    : 4.6;
+      // v5.4.0 Commercial 5-Zone Boss Curve (Benchmark: Survivor.io / BangBang / Last War):
+      // S1 juicy ~7-9s hook (Average win >= 80%) -> S2-S10 tactical ramp -> S11-S300 monotonic effective HP (15-28s multi-phase Boss duels, 300/300 clearable!)
+      const sId = this.stage.id;
+      const baseBossBoost =
+        sId === 1
+          ? 0.80
+          : sId === 2
+            ? 1.15
+            : sId === 3
+              ? 1.38
+              : sId <= 10
+                ? 1.55 + (sId - 3) * 0.16
+                : sId <= 50
+                  ? 2.67 + (sId - 10) * 0.026
+                  : sId <= 100
+                    ? 3.85 + (sId - 50) * 0.008
+                    : sId <= 200
+                      ? 4.25 - (sId - 100) * 0.010
+                      : 3.25 - (sId - 200) * 0.010;
+      const bossTankBoost = this.isBountyMode ? 1.0 : baseBossBoost * (isDark && sId >= 5 ? 1.14 : 1.0);
       const hp = this.isBountyMode
         ? 999_999_999
         : Math.max(100, Math.round(this.stage.bossHp * this.tuners.bossHpMult * bossTankBoost));
@@ -2292,7 +2826,7 @@ export class CombatWorld {
     const fx = this.squadX + frog.offsetX;
     const fy = this.squadY + frog.offsetY - 14;
     const inRunDmg = this.getInRunDmgMult(frog.type !== 'basic');
-    const dmgScale = inRunDmg * overloadMult * this.tuners.playerDmgMult;
+    const dmgScale = inRunDmg * overloadMult * getSquadFormationDpsFactor(this.frogs.length) * this.tuners.playerDmgMult;
     const rawDmg = baseDmg * getHeroDamageMult(this.save, frog.type) * getFrogTierDmgMult(frog.tier) * dmgScale;
     frog.recoil = 1.0;
     this.events.push('HERO_FIRED', fx, fy, 0, false, frog.type);
@@ -2960,22 +3494,9 @@ export class CombatWorld {
       return;
     }
 
-    // Play Ultimate Cut-In Animation FIRST (1.35s dramatic freeze — does NOT burn Bounty countdown!), THEN launch 3 waves!
+    // v5.4.0 Non-Blocking Ultimate Windup & Real Physical Battlefield Entities (ZERO 1.35s frozen PPT screen!)
     if (this.memeUltPendingImpactTimer > 0) {
       this.memeUltPendingImpactTimer = Math.max(0, this.memeUltPendingImpactTimer - dt);
-      if (this.memeUltPendingImpactTimer <= 0) {
-        this.executePendingUltimateImpact(0);
-      } else {
-        return;
-      }
-    } else if (this.memeUltAftershockWaves > 0) {
-      this.memeUltAftershockTimer -= dt;
-      if (this.memeUltAftershockTimer <= 0) {
-        const waveIdx = 3 - this.memeUltAftershockWaves;
-        this.memeUltAftershockWaves--;
-        this.memeUltAftershockTimer = 0.5;
-        this.executePendingUltimateImpact(waveIdx);
-      }
     }
 
     // Hold Boss & enemy combat cleanly during Boss Entrance Showcase (allows smooth squad positioning, zero cheap hits!)
@@ -3002,8 +3523,11 @@ export class CombatWorld {
     if (this.invulnTimer > 0) this.invulnTimer -= dt;
     if (this.overdriveTimer > 0) this.overdriveTimer = Math.max(0, this.overdriveTimer - dt);
 
-    // Passive Ultimate skill charge (boosted 1.25x if squad has at least one mecha Naiwa!)
-    this.addUltCharge(2.6 * dt, true);
+    // Passive Ultimate skill charge (+27% faster so players fire 2-3 punchy Ultimates per run!)
+    this.addUltCharge(3.3 * dt, true);
+
+    // Step active physical Ultimate battlefield entities (fists, meteors, taunt totems, milk rats, sniper locks, sonic waves!)
+    this.updateUltFieldEntities(dt);
 
     // Smooth 2D Air-Wall-Free Squad Movement!
     const follow = Math.min(1, dt * 18);
@@ -3607,7 +4131,7 @@ export class CombatWorld {
         m.active = false;
         this.runKills++;
         this.runCoins += m.coins;
-        this.addUltCharge(5.2, true);
+        this.addUltCharge(6.5, true);
 
         // v4.9.3 嗜血护盾 / 超武·不灭军团：累计击杀回充护盾
         if ((this.pickedSkills.vamp_shield || 0) > 0) {
@@ -3710,6 +4234,7 @@ export class CombatWorld {
         // Clear all remaining hazards/projectiles/minions so player is 100% safe during the Boss shatter buffer!
         for (const bp of this.bossProjectiles) bp.active = false;
         for (const eh of this.enemyHazards) eh.active = false;
+    for (const ue of this.ultEntities) ue.active = false;
         for (const m of this.monsters) {
           if (m.active) {
             m.active = false;

@@ -38,6 +38,7 @@ import {
   CombatWorld,
   FIXED_DT,
   GateInstance,
+  getBossFactionAffinity,
   MAX_SQUAD_FROGS,
   MonsterSlot,
   PLAYFIELD_H,
@@ -818,6 +819,7 @@ export class GameApp {
   private animTime = 0;
   private roadScroll = 0;
   private screenShake = 0;
+  private hitStopTimer = 0;
   private fps = 60;
   private fpsFrames = 0;
   private fpsClock = 0;
@@ -1956,16 +1958,43 @@ export class GameApp {
           const ultDef = this.getActiveUltimateDef();
           const ex = ev.x > 0 ? ev.x : ROAD_CENTER;
           const ey = ev.y > 0 ? ev.y + oy : 340 + oy;
-          this.screenShake = Math.max(this.screenShake, ultDef.id === 'rare_beam' ? 14 : 10);
+          this.screenShake = Math.max(this.screenShake, 8);
+          this.platform.vibrate('medium');
           const ringKey: 'vfx_shield_ring' | 'vfx_fire_ring' | 'vfx_ice_ring' =
             ultDef.id === 'glance' || ultDef.id === 'stare'
               ? 'vfx_ice_ring'
-              : ultDef.id === 'boxing'
+              : ultDef.id === 'boxing' || ultDef.id === 'naishi'
                 ? 'vfx_fire_ring'
                 : 'vfx_shield_ring';
-          this.spawnRing(ex, ey, ringKey, 240, 0.4);
+          this.spawnRing(ex, ey, ringKey, 165, 0.32);
           if (ev.text) {
-            this.showToast(ev.text, 2.4);
+            this.showToast(ev.text, 2.0);
+          }
+          break;
+        }
+        case 'ULT_IMPACT': {
+          const ix = ev.x;
+          const iy = ev.y + oy;
+          const tier = Math.max(1, Math.min(3, Math.round(ev.value || 1)));
+          const shakeAmt = tier >= 3 ? 15 : tier === 2 ? 9.5 : 5.5;
+          this.screenShake = Math.max(this.screenShake, shakeAmt);
+          if (ev.flag) {
+            this.hitStopTimer = Math.max(this.hitStopTimer, tier >= 3 ? 0.036 : 0.024);
+          }
+          this.platform.vibrate(tier >= 3 ? 'heavy' : tier === 2 ? 'medium' : 'light');
+          const isIce = ev.heroId === 'astro' || ev.heroId === 'wizard';
+          const isFire = ev.heroId === 'wukong' || ev.heroId === 'chef' || ev.heroId === 'mecha';
+          const rKey: 'vfx_shield_ring' | 'vfx_fire_ring' | 'vfx_ice_ring' = isIce
+            ? 'vfx_ice_ring'
+            : isFire
+              ? 'vfx_fire_ring'
+              : 'vfx_shield_ring';
+          this.spawnRing(ix, iy, rKey, tier >= 3 ? 132 : tier === 2 ? 92 : 62, tier >= 3 ? 0.34 : 0.24);
+          this.spawnPuff(ix, iy, tier >= 3 ? 2.1 : tier === 2 ? 1.5 : 1.05);
+          if (tier >= 3) {
+            this.platform.playSfx('boss_warn');
+          } else if (tier === 2) {
+            this.platform.playSfx('gate_good');
           }
           break;
         }
@@ -2418,8 +2447,11 @@ export class GameApp {
         if (this.redGateSlowMoTimer > 0) {
           this.redGateSlowMoTimer = Math.max(0, this.redGateSlowMoTimer - dt);
         }
+        if (this.hitStopTimer > 0) {
+          this.hitStopTimer = Math.max(0, this.hitStopTimer - dt);
+        }
 
-        const timeScale = this.redGateSlowMoTimer > 0 ? 0.34 : 1.0;
+        const timeScale = this.hitStopTimer > 0 ? 0.08 : this.redGateSlowMoTimer > 0 ? 0.34 : 1.0;
         const simDt = dt * timeScale;
 
         this.roadScroll += 136 * simDt;
@@ -4371,342 +4403,165 @@ export class GameApp {
   }
 
   /**
-   * 两段式表情包大招演出：
-   * - Act 1 (0.00s..0.68s): 干脆利落的像素表情包特写弹窗（弹窗归弹窗，0.68s 干脆收起！）
-   * - Act 2 (0.68s..1.95s): 弹窗彻底消失后，5 款大招各自在战场地图上爆发截然不同的全图专属轰炸/斩击/声波/寒域特效，
-   *   并与 CombatWorld 的 3 波分阶段打击同步结算！
+   * v5.4.0 零糊屏实体化战场大招演出：
+   * 1. 彻底取消全屏黑幕/定身PPT/大面积色块污染！改为左上角 0.65s 轻巧滑入像素特写徽章条（不挡走位与弹幕）；
+   * 2. 逐个按真实物理坐标渲染 CombatWorld.ultEntities 中的全部 8 类战场实体（弹反金弹、扩散声波环、四记重拳、
+   *    锁头狙击准星+审判雷光、冰锥落点+冰矛、轨道奶蛋陨石、3座倒计时嘲讽黄金奶屎、6只追咬像素奶鼠）！
    */
   private renderUltimateMemeOverlay(): void {
     const b = this.batcher;
     const extW = this.getExtWorld();
     const freezeTimer = extW.memeUltFreezeTimer ?? 0;
     const cutinTimer = extW.memeUltCutinTimer ?? 0;
+    const ultEntities = this.world.ultEntities;
 
-    if (freezeTimer <= 0 && cutinTimer <= 0) return;
+    let hasEntity = false;
+    for (let i = 0; i < ultEntities.length; i++) {
+      if (ultEntities[i].active) {
+        hasEntity = true;
+        break;
+      }
+    }
+    if (freezeTimer <= 0 && cutinTimer <= 0 && !hasEntity) return;
 
     const ultId = extW.activeUltimateId ?? this.save.selectedUltimate ?? 'laugh';
     const def = ULTIMATE_MEME_DEFS[ultId] ?? ULTIMATE_MEME_DEFS.laugh;
     const t = this.animTime;
     const oy = this.playOffsetY;
 
-    // Persistent cool blue freeze tint while enemies are time-frozen / chilled by meme ult
+    // Ultra-clean subtle frost border shimmer ONLY on road edges during freeze/slow (ZERO full-screen fog pollution!)
     if (freezeTimer > 0) {
-      const freezeAlpha = Math.min(0.24, 0.07 + freezeTimer * 0.08);
-      b.drawRect(0, 0, this.viewW, this.viewH, 0.1, 0.38, 0.88, freezeAlpha);
-      b.setAdditive(true);
-      const frostPulse = 0.72 + 0.28 * Math.sin(t * 7);
-      b.drawSprite('vfx_ice_ring', 54, 190, 92, 92, 0.5, 0.5, t * 1.4, 0.45, 0.92, 1.0, 0.26 * frostPulse);
-      b.drawSprite('vfx_ice_ring', 396, 220, 92, 92, 0.5, 0.5, -t * 1.4, 0.45, 0.92, 1.0, 0.26 * frostPulse);
-      b.setAdditive(false);
+      const edgeA = Math.min(0.42, 0.14 + freezeTimer * 0.08);
+      b.drawRect(ROAD_LEFT - 2, oy, 4, PLAYFIELD_H, 0.28, 0.88, 1.0, edgeA);
+      b.drawRect(ROAD_RIGHT - 2, oy, 4, PLAYFIELD_H, 0.28, 0.88, 1.0, edgeA);
     }
 
-    if (cutinTimer <= 0) return;
+    // 1. Render REAL Physical Battlefield Ultimate Entities at exact 60Hz coordinates!
+    for (let i = 0; i < ultEntities.length; i++) {
+      const ue = ultEntities[i];
+      if (!ue.active || ue.delay > 0) continue;
+      const ux = ue.x;
+      const uy = ue.y + oy;
 
-    const maxT = Math.max(1.4, extW.memeUltMaxTimer ?? 3.2);
-    const elapsed = Math.max(0, maxT - cutinTimer);
-    const act1Dur = 1.35;
-
-    // ==================== ACT 1 (0.00s..1.35s): Extended Full-Clarity Pixel Meme Cut-In ====================
-    if (elapsed < act1Dur) {
-      const p1 = elapsed / act1Dur;
-      const fadeOut = p1 > 0.84 ? Math.max(0, 1 - (p1 - 0.84) / 0.16) : 1;
-      const scPop =
-        p1 < 0.14
-          ? 0.42 + (p1 / 0.14) * 0.7
-          : p1 > 0.84
-            ? 1.12 + ((p1 - 0.84) / 0.16) * 0.35
-            : 1.08 + Math.sin(elapsed * 8) * 0.03;
-
-      const cx = 225;
-      const cy = 336;
-      const gifFrameIdx =
-        ultId === 'glance' || ultId === 'stare'
-          ? Math.min(3, Math.floor(p1 * 5.0) % 4)
-          : Math.floor(elapsed * 9) % 4;
-      const spKey = this.resolveSprite(`${def.spriteKey}_${gifFrameIdx}`, this.resolveSprite(def.spriteKey, 'hero_basic_0'));
-      const baseSize = 198;
-
-      // Dramatic manga speed-ribbon + radiating impact lines tinted to each meme's signature accent
-      const hexVal = parseInt(def.accentHex.slice(1), 16) || 0xfacc15;
-      const ar = ((hexVal >> 16) & 255) / 255;
-      const ag = ((hexVal >> 8) & 255) / 255;
-      const ab = (hexVal & 255) / 255;
-      b.drawRect(0, 0, this.viewW, this.viewH, 0.03, 0.03, 0.08, 0.44 * fadeOut);
-      b.drawLine(-20, cy + 38, this.viewW + 20, cy - 38, 126, 0.08, 0.06, 0.14, 0.84 * fadeOut);
-      b.drawLine(-20, cy + 38, this.viewW + 20, cy - 38, 94, ar, ag, ab, 0.38 * fadeOut);
-      b.setAdditive(true);
-      for (let ray = 0; ray < 8; ray++) {
-        const ra = (ray / 8) * Math.PI * 2 + elapsed * 1.4;
-        b.drawLine(
-          cx + Math.cos(ra) * 78,
-          cy + Math.sin(ra) * 78,
-          cx + Math.cos(ra) * 245,
-          cy + Math.sin(ra) * 245,
-          3.2,
-          ar,
-          ag,
-          ab,
-          0.42 * fadeOut
-        );
-      }
-      b.drawLine(-20, cy - 22, this.viewW + 20, cy - 98, 5, ar, ag, ab, 0.92 * fadeOut);
-      b.drawLine(-20, cy + 98, this.viewW + 20, cy + 22, 5, ar, ag, ab, 0.92 * fadeOut);
-      b.drawSprite('vfx_glow_orb', cx, cy, 260 * scPop, 260 * scPop, 0.5, 0.5, 0, ar, ag, ab, 0.56 * fadeOut);
-      b.drawSprite('vfx_shield_ring', cx, cy, 224 * scPop, 224 * scPop, 0.5, 0.5, elapsed * 3.5, ar, ag, ab, 0.48 * fadeOut);
-      b.setAdditive(false);
-
-      // Top Skill Title Pill
-      b.drawNineSlice('ui_panel_dark', 95, cy - 144, 260, 32, 6, 1.5, 1, 1, 1, 0.9 * fadeOut);
-      b.drawLabel(`绝技解放 · ${def.name}`, 225, cy - 128, 15, def.accentHex, 'center', fadeOut);
-
-      // Unique portrait motion per meme
-      let pxOff = 0;
-      let pyOff = 0;
-      let pRot = 0;
-      let pScaleX = scPop;
-      let pScaleY = scPop;
-      if (ultId === 'laugh') {
-        pxOff = Math.sin(t * 54) * 7;
-        pyOff = Math.cos(t * 46) * 4;
-        const sq = 1 + Math.sin(t * 40) * 0.12;
-        pScaleX = scPop * sq;
-        pScaleY = scPop / sq;
-        pRot = Math.sin(t * 32) * 0.12;
-      } else if (ultId === 'boxing') {
-        pxOff = Math.sin(t * 46) * 22;
-        pyOff = -Math.abs(Math.cos(t * 46)) * 10;
-        pRot = Math.sin(t * 46) * 0.16;
-      } else if (ultId === 'glance' || ultId === 'stare') {
-        const loom = 0.96 + p1 * 0.22;
-        pScaleX = scPop * loom;
-        pScaleY = scPop * loom;
-      } else {
-        pRot = Math.sin(t * 14) * 0.06;
-      }
-      b.drawSprite(spKey, cx + pxOff, cy + pyOff, baseSize * pScaleX, baseSize * pScaleY, 0.5, 0.5, pRot, 1, 1, 1, fadeOut);
-
-      // Bold Shout Banner beneath cut-in portrait
-      const ribW = 368;
-      const ribH = 42;
-      const ribX = Math.round((this.viewW - ribW) * 0.5);
-      const ribY = cy + 108;
-      const ribStyle =
-        ultId === 'laugh'
-          ? 'ui_btn_gold'
-          : ultId === 'boxing'
-            ? 'ui_btn_red'
-            : ultId === 'stare'
-              ? 'ui_panel_cyan'
-              : 'ui_btn_purple';
-      b.drawNineSlice(ribStyle, ribX - 3, ribY - 3, ribW + 6, ribH + 6, 6, 2, 1, 1, 1, 0.92 * fadeOut);
-      b.drawNineSlice('ui_panel_dark', ribX, ribY, ribW, ribH, 6, 1.5, 1, 1, 1, 0.88 * fadeOut);
-      b.drawLabel(def.shout, 225, ribY + ribH * 0.5, 18, '#FFF9DB', 'center', fadeOut);
-      return;
-    }
-
-    // ==================== ACT 2 (0.68s..1.95s): Full-Map Unique Battlefield Spectacle ====================
-    const act2Dur = Math.max(0.2, maxT - act1Dur);
-    const mapElapsed = elapsed - act1Dur;
-    const mp = Math.max(0, Math.min(1, mapElapsed / act2Dur));
-    const mapFade = mp > 0.82 ? Math.max(0, 1 - (mp - 0.82) / 0.18) : 1;
-    const sqX = this.world.squadX;
-    const sqY = this.world.squadY + oy;
-
-    if (ultId === 'laugh') {
-      // 1. 捧腹大笑: 3 giant concentric golden sonic shockwaves radiating from the squad + pixel "哈!" bursts + coin shower!
-      b.setAdditive(true);
-      for (let w = 0; w < 3; w++) {
-        const wp = (mp * 1.45 - w * 0.24);
-        if (wp > 0 && wp < 1) {
-          const rSz = 70 + wp * 680;
-          const wa = Math.sin(wp * Math.PI) * 0.92 * mapFade;
-          b.drawSprite('vfx_shield_ring', sqX, sqY - 20, rSz, rSz * 0.88, 0.5, 0.5, t * (w % 2 === 0 ? 4 : -4), 1.0, 0.88, 0.18, wa);
-          b.drawSprite('vfx_glow_orb', sqX, sqY - 20, rSz * 0.48, rSz * 0.48, 0.5, 0.5, 0, 1.0, 0.92, 0.35, wa * 0.45);
-        }
-      }
-      // Protective golden holy dome around squad
-      b.drawSprite('vfx_shield_ring', sqX, sqY, 130 + Math.sin(t * 16) * 10, 130 + Math.sin(t * 16) * 10, 0.5, 0.5, -t * 3, 1.0, 0.95, 0.45, 0.85 * mapFade);
-      b.setAdditive(false);
-
-      // Golden coin rain + floating pixel "哈!" laugh shock-glyphs across the entire arena!
-      for (let c = 0; c < 10; c++) {
-        const cp = (mp * 1.35 + c * 0.13) % 1;
-        const cxCoin = 44 + ((c * 79) % 362);
-        const cyCoin = oy + 80 + cp * 610;
-        b.drawSprite('vfx_coin', cxCoin, cyCoin, 18, 18, 0.5, 0.5, t * 7 + c, 1, 1, 1, Math.sin(cp * Math.PI) * mapFade);
-      }
-      const laughSpots: readonly [number, number][] = [
-        [108, 220 + oy], [336, 250 + oy], [160, 380 + oy], [295, 420 + oy], [225, 170 + oy]
-      ];
-      for (let k = 0; k < laughSpots.length; k++) {
-        const lp = Math.max(0, Math.min(1, mp * 1.8 - k * 0.14));
-        if (lp > 0 && lp < 1) {
-          const [lx, ly] = laughSpots[k];
-          const la = Math.sin(lp * Math.PI) * mapFade;
-          b.drawLabel('哈!', lx + Math.sin(t * 20 + k) * 6, ly - lp * 44, 24, '#FDE047', 'center', la);
-        }
-      }
-    } else if (ultId === 'boxing') {
-      // 2. 摆架势·奶蛙拳: 6 alternating Left/Right giant fiery crimson-gold Wing Chun fist shock-columns slamming up the lanes!
-      for (let k = 0; k < 6; k++) {
-        const start = k * 0.13;
-        const lp = (mp - start) / 0.38;
-        if (lp <= 0 || lp >= 1) continue;
-        const isLeft = k % 2 === 0;
-        const lx = isLeft ? 132 : 318;
-        const ly = oy + 560 - lp * 430;
-        const la = Math.sin(lp * Math.PI) * mapFade;
-        const sz = 92 + lp * 96;
-
+      if (ue.kind === 'sonic_wave') {
+        const p = 1 - Math.max(0, ue.timer) / Math.max(0.01, ue.maxTimer);
+        const alpha = Math.sin(Math.min(1, p) * Math.PI) * 0.9;
+        const d = ue.radius * 2;
         b.setAdditive(true);
-        // Blazing vertical fist-wind trail + massive crimson impact ring!
-        b.drawLine(lx, ly + 85, lx, ly - 25, 22 * la + 6, 1.0, 0.35, 0.12, 0.72 * la);
-        b.drawLine(lx, ly + 70, lx, ly - 35, 9 * la + 2, 1.0, 0.92, 0.42, 0.95 * la);
-        b.drawSprite('vfx_fire_ring', lx, ly, sz, sz * 0.62, 0.5, 0.5, t * 12 * (isLeft ? 1 : -1), 1.0, 0.36, 0.12, 0.95 * la);
-        b.drawSprite('vfx_glow_orb', lx, ly, sz * 0.85, sz * 0.85, 0.5, 0.5, 0, 1.0, 0.72, 0.18, 0.68 * la);
-        b.drawSprite('vfx_sparkle_4pt', lx - 28, ly - 10, 26, 26, 0.5, 0.5, t * 9, 1.0, 0.94, 0.45, la);
-        b.drawSprite('vfx_sparkle_4pt', lx + 28, ly - 10, 26, 26, 0.5, 0.5, -t * 9, 1.0, 0.94, 0.45, la);
+        b.drawSprite('vfx_shield_ring', ux, uy, d, d * 0.86, 0.5, 0.5, t * 4, 1.0, 0.88, 0.2, alpha);
         b.setAdditive(false);
-
-        const puffIdx = Math.min(2, Math.floor(lp * 3));
-        b.drawSprite(`vfx_puff_${puffIdx}`, lx, ly + 26, 56, 56, 0.5, 0.5, 0, 1.0, 0.84, 0.62, la * 0.85);
-      }
-    } else if (ultId === 'glance') {
-      // 3. 惊鸿一瞥: Deep-violet psychic time-freeze + 6 sequential razor-sharp diagonal neon laser slashes across the whole map!
-      b.drawRect(0, 0, this.viewW, this.viewH, 0.08, 0.03, 0.22, 0.32 * mapFade);
-      const slashes: readonly [number, number, number, number][] = [
-        [24, 150 + oy, 426, 360 + oy],
-        [426, 165 + oy, 24, 410 + oy],
-        [30, 320 + oy, 420, 520 + oy],
-        [420, 280 + oy, 30, 540 + oy],
-        [60, 110 + oy, 390, 560 + oy],
-        [390, 110 + oy, 60, 560 + oy]
-      ];
-      b.setAdditive(true);
-      for (let k = 0; k < slashes.length; k++) {
-        const sp = (mp - k * 0.11) / 0.34;
-        if (sp <= 0 || sp >= 1) continue;
-        const [x1, y1, x2, y2] = slashes[k];
-        const sa = Math.sin(sp * Math.PI) * mapFade;
-        const mx = x1 + (x2 - x1) * Math.min(1, sp * 1.4);
-        const my = y1 + (y2 - y1) * Math.min(1, sp * 1.4);
-        // Outer violet plasma slash + bright white-cyan razor core!
-        b.drawLine(x1, y1, mx, my, 20 * sa + 4, 0.72, 0.28, 1.0, 0.88 * sa);
-        b.drawLine(x1, y1, mx, my, 7 * sa + 2, 0.65, 0.98, 1.0, 1.0 * sa);
-        b.drawSprite('vfx_lightning_mini', mx, my, 46, 46, 0.5, 0.5, t * 18 + k, 0.82, 0.96, 1.0, sa);
-        b.drawSprite('vfx_ice_ring', (x1 + x2) * 0.5, (y1 + y2) * 0.5, 76 + sp * 64, 76 + sp * 64, 0.5, 0.5, t * 6, 0.78, 0.42, 1.0, 0.72 * sa);
-      }
-      b.setAdditive(false);
-    } else if (ultId === 'stare') {
-      // 4. 抱胸审视: Arctic frost storm across entire arena + twin sweeping icy-cyan death-gaze laser beams marching bottom-to-top!
-      b.drawRect(0, 0, this.viewW, this.viewH, 0.05, 0.24, 0.42, 0.28 * mapFade);
-      const sweepY = oy + 640 - mp * 550;
-      b.setAdditive(true);
-      // Twin sweeping horizontal frost-gaze beams cutting all the way across the road!
-      b.drawRect(18, sweepY - 14, this.viewW - 36, 28, 0.16, 0.88, 1.0, 0.52 * mapFade);
-      b.drawLine(18, sweepY - 7, this.viewW - 18, sweepY - 7, 5, 0.82, 0.98, 1.0, 0.96 * mapFade);
-      b.drawLine(18, sweepY + 7, this.viewW - 18, sweepY + 7, 5, 0.42, 0.96, 1.0, 0.92 * mapFade);
-      // Frost-burn rings erupting along the sweeping gaze frontier
-      for (let r = 0; r < 3; r++) {
-        const rx = 90 + r * 135;
-        b.drawSprite('vfx_ice_ring', rx, sweepY, 84 + Math.sin(t * 14 + r) * 14, 84, 0.5, 0.5, t * 5 * (r % 2 === 0 ? 1 : -1), 0.28, 0.96, 1.0, 0.82 * mapFade);
-      }
-      // 14 drifting arctic snowflakes/ice crystals across the battlefield
-      for (let f = 0; f < 14; f++) {
-        const fx = 32 + ((f * 67 + Math.sin(t * 3 + f) * 26) % 386);
-        const fy = oy + 70 + (((f * 97) + t * 120) % 620);
-        b.drawSprite('vfx_sparkle_4pt', fx, fy, 18 + (f % 3) * 6, 18 + (f % 3) * 6, 0.5, 0.5, t * 4 + f, 0.58, 0.96, 1.0, 0.85 * mapFade);
-      }
-      b.setAdditive(false);
-    } else if (ultId === 'naishi') {
-      // 6. 黄金小堆·奶屎: 3 giant bouncing pixel golden taunt totems dropping across the road & erupting in shockwaves!
-      const totemCoords: readonly [number, number][] = [
-        [133, 340 + oy],
-        [225, 282 + oy],
-        [317, 340 + oy]
-      ];
-      const fIdx = Math.floor(t * 9) % 4;
-      const tSprite = this.resolveSprite(`ult_naishi_${fIdx}`, 'ult_naishi');
-      for (let k = 0; k < totemCoords.length; k++) {
-        const [tx, ty] = totemCoords[k];
-        const hop = Math.abs(Math.sin(t * 11 + k * 1.4)) * 18;
+      } else if (ue.kind === 'reflected_orb') {
         b.setAdditive(true);
-        b.drawSprite('vfx_fire_ring', tx, ty + 14, 118 + Math.sin(t * 12 + k) * 18, 64, 0.5, 0.5, t * 4, 1.0, 0.78, 0.16, 0.85 * mapFade);
+        b.drawLine(ux - ue.vx * 0.04, uy - ue.vy * 0.04, ux, uy, 6, 1.0, 0.88, 0.22, 0.88);
+        b.drawSprite('vfx_glow_orb', ux, uy, 28, 28, 0.5, 0.5, 0, 1.0, 0.92, 0.28, 0.95);
+        b.drawSprite('vfx_sparkle_4pt', ux, uy, 16, 16, 0.5, 0.5, t * 12, 1.0, 1.0, 0.82, 0.98);
         b.setAdditive(false);
-        b.drawSprite(tSprite, tx, ty - hop, 76, 76, 0.5, 0.5, Math.sin(t * 10 + k) * 0.12, 1, 1, 1, mapFade);
-      }
-    } else if (ultId === 'naishu') {
-      // 7. 奶鼠旋风·聚怪: 5 spinning pixel Milk Rats orbiting a cyan-gold vortex pulling all monsters to center!
-      const vx = 225;
-      const vy = 330 + oy;
-      b.setAdditive(true);
-      b.drawSprite('vfx_shield_ring', vx, vy, 230 * (1.15 - mp * 0.45), 230 * (1.15 - mp * 0.45), 0.5, 0.5, t * 8, 0.22, 0.86, 1.0, 0.82 * mapFade);
-      b.drawSprite('vfx_glow_orb', vx, vy, 120, 120, 0.5, 0.5, 0, 0.98, 0.84, 0.2, 0.55 * mapFade);
-      b.setAdditive(false);
-      const fIdx = Math.floor(t * 12) % 4;
-      const rSprite = this.resolveSprite(`ult_naishu_${fIdx}`, 'ult_naishu');
-      for (let k = 0; k < 5; k++) {
-        const ang = t * 7.5 + (k / 5) * Math.PI * 2;
-        const rad = 110 * (1.05 - mp * 0.42);
-        const rx = vx + Math.cos(ang) * rad;
-        const ry = vy + Math.sin(ang) * rad * 0.72;
-        b.drawSprite(rSprite, rx, ry, 58, 58, 0.5, 0.5, Math.sin(ang) * 0.25, 1, 1, 1, mapFade);
-      }
-    } else {
-      // 5. 奶蛋·安迪 (rare_beam): 8 colossal rainbow-gold orbital meteors streaking diagonally from sky & bombarding the battlefield + Boss!
-      const rainbow: readonly [number, number, number][] = [
-        [1.0, 0.84, 0.18],
-        [0.2, 0.96, 1.0],
-        [0.98, 0.3, 0.84],
-        [0.32, 0.98, 0.52]
-      ];
-      const bossTx = this.world.boss.active ? this.world.boss.x : 225;
-      const bossTy = this.world.boss.active ? this.world.boss.y + oy : 240 + oy;
-      const targets: readonly [number, number][] = [
-        [115, 290 + oy],
-        [335, 320 + oy],
-        [bossTx, bossTy],
-        [170, 440 + oy],
-        [290, 220 + oy],
-        [bossTx - 28, bossTy + 18],
-        [135, 190 + oy],
-        [bossTx + 24, bossTy - 10]
-      ];
-
-      for (let k = 0; k < targets.length; k++) {
-        const start = k * 0.095;
-        const mProg = (mp - start) / 0.34;
-        if (mProg <= 0 || mProg >= 1) continue;
-        const [tx, ty] = targets[k];
-        const [cr, cg, cb] = rainbow[k % rainbow.length];
-
-        if (mProg < 0.48) {
-          // Meteor streaking diagonally down from upper-right sky into target!
-          const fallT = mProg / 0.48;
-          const sx = tx + (1 - fallT) * 165;
-          const sy = ty - (1 - fallT) * 340;
+      } else if (ue.kind === 'giant_fist') {
+        const fIdx = Math.floor(t * 14 + i) % 4;
+        const fSp = this.resolveSprite(`ult_boxing_${fIdx}`, 'ult_boxing');
+        b.setAdditive(true);
+        b.drawLine(ux, uy + 58, ux, uy - 12, 14, 1.0, 0.42, 0.14, 0.72);
+        b.drawSprite('vfx_fire_ring', ux, uy - 14, 86, 46, 0.5, 0.5, t * 10, 1.0, 0.62, 0.16, 0.88);
+        b.setAdditive(false);
+        b.drawSprite(fSp, ux, uy, 64, 64, 0.5, 0.5, Math.sin(t * 28 + i) * 0.12);
+      } else if (ue.kind === 'sniper_lock') {
+        if (ue.phase === 0) {
+          // Crisp locking crosshair directly on Boss/Elite target (zero clutter!)
+          const p = 1 - Math.max(0, ue.timer) / Math.max(0.01, ue.maxTimer);
+          const r = 34 - p * 12;
+          b.drawLine(ux - r, uy, ux - r * 0.4, uy, 3, 0.96, 0.24, 0.65, 0.95);
+          b.drawLine(ux + r * 0.4, uy, ux + r, uy, 3, 0.96, 0.24, 0.65, 0.95);
+          b.drawLine(ux, uy - r, ux, uy - r * 0.4, 3, 0.96, 0.24, 0.65, 0.95);
+          b.drawLine(ux, uy + r * 0.4, ux, uy + r, 3, 0.96, 0.24, 0.65, 0.95);
           b.setAdditive(true);
-          // Target ground lock reticle before impact
-          b.drawSprite('vfx_shield_ring', tx, ty, 74 * (1.2 - fallT * 0.4), 42 * (1.2 - fallT * 0.4), 0.5, 0.5, t * 8, cr, cg, cb, 0.8 * mapFade);
-          // Thick blazing orbital meteor trail & glowing core
-          b.drawLine(sx + 58, sy - 118, sx, sy, 18, cr, cg, cb, 0.88 * mapFade);
-          b.drawLine(sx + 44, sy - 90, sx, sy, 8, 1.0, 0.98, 0.88, 1.0 * mapFade);
-          b.drawSprite('vfx_glow_orb', sx, sy, 52, 52, 0.5, 0.5, 0, cr, cg, cb, 0.95 * mapFade);
+          b.drawSprite('vfx_shield_ring', ux, uy, r * 2.1, r * 2.1, 0.5, 0.5, t * 7, 0.85, 0.35, 1.0, 0.85);
           b.setAdditive(false);
         } else {
-          // Cataclysmic rainbow impact explosion on target!
-          const expT = (mProg - 0.48) / 0.52;
-          const ea = (1 - expT) * mapFade;
-          const rSz = 60 + expT * 170;
+          // Razor-sharp vertical judgment bolt striking target!
+          const fa = Math.max(0, ue.timer / 0.16);
           b.setAdditive(true);
-          b.drawSprite('vfx_fire_ring', tx, ty, rSz, rSz * 0.82, 0.5, 0.5, t * 10 + k, cr, cg, cb, 0.96 * ea);
-          b.drawSprite('vfx_glow_orb', tx, ty, rSz * 0.78, rSz * 0.78, 0.5, 0.5, 0, 1.0, 0.94, 0.55, 0.72 * ea);
-          b.drawSprite('vfx_sparkle_4pt', tx, ty - expT * 28, 34, 34, 0.5, 0.5, t * 12, cr, cg, cb, ea);
+          b.drawLine(ux, oy, ux, uy, 14 * fa + 2, 0.78, 0.28, 1.0, 0.9 * fa);
+          b.drawLine(ux, oy, ux, uy, 5 * fa + 1, 0.92, 0.98, 1.0, fa);
+          b.drawSprite('vfx_lightning_mini', ux, uy, 48, 48, 0.5, 0.5, t * 20, 0.9, 0.72, 1.0, fa);
           b.setAdditive(false);
-          const pIdx = Math.min(2, Math.floor(expT * 3));
-          b.drawSprite(`vfx_puff_${pIdx}`, tx, ty, 54 + expT * 28, 54 + expT * 28, 0.5, 0.5, 0, 1, 0.9, 0.7, ea * 0.82);
         }
+      } else if (ue.kind === 'icicle_drop') {
+        const tx = ue.targetX;
+        const ty = ue.targetY + oy;
+        if (ue.phase === 0) {
+          // Crisp tiny ground frost target + falling crystal icicle spear
+          b.setAdditive(true);
+          b.drawSprite('vfx_ice_ring', tx, ty, 38, 22, 0.5, 0.5, t * 6, 0.32, 0.94, 1.0, 0.76);
+          b.drawLine(ux, uy - 24, ux, uy + 14, 7, 0.36, 0.94, 1.0, 0.95);
+          b.drawLine(ux, uy - 18, ux, uy + 14, 3, 0.92, 0.98, 1.0, 1.0);
+          b.setAdditive(false);
+        } else {
+          const fa = Math.max(0, ue.timer / 0.14);
+          b.setAdditive(true);
+          b.drawSprite('vfx_ice_ring', tx, ty, 78, 52, 0.5, 0.5, t * 8, 0.42, 0.96, 1.0, fa);
+          b.setAdditive(false);
+        }
+      } else if (ue.kind === 'egg_meteor') {
+        const tx = ue.targetX;
+        const ty = ue.targetY + oy;
+        if (ue.phase === 0) {
+          const p = 1 - Math.max(0, ue.timer) / Math.max(0.01, ue.maxTimer);
+          const fIdx = Math.floor(t * 10 + i) % 4;
+          const eggSp = this.resolveSprite(`ult_rare_beam_${fIdx}`, 'ult_rare_beam');
+          // Crisp ground lock reticle
+          b.setAdditive(true);
+          b.drawSprite('vfx_fire_ring', tx, ty, 64 * (1.2 - p * 0.4), 34 * (1.2 - p * 0.4), 0.5, 0.5, t * 9, 1.0, 0.38, 0.68, 0.85);
+          b.drawLine(ux + 28, uy - 64, ux, uy, 12, 1.0, 0.78, 0.25, 0.8);
+          b.setAdditive(false);
+          // Real falling Milk-Egg sprite streaking into target!
+          b.drawSprite(eggSp, ux, uy, 56, 56, 0.5, 0.5, p * 4.2);
+        } else {
+          const fa = Math.max(0, ue.timer / 0.22);
+          b.setAdditive(true);
+          b.drawSprite('vfx_fire_ring', tx, ty, 130 * (1.25 - fa * 0.4), 100 * (1.25 - fa * 0.4), 0.5, 0.5, t * 10, 1.0, 0.62, 0.22, fa);
+          b.setAdditive(false);
+        }
+      } else if (ue.kind === 'taunt_totem') {
+        const fIdx = Math.floor(t * 9 + i) % 4;
+        const tSp = this.resolveSprite(`ult_naishi_${fIdx}`, 'ult_naishi');
+        const urgent = ue.timer < 0.75;
+        const hop = Math.abs(Math.sin(t * (urgent ? 18 : 10) + i * 1.3)) * (urgent ? 10 : 6);
+        b.drawSprite('shadow_oval', ux, uy + 20, 44, 12, 0.5, 0.5, 0, 1, 1, 1, 0.65);
+        b.setAdditive(true);
+        b.drawSprite('vfx_fire_ring', ux, uy + 14, 78 + Math.sin(t * 10) * 8, 38, 0.5, 0.5, t * 3, 1.0, urgent ? 0.28 : 0.78, 0.14, 0.72);
+        b.setAdditive(false);
+        b.drawSprite(tSp, ux, uy - hop, 56, 56, 0.5, 0.5, Math.sin(t * 9 + i) * 0.1);
+        const secLeft = Math.max(1, Math.ceil(ue.timer));
+        b.drawNineSlice(urgent ? 'ui_btn_red' : 'ui_panel_dark', ux - 14, uy - 44 - hop, 28, 20, 6, 1.5);
+        b.drawLabel(`${secLeft}`, ux, uy - 34 - hop, 13, urgent ? '#FFFFFF' : '#FDE047');
+      } else if (ue.kind === 'milk_rat') {
+        const fIdx = Math.floor(t * 15 + i) % 4;
+        const rSp = this.resolveSprite(`ult_naishu_${fIdx}`, 'ult_naishu');
+        const hop = Math.abs(Math.sin(t * 20 + i)) * 7;
+        const flipRot = Math.max(-0.28, Math.min(0.28, ue.vx * 0.0008));
+        b.drawSprite('shadow_oval', ux, uy + 16, 28, 8, 0.5, 0.5, 0, 1, 1, 1, 0.55);
+        b.drawSprite(rSp, ux, uy - hop, 44, 44, 0.5, 0.5, flipRot);
       }
+    }
+
+    // 2. Compact 0.65s Non-Blocking Side-Slide Pixel Portrait Cut-In Banner (top-left edge, ZERO gameplay obstruction!)
+    if (cutinTimer > 0) {
+      const maxT = Math.max(0.4, extW.memeUltMaxTimer ?? 0.65);
+      const elapsed = Math.max(0, maxT - cutinTimer);
+      const p = Math.min(1, elapsed / maxT);
+      const slideIn = p < 0.18 ? p / 0.18 : 1;
+      const fadeOut = p > 0.78 ? Math.max(0, 1 - (p - 0.78) / 0.22) : 1;
+      const bx = Math.round(-220 + slideIn * 232);
+      const by = this.topHudY + 116;
+      const bw = 248;
+      const bh = 56;
+      const gifFrameIdx = Math.floor(elapsed * 12) % 4;
+      const spKey = this.resolveSprite(`${def.spriteKey}_${gifFrameIdx}`, this.resolveSprite(def.spriteKey, 'hero_basic_0'));
+
+      b.drawNineSlice('ui_panel_dark', bx, by, bw, bh, 6, 2, 1, 1, 1, 0.92 * fadeOut);
+      b.drawSprite(spKey, bx + 28, by + 28, 46, 46, 0.5, 0.5, Math.sin(t * 28) * 0.1, 1, 1, 1, fadeOut);
+      b.drawLabel(def.name, bx + 58, by + 18, 15, def.accentHex, 'left', fadeOut, 3, 180);
+      b.drawLabel(def.shout, bx + 58, by + 39, 13, '#FFF9DB', 'left', fadeOut, 3, 180);
     }
   }
 
@@ -5345,7 +5200,11 @@ export class GameApp {
       b.drawSprite(bossSp, 40, by + 26, previewSpan, previewSpan);
     }
 
-    this.drawIconLabel(isDarkHero ? 'ui_skull' : 'ui_sword', bossCfg.name, 72, by + 16, 16, '#FFF9DB', 'left');
+    const bossAff = getBossFactionAffinity(stg.bossId, stg.id);
+    this.drawIconLabel(isDarkHero ? 'ui_skull' : 'ui_sword', bossCfg.name, 72, by + 16, 16, '#FFF9DB', 'left', 17, 1, bossAff ? 204 : 350);
+    if (bossAff) {
+      b.drawLabel(`弱:${bossAff.weakLabel}+30% 抗:${bossAff.resistLabel}-20%`, 432, by + 16, 13, '#67E8F9', 'right', 1, 3, 154);
+    }
 
     const isFirstClearPending = !this.save.clearedStages[stg.id];
     if (bossCfg.purifyHeroId) {
@@ -6466,7 +6325,19 @@ export class GameApp {
       const goldChk = unlockMode === 'gold' ? canBuyGoldHero(this.save, hid) : null;
       const adProg = unlockMode === 'ad' ? getAdHeroProgress(this.save, hid) : null;
       if (isUnlocked) {
-        const dpsRatio = (getHeroDamageMult(this.save, hid) / cfg.fireInterval).toFixed(1);
+        const effPellets =
+          hid === 'angel' ||
+          hid === 'mecha' ||
+          hid === 'caishen' ||
+          hid === 'kungfu' ||
+          hid === 'dj' ||
+          hid === 'dino' ||
+          hid === 'neko_astro' ||
+          hid === 'abyss_dragon' ||
+          hid === 'cosmos_god'
+            ? Math.max(1, cfg.pellets)
+            : 1;
+        const dpsRatio = ((getHeroDamageMult(this.save, hid) * effPellets) / cfg.fireInterval).toFixed(1);
         const deployNote = isCaptain ? '队长+20%' : inLineup ? '出战中' : '待命';
         b.drawLabel(
           `秒伤 ${dpsRatio}x · ${deployNote}`,
@@ -7130,9 +7001,11 @@ export class GameApp {
               : w.bossPhase === 2
                 ? '阶段II 狂暴·'
                 : '阶段I·';
+      const bossAffHud = getBossFactionAffinity(w.boss.bossId, w.stage.id);
+      const affSuffix = bossAffHud ? ` · 弱${bossAffHud.weakLabel}+30%` : '';
       this.drawIconLabel(
         bossIcon,
-        `${phasePrefix}${w.boss.name}`,
+        `${phasePrefix}${w.boss.name}${affSuffix}`,
         bx + 12,
         by + 13,
         14,

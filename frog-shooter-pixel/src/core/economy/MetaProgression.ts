@@ -45,9 +45,9 @@ export const ULTIMATE_MEME_DEFS: Record<UltimateMemeId, UltimateMemeDef> = {
   laugh: {
     id: 'laugh',
     name: '捧腹大笑',
-    shout: '众宾欢也·齐齐哈尔大笑！',
-    tag: '清弹护盾',
-    desc: '经典捧腹爆笑三连声波清弹幕 + 全队圣盾 + 额外爆金币',
+    shout: '众宾欢也·弹幕笑反！',
+    tag: '弹反护盾',
+    desc: '将全场Boss弹幕反弹成追踪金弹 + 3道实体扩散声波环 + 圣盾与爆币',
     spriteKey: 'ult_laugh',
     accentHex: '#FACC15',
     unlockClearStage: 0
@@ -55,9 +55,9 @@ export const ULTIMATE_MEME_DEFS: Record<UltimateMemeId, UltimateMemeDef> = {
   boxing: {
     id: 'boxing',
     name: '摆架势·奶蛙拳',
-    shout: '摆出架势·奶蛙组合拳！',
-    tag: '破盾击退',
-    desc: '马步咏春左右推掌强力击退 + 2倍破盾破锁 + 狂暴攻速',
+    shout: '摆出架势·四记重拳破防！',
+    tag: '实体重拳',
+    desc: '左右双道发射4记实体重拳横扫冲锋 · 3倍破锁2.2倍破盾击退',
     spriteKey: 'ult_boxing',
     accentHex: '#FF4D4F',
     unlockClearStage: 3
@@ -65,9 +65,9 @@ export const ULTIMATE_MEME_DEFS: Record<UltimateMemeId, UltimateMemeDef> = {
   glance: {
     id: 'glance',
     name: '惊鸿一瞥',
-    shout: '惊鸿一瞥·城府深不可测！',
-    tag: '控场斩杀',
-    desc: '侧脸死鱼眼三连逼近定身3秒 + 高暴击斩杀杂兵',
+    shout: '惊鸿一瞥·定身点射处决！',
+    tag: '锁头处决',
+    desc: '定身敌群3.2秒 + 锁头狙击5道精准贯穿雷光 · 2.6倍斩杀杂兵',
     spriteKey: 'ult_glance',
     accentHex: '#C084FC',
     unlockClearStage: 7
@@ -75,9 +75,9 @@ export const ULTIMATE_MEME_DEFS: Record<UltimateMemeId, UltimateMemeDef> = {
   stare: {
     id: 'stare',
     name: '抱胸审视',
-    shout: '双手抱胸·死亡凝视领域！',
-    tag: '极寒领域',
-    desc: '清空弹幕 + 5秒全屏65%极寒减速与持续灼伤',
+    shout: '死亡凝视·八连冰锥落雷！',
+    tag: '寒霜冰锥',
+    desc: '5秒全屏65%极寒减速 + 精准召唤8枚实体冰锥钉击敌群与Boss',
     spriteKey: 'ult_stare',
     accentHex: '#22D3EE',
     unlockClearStage: 12
@@ -85,9 +85,9 @@ export const ULTIMATE_MEME_DEFS: Record<UltimateMemeId, UltimateMemeDef> = {
   rare_beam: {
     id: 'rare_beam',
     name: '奶蛋·安迪',
-    shout: '安迪(俺无敌)·奶蛋神力降临！',
-    tag: '至强毁灭',
-    desc: '至强者奶蛋召唤虹光陨石重创Boss + 6秒时间加速过载',
+    shout: '安迪降临·五连星陨轰炸！',
+    tag: '轨道星陨',
+    desc: '精准锁头空投5颗巨型彩虹奶蛋陨石砸地重震 · 2倍破盾 + 6秒过载',
     spriteKey: 'ult_rare_beam',
     accentHex: '#F472B6',
     unlockClearStage: 20
@@ -95,9 +95,9 @@ export const ULTIMATE_MEME_DEFS: Record<UltimateMemeId, UltimateMemeDef> = {
   naishi: {
     id: 'naishi',
     name: '黄金小堆·奶屎',
-    shout: '黄金小堆降临·全场嘲讽连爆！',
-    tag: '嘲讽连爆',
-    desc: '空投3座黄金小堆吸引怪群聚拢 + 3段爆裂冲击波与护盾',
+    shout: '黄金小堆空投·嘲讽引爆！',
+    tag: '实体嘲讽',
+    desc: '战场实投3座实体黄金奶屎嘲讽拉怪3.2秒 · 倒计时连环引爆 + 圣盾',
     spriteKey: 'ult_naishi',
     accentHex: '#F59E0B',
     unlockClearStage: 10
@@ -105,9 +105,9 @@ export const ULTIMATE_MEME_DEFS: Record<UltimateMemeId, UltimateMemeDef> = {
   naishu: {
     id: 'naishu',
     name: '奶鼠旋风·聚怪',
-    shout: '奶鼠奶鼠·魔性龙卷吸怪！',
-    tag: '聚怪控场',
-    desc: '召唤5只魔性奶鼠将全屏怪物卷向中心 + 高频连斩清屏',
+    shout: '六只魔性奶鼠·冲锋撕咬！',
+    tag: '实体鼠群',
+    desc: '召唤6只实体像素奶鼠全屏追咬4秒 · 强力向中心聚怪并收尾聚爆',
     spriteKey: 'ult_naishu',
     accentHex: '#38BDF8',
     unlockClearStage: 16
@@ -142,13 +142,13 @@ const ULTIMATE_BASE_UPGRADE_COST: Record<UltimateMemeId, number> = {
 };
 
 const ULTIMATE_BASE_BOSS_CAP: Record<UltimateMemeId, number> = {
-  laugh: 0.14,
-  boxing: 0.16,
-  glance: 0.16,
-  stare: 0.13,
-  rare_beam: 0.2,
-  naishi: 0.17,
-  naishu: 0.18
+  laugh: 0.21,
+  boxing: 0.24,
+  glance: 0.23,
+  stare: 0.20,
+  rare_beam: 0.28,
+  naishi: 0.23,
+  naishu: 0.22
 };
 
 export function createInitialUltimateLevels(): Record<UltimateMemeId, number> {
@@ -184,8 +184,8 @@ export function getUltimateLevelDmgMult(save: Readonly<SaveSnapshot>, id: Ultima
 
 export function getUltimateBossHpCapPct(save: Readonly<SaveSnapshot>, id: UltimateMemeId): number {
   const lv = getUltimateLevel(save, id);
-  const base = ULTIMATE_BASE_BOSS_CAP[id] ?? 0.15;
-  return Number(Math.min(0.38, base + (lv - 1) * 0.018).toFixed(3));
+  const base = ULTIMATE_BASE_BOSS_CAP[id] ?? 0.21;
+  return Number(Math.min(0.44, base + (lv - 1) * 0.018).toFixed(3));
 }
 
 export function getUltimateOverdriveBonusSec(save: Readonly<SaveSnapshot>, id: UltimateMemeId): number {
