@@ -59,7 +59,7 @@ async function packSingleHtml(): Promise<void> {
       name="viewport"
       content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover"
     />
-    <title>百变奶蛙突击 v5.1.0 · 四阶段大笑魔神·19款校准光效·全量奶蛙学重构HTML版</title>
+    <title>百变奶蛙突击 v5.2.0 · 20蛙专属十级进阶外显·12魔王专属出场·四幕净化HTML版</title>
     <style>
       ${fontFaceCss}
       * {
@@ -172,7 +172,7 @@ async function packSingleHtml(): Promise<void> {
   const distHtml = path.join(outDir, 'index.html');
   fs.writeFileSync(distHtml, html, 'utf-8');
 
-  const releaseHtml = path.resolve(ROOT, '../百变奶蛙突击-v5.1.0-单文件免安装HTML版.html');
+  const releaseHtml = path.resolve(ROOT, '../百变奶蛙突击-v5.2.0-单文件免安装HTML版.html');
   fs.writeFileSync(releaseHtml, html, 'utf-8');
 
   const kb = (Buffer.byteLength(html, 'utf-8') / 1024).toFixed(1);

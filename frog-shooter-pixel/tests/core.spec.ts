@@ -152,8 +152,8 @@ describe('M0 & M1 Architecture, Config Schema & Deterministic Core Guards', () =
     world.ultCharge = 100;
     expect(world.triggerUltimate()).toBe(true);
     expect(world.ultCastCount).toBe(1);
-    expect(world.memeUltPendingImpactTimer).toBeGreaterThan(0.6);
-    for (let i = 0; i < 46; i++) world.step(FIXED_DT);
+    expect(world.memeUltPendingImpactTimer).toBeGreaterThan(1.2);
+    for (let i = 0; i < 84; i++) world.step(FIXED_DT);
     expect(world.overdriveTimer).toBeGreaterThan(3.5);
   });
 

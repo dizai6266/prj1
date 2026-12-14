@@ -22,10 +22,12 @@ import {
   getEliteSquadAtkBonus,
   getEliteSquadStartShields,
   getHeroDamageMult,
+  getHeroTierDef,
   getMetaFireRateMult,
   getUltimateBossHpCapPct,
   getUltimateLevelDmgMult,
   getUltimateOverdriveBonusSec,
+  HeroAscensionTier,
   LineupSynergyBonuses,
   resolveSummonGateHero,
   sanitizeLineup,
@@ -123,6 +125,7 @@ export function getFrogTierDmgMult(tier: 1 | 2 | 3): number {
 export interface BulletSlot {
   active: boolean;
   kind: HeroId;
+  ascTier: HeroAscensionTier;
   isSpread: boolean;
   x: number;
   y: number;
@@ -395,6 +398,7 @@ export class CombatWorld {
   public memeUltAftershockWaves = 0;
   public memeUltAftershockTimer = 0;
   public memeUltBossDmgBudget = 0;
+  public bossIntroFreezeTimer = 0;
   public bossVictoryDelayTimer = 0;
   // v4.9 《奶蛙学》Core Mechanics: Chromatic 4-Mode Stance, Boss Duct-Tape Silence, Peach Can Drops!
   public activeMode: 'none' | 'calm' | 'rage' | 'angel' | 'devil' = 'none';
@@ -466,6 +470,7 @@ export class CombatWorld {
   private pirateBossHitCounter = 0;
   private bossEntered = false;
   private bossMarchY = 155;
+  private currentFireAscTier: HeroAscensionTier = 0;
 
   // Zero-GC 1.5s rolling DPS meter (15 x 0.1s buckets)
   private readonly dpsBuckets = new Float32Array(15);
@@ -478,6 +483,7 @@ export class CombatWorld {
       this.bullets.push({
         active: false,
         kind: 'basic',
+        ascTier: 0,
         isSpread: false,
         x: 0,
         y: 0,
@@ -728,6 +734,7 @@ export class CombatWorld {
     this.memeUltAftershockWaves = 0;
     this.memeUltAftershockTimer = 0;
     this.memeUltBossDmgBudget = 0;
+    this.bossIntroFreezeTimer = 0;
     this.bossVictoryDelayTimer = 0;
     this.activeMode = 'none';
     this.activeModeTimer = 0;
@@ -922,10 +929,11 @@ export class CombatWorld {
     if (!this.boss.active || this.boss.hp <= 0 || rawAmount <= 0) return 0;
     // Vulnerable Stun Bonus (+50% dmg right after breaking Phase-3 Weakness Shield!)
     const stunMult = this.boss.stunVulnerabilityTimer > 0 ? 1.5 : 1.0;
-    // Reaper Execute Bonus (+45% dmg when Boss HP < 35%!)
+    // Reaper Execute Bonus (+45% dmg when Boss HP < 35%!) + Tier-3 Ascension Boss-Slayer (+12%)
     const execMult = sourceHero === 'reaper' && this.boss.hp < this.boss.maxHp * 0.35 ? 1.45 : 1.0;
+    const ascBossMult = sourceHero ? getHeroTierDef(this.save.heroes[sourceHero]?.level || 1).bossDmgMult : 1.0;
     // Commercial Boss Phase-Lock Super-Armor: takes 10% chip damage during enrage roar, and NEVER bypasses phase locks!
-    let effRaw = (this.boss.phaseArmorTimer > 0 ? rawAmount * 0.1 : rawAmount) * stunMult * execMult;
+    let effRaw = (this.boss.phaseArmorTimer > 0 ? rawAmount * 0.1 : rawAmount) * stunMult * execMult * ascBossMult;
 
     // v5.0 Phase-3 Weakness Shield Absorption: breaking the shield triggers 3.2s Stun Vulnerability (+50% dmg)!
     if (!this.isBountyMode && this.boss.weakShieldHp > 0 && this.boss.phaseArmorTimer <= 0) {
@@ -1189,12 +1197,13 @@ export class CombatWorld {
     const ultId = this.activeUltimateId;
     this.ultCharge = 0;
     this.ultCastCount++;
-    // Act 1 (0.00s..0.68s): Snappy Pixel Meme Cut-In popup;
-    // Act 2 (0.68s..1.95s): Popup clears & Full-Map Unique Battlefield Bombardment (3 staggered damage waves)!
-    this.memeUltCutinTimer = 1.95;
-    this.memeUltMaxTimer = 1.95;
-    this.memeUltWaveTimer = 1.95;
-    this.memeUltPendingImpactTimer = 0.68;
+    // v5.2 Extended 2-Act Cinematic Ultimate (3.20s total):
+    // Act 1 (0.00s..1.35s): Full-clarity animated pixel meme cut-in (combat & timers safely frozen!)
+    // Act 2 (1.35s..3.20s): 1.85s Full-Map Unique Battlefield Bombardment (3 staggered waves @ 0.50s cadence!)
+    this.memeUltCutinTimer = 3.2;
+    this.memeUltMaxTimer = 3.2;
+    this.memeUltWaveTimer = 3.2;
+    this.memeUltPendingImpactTimer = 1.35;
     this.memeUltAftershockWaves = 0;
     this.memeUltAftershockTimer = 0;
     this.memeUltBossDmgBudget = 0;
@@ -1234,7 +1243,7 @@ export class CombatWorld {
     const waveFrac = waveIdx === 0 ? 0.4 : waveIdx === 1 ? 0.32 : 0.28;
     if (waveIdx === 0) {
       this.memeUltAftershockWaves = 2;
-      this.memeUltAftershockTimer = 0.36;
+      this.memeUltAftershockTimer = 0.5;
       this.memeUltBossDmgBudget = this.isBountyMode
         ? Number.MAX_SAFE_INTEGER
         : Math.max(120, Math.round(this.boss.maxHp * bossCapPct));
@@ -2235,6 +2244,7 @@ export class CombatWorld {
     for (const b of this.bullets) {
       if (!b.active) {
         b.active = true;
+        b.ascTier = this.currentFireAscTier;
         b.hitCount = 0;
         b.returning = false;
         b.homing = false;
@@ -2268,6 +2278,9 @@ export class CombatWorld {
 
   private fireFrog(frog: FrogActor, baseDmg: number, overloadMult: number): void {
     const cfg = ConfigRegistry.bundle.heroes[frog.type];
+    const heroLv = this.save.heroes[frog.type]?.level || 1;
+    const ascDef = getHeroTierDef(heroLv);
+    this.currentFireAscTier = ascDef.tier;
     const fx = this.squadX + frog.offsetX;
     const fy = this.squadY + frog.offsetY - 14;
     const inRunDmg = this.getInRunDmgMult(frog.type !== 'basic');
@@ -2281,7 +2294,7 @@ export class CombatWorld {
     const shotGateEnergy = baseDmg * effAtk * overloadMult * this.lineupSynergy.gateEnergyMult;
     const extraPierce = this.bonusPierce;
     const bounces = this.bonusBounces;
-    const cc = Math.min(0.95, cfg.critChance + this.critBonus);
+    const cc = Math.min(0.95, cfg.critChance + this.critBonus + ascDef.critBonus);
 
     if (frog.type === 'angel') {
       const step = cfg.spreadAngle;
@@ -2939,7 +2952,7 @@ export class CombatWorld {
       return;
     }
 
-    // Play Ultimate Cut-In Animation FIRST (0.68s dramatic freeze — does NOT burn Bounty countdown!), THEN launch 3 waves!
+    // Play Ultimate Cut-In Animation FIRST (1.35s dramatic freeze — does NOT burn Bounty countdown!), THEN launch 3 waves!
     if (this.memeUltPendingImpactTimer > 0) {
       this.memeUltPendingImpactTimer = Math.max(0, this.memeUltPendingImpactTimer - dt);
       if (this.memeUltPendingImpactTimer <= 0) {
@@ -2952,9 +2965,25 @@ export class CombatWorld {
       if (this.memeUltAftershockTimer <= 0) {
         const waveIdx = 3 - this.memeUltAftershockWaves;
         this.memeUltAftershockWaves--;
-        this.memeUltAftershockTimer = 0.36;
+        this.memeUltAftershockTimer = 0.5;
         this.executePendingUltimateImpact(waveIdx);
       }
+    }
+
+    // Hold Boss & enemy combat cleanly during Boss Entrance Showcase (allows smooth squad positioning, zero cheap hits!)
+    if (this.bossIntroFreezeTimer > 0) {
+      this.bossIntroFreezeTimer = Math.max(0, this.bossIntroFreezeTimer - dt);
+      for (const bp of this.bossProjectiles) bp.active = false;
+      for (const eh of this.enemyHazards) eh.active = false;
+      if (this.boss.active) {
+        this.boss.y = this.boss.targetY;
+        this.bossEntered = true;
+        this.bossMarchY = this.boss.targetY;
+      }
+      const followFreeze = Math.min(1, dt * 16);
+      this.squadX += (this.targetX - this.squadX) * followFreeze;
+      this.squadY += (this.targetY - this.squadY) * followFreeze;
+      return;
     }
 
     this.time += dt;
@@ -3009,7 +3038,8 @@ export class CombatWorld {
     for (const frog of this.frogs) {
       if (frog.recoil > 0) frog.recoil = Math.max(0, frog.recoil - dt * 6.8);
       const cfg = ConfigRegistry.bundle.heroes[frog.type];
-      const actualInterval = cfg.fireInterval / globalRate;
+      const tierRateMult = getHeroTierDef(this.save.heroes[frog.type]?.level || 1).rateMult;
+      const actualInterval = cfg.fireInterval / (globalRate * tierRateMult);
       frog.fireTimer -= dt;
       if (frog.fireTimer <= 0) {
         this.fireFrog(frog, baseDmg, overloadMult);

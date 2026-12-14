@@ -14,12 +14,14 @@ import {
   calcCombatPower,
   calcDynamicAdBoxCoins,
   canBuyGoldHero,
+  canUpgradeHero,
   createInitialSave,
-  getHeroCost,
+  getHeroAscensionTier,
   getUpgradeCost,
   MAX_HERO_LEVEL,
   SaveSnapshot,
-  SPECIAL_HERO_IDS
+  SPECIAL_HERO_IDS,
+  upgradeHeroLevel
 } from '../core/economy/MetaProgression';
 import { formatCompactNum } from '../core/math/FormatCompact';
 import { BotProfile, stepBotDecision } from './BotPolicies';
@@ -154,11 +156,12 @@ function autoInvestProgression(save: SaveSnapshot, currentStage: number): void {
         }
         continue;
       }
-      if (save.heroes[hid].level >= MAX_HERO_LEVEL) continue;
-      const c = getHeroCost(save, hid);
-      if (c > 0 && c <= save.coins && c * 1.05 < minEffCost) {
-        minEffCost = c * 1.05;
-        actualCost = c;
+      const uChk = canUpgradeHero(save, hid);
+      if (!uChk.ok) continue;
+      const weight = uChk.isBreakthrough ? 0.72 : 1.05;
+      if (uChk.cost > 0 && uChk.cost <= save.coins && uChk.cost * weight < minEffCost) {
+        minEffCost = uChk.cost * weight;
+        actualCost = uChk.cost;
         bestKind = 'hero';
         bestId = hid;
       }
@@ -176,8 +179,7 @@ function autoInvestProgression(save: SaveSnapshot, currentStage: number): void {
       save.upgrades[bestId as UpgradeId]++;
       bought = true;
     } else if (bestKind === 'hero') {
-      save.coins -= actualCost;
-      save.heroes[bestId as HeroId].level++;
+      upgradeHeroLevel(save, bestId as HeroId);
       bought = true;
     } else if (bestKind === 'craft') {
       save.coins -= actualCost;
@@ -289,9 +291,11 @@ for (let stg = 1; stg <= 300; stg++) {
 }
 
 const unlockedSpecialCount = SPECIAL_HERO_IDS.filter((h) => careerSave.heroes[h].unlocked).length;
+const peakHeroLv = Math.max(...ALL_HERO_IDS.map((h) => (careerSave.heroes[h].unlocked ? careerSave.heroes[h].level : 1)));
+const peakAscTier = getHeroAscensionTier(peakHeroLv);
 const elapsedMs = Math.round(performance.now() - t0);
 console.log(
-  `\n✅ 三百关生涯总结: 通关 ${clearedCount}/300 关 | 单关最高尝试 ${maxTriesOnAnyStage} 局 | 已解锁特化奶蛙 ${unlockedSpecialCount}/${SPECIAL_HERO_IDS.length} 款 | 毕业战力 ${formatCompactNum(
+  `\n✅ 三百关生涯总结: 通关 ${clearedCount}/300 关 | 单关最高尝试 ${maxTriesOnAnyStage} 局 | 已解锁特化奶蛙 ${unlockedSpecialCount}/${SPECIAL_HERO_IDS.length} 款 | 最高英雄 Lv.${peakHeroLv} (${peakAscTier}阶) | 毕业战力 ${formatCompactNum(
     calcCombatPower(careerSave)
   )} (Atk:${careerSave.upgrades.atk} Sq:${careerSave.upgrades.squad} Rate:${careerSave.upgrades.rate})`
 );

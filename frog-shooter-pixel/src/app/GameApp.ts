@@ -57,6 +57,7 @@ import {
   calcCombatPower,
   calcOverloadDamageMult,
   canBuyGoldHero,
+  canUpgradeHero,
   claimFreeSupply,
   claimNaiwaMilestone,
   claimPatrolRewards,
@@ -70,8 +71,11 @@ import {
   getClaimableMilestoneCount,
   getEliteSquadAtkBonus,
   getFreeSupplyPreview,
+  getHeroAscensionTier,
   getHeroCost,
   getHeroDamageMult,
+  getHeroDamageMultAtLevel,
+  getHeroTierDef,
   getStageMilestoneUnlockNotices,
   getTechSpriteKey,
   getTechTierLabel,
@@ -82,7 +86,9 @@ import {
   getUltimateUpgradeCost,
   getUnlockedArmorySlots,
   getUpgradeCost,
+  HERO_ASCENSION_TIERS,
   HERO_FACTION_MAP,
+  HeroAscensionTier,
   isArmorySlotUnlocked,
   isMilestoneReached,
   isTechUpgradeUnlocked,
@@ -103,6 +109,7 @@ import {
   ULTIMATE_MEME_DEFS,
   ULTIMATE_MEME_ORDER,
   UltimateMemeId,
+  upgradeHeroLevel,
   upgradeUltimateMeme
 } from '../core/economy/MetaProgression';
 import { formatCompactNum } from '../core/math/FormatCompact';
@@ -458,6 +465,77 @@ const STAGE_AFFIX_LABEL: Record<string, { name: string; color: string }> = {
   frenzy_tide: { name: '词缀·狂潮加速', color: '#FB923C' }
 };
 
+type AscBackAnim = 'flap' | 'spin' | 'float' | 'cape';
+
+interface HeroAscensionLookDef {
+  rgb: readonly [number, number, number];
+  backAnim: AscBackAnim;
+  headgear?: 'bandana' | 'pheasant';
+  t1Name: string;
+  t2Name: string;
+  t3Name: string;
+}
+
+const HERO_ASCENSION_LOOK: Record<HeroId, HeroAscensionLookDef> = {
+  basic: { rgb: [1.0, 0.84, 0.22], backAnim: 'float', headgear: 'bandana', t1Name: '热血红头带 + 黄金星纹阵', t2Name: '双联战术火箭推进背包', t3Name: '大笑光轮 + 战术浮游炮阵' },
+  angel: { rgb: [1.0, 0.92, 0.42], backAnim: 'flap', t1Name: '双重圣光环 + 飘落羽光', t2Name: '六翼炽天使光羽大背饰', t3Name: '圣殿金色日轮完全体' },
+  devil: { rgb: [1.0, 0.28, 0.22], backAnim: 'flap', t1Name: '烈焰燃角 + 熔岩裂纹阵', t2Name: '巨型蝠翼烈焰魔翼', t3Name: '炼狱火环 + 燃魂双柱' },
+  wukong: { rgb: [1.0, 0.72, 0.16], backAnim: 'cape', headgear: 'pheasant', t1Name: '紫金凤凰双雉鸡长翎', t2Name: '七彩筋斗云 + 齐天战旗', t3Name: '四面齐天靠旗 + 金箍神轮' },
+  chef: { rgb: [1.0, 0.56, 0.18], backAnim: 'spin', t1Name: '特级厨神金龙纹 + 锅气金烟', t2Name: '发光双金勺 + 烈焰龙环', t3Name: '黄金龙魂厨神光轮' },
+  agent: { rgb: [0.18, 0.88, 1.0], backAnim: 'float', t1Name: '全息扫描目镜 + 枪口蓝焰', t2Name: '双联黑科技无人机光翼', t3Name: '红外卫星锁定全息神环' },
+  pirate: { rgb: [0.98, 0.42, 0.28], backAnim: 'cape', t1Name: '金镶骷髅船长徽 + 炮口金焰', t2Name: '黑珍珠双门舰炮 + 红披风', t3Name: '黄金罗盘巨轮光阵' },
+  wizard: { rgb: [0.76, 0.42, 1.0], backAnim: 'spin', t1Name: '星纹紫电冠 + 悬浮奥术符', t2Name: '三本旋转奥术魔导书阵', t3Name: '六芒星雷电神环完全体' },
+  pharaoh: { rgb: [1.0, 0.82, 0.2], backAnim: 'flap', t1Name: '太阳神黄金日盘冠', t2Name: '黄金圣甲虫巨翼', t3Name: '悬浮金字塔 + 日蚀神轮' },
+  astro: { rgb: [0.42, 0.92, 1.0], backAnim: 'float', t1Name: '彩虹星云面罩 + 迷你卫星', t2Name: '星际喷射翼 + 土星光环', t3Name: '引力黑洞视界 + 三星环绕' },
+  mecha: { rgb: [0.96, 0.28, 0.46], backAnim: 'flap', t1Name: '黄金三叉V天线 + 胸核超频', t2Name: '六片蓝红光束浮游翼', t3Name: '全弹发射浮游炮超频光环' },
+  caishen: { rgb: [1.0, 0.86, 0.18], backAnim: 'spin', t1Name: '金翅乌纱光 + 聚宝金气', t2Name: '日进斗金聚宝盆 + 元宝环', t3Name: '黄金铜钱太极巨轮' },
+  kungfu: { rgb: [1.0, 0.52, 0.16], backAnim: 'spin', headgear: 'bandana', t1Name: '燃魂红头巾 + 气功金焰拳', t2Name: '金红太极八卦 + 双棍龙影', t3Name: '盘旋金龙武魂神轮' },
+  dj: { rgb: [0.18, 0.92, 1.0], backAnim: 'float', t1Name: '霓虹激光耳机 + 频谱光条', t2Name: '悬浮赛博音响墙 + 均衡器翼', t3Name: '黑胶唱片全息光盘节拍阵' },
+  thor: { rgb: [0.35, 0.82, 1.0], backAnim: 'cape', t1Name: '振翅银翼雷盔 + 雷锤电弧', t2Name: '阿斯加德绯红战袍 + 雷电翼', t3Name: '彩虹桥极光雷霆神环' },
+  dino: { rgb: [1.0, 0.44, 0.24], backAnim: 'flap', t1Name: '炽焰尖角龙脊冠 + 双爪火环', t2Name: '燃火霸王龙骨刺 + 烈焰龙尾', t3Name: '远古火山熔核龙王神环' },
+  neko_astro: { rgb: [0.98, 0.52, 0.82], backAnim: 'float', t1Name: '粉金招财大铃 + 霓虹猫耳光', t2Name: '粉蓝星云猫耳光环 + 双星尾', t3Name: '招财星河圆月神轮' },
+  reaper: { rgb: [0.76, 0.34, 1.0], backAnim: 'flap', t1Name: '幽冥紫焰眼 + 魂灯燃魂', t2Name: '撕裂幽冥黑紫骨翼 + 魂火', t3Name: '猩红血月魔环 + 双影镰' },
+  abyss_dragon: { rgb: [0.22, 0.96, 0.62], backAnim: 'flap', t1Name: '翡翠龙皇犄角冠 + 龙珠双焰', t2Name: '黑金翠玉真龙双翼 + 盘龙尾', t3Name: '深渊翡翠龙魂巨轮完全体' },
+  cosmos_god: { rgb: [0.96, 0.88, 1.0], backAnim: 'flap', t1Name: '创世十二星芒神冠', t2Name: '神圣星云银河大光翼', t3Name: '全宇宙星盘神格天轮完全体' }
+};
+
+type BossIntroChoreo =
+  | 'slam'
+  | 'wukong_flash'
+  | 'mecha_orbit'
+  | 'dragon_rift'
+  | 'cosmos_singularity'
+  | 'angel_feathers'
+  | 'devil_fissure'
+  | 'agent_snipers'
+  | 'wizard_rune'
+  | 'pirate_salvo'
+  | 'chef_boil'
+  | 'pharaoh_storm'
+  | 'astro_warp';
+
+interface BossIntroShowcaseDef {
+  choreo: BossIntroChoreo;
+  introQuote: string;
+  refusalQuote: string;
+  joinQuote: string;
+}
+
+const BOSS_INTRO_SHOWCASE: Partial<Record<BossId, BossIntroShowcaseDef>> = {
+  dark_angel: { choreo: 'angel_feathers', introQuote: '血羽遮天！圣光已经被我倒着装了！', refusalQuote: '别拿圣光晃我！我才不是奶蛙！', joinQuote: '我是奶蛙！天使护盾原地续杯！' },
+  dark_devil: { choreo: 'devil_fissure', introQuote: '熔岩开席！今天把你们烤成荷叶包蛙！', refusalQuote: '放开本魔！绝对不签入籍协议！', joinQuote: '真香！三叉地狱火为您开路！' },
+  dark_wukong: { choreo: 'wukong_flash', introQuote: '俺老蛙一棒敲碎你的空气墙！', refusalQuote: '休想给俺戴紧箍咒！放开！', joinQuote: '我是奶蛙！齐天大圣正式入编！' },
+  dark_chef: { choreo: 'chef_boil', introQuote: '特级爆辣毒汤出锅！全军加麻加辣！', refusalQuote: '我的锅还没刷！别洗我脑！', joinQuote: '我是奶蛙！秘制红油为您炒翻全场！' },
+  dark_agent: { choreo: 'agent_snipers', introQuote: '四重红外锁头！你们的走位已被看穿！', refusalQuote: '墨镜碎了都不认！我不是奶蛙！', joinQuote: '代号00蛙！激光狙击听候差遣！' },
+  dark_pirate: { choreo: 'pirate_salvo', introQuote: '黑珍珠号全炮齐鸣！把黄桃罐头交出来！', refusalQuote: '海盗绝不打工！别拿胶带贴我！', joinQuote: '船长入伙！双倍金币统统进兜！' },
+  dark_wizard: { choreo: 'wizard_rune', introQuote: '紫电法阵展开！尝尝精神污染高压电！', refusalQuote: '我的魔导书还在念咒！住手！', joinQuote: '奥术奶蛙归位！隔道电翻反派！' },
+  dark_pharaoh: { choreo: 'pharaoh_storm', introQuote: '千年沙暴降临！金字塔里禁止捧腹大笑！', refusalQuote: '法老绝不低头！别扯我绷带！', joinQuote: '太阳神认证！我才是真奶蛙！' },
+  dark_astro: { choreo: 'astro_warp', introQuote: '零重力星环跃迁！地球人准备漂浮吧！', refusalQuote: '信号中断！拒绝接收奶学信号！', joinQuote: '星际蛙入籍！黑洞聚怪为您服务！' },
+  dark_mecha: { choreo: 'mecha_orbit', introQuote: '逻辑模块已烧毁！五重战神全弹发射！', refusalQuote: '系统过载！绝不向大笑思想屈服！', joinQuote: '高达奶蛙重启！追踪导弹已锁定！' },
+  dark_abyss_dragon: { choreo: 'dragon_rift', introQuote: '二卷终焉裂隙！龙炎烤熟一切奶蛙！', refusalQuote: '深渊龙皇绝不屈服！嘶吼也没用？！', joinQuote: '深渊龙皇归顺！破盾双龙为您开道！' },
+  dark_cosmos_god: { choreo: 'cosmos_singularity', introQuote: '宇宙尽头，唯余四阶段大笑魔神！', refusalQuote: '连宇宙都要被笑穿了吗？我不服！', joinQuote: '星海创世神入籍！三系全能共鸣！' }
+};
+
 export class GameApp {
   private readonly world = new CombatWorld();
   private batcher!: PixelBatcher;
@@ -492,15 +570,61 @@ export class GameApp {
   private coinHudWakeTimer = 0;
   private lastObservedRunCoins = 0;
 
-  // Purification Cutscene State (10 Corrupted Dark Hero Bosses -> Holy Purification & Star-Up!)
+  // Purification Cutscene State (12 Dark Hero Bosses -> 4-Act 4.2s Cinematic Ritual!)
   private purifyScene = {
     bossId: 'dark_angel' as BossId,
     heroId: 'angel' as HeroId,
     timer: 0,
     flashTriggered: false,
+    shatterTriggered: false,
     wasNewUnlock: true,
     newLevel: 1,
     allHeroesStarUp: false
+  };
+  private readonly purifyShards: {
+    active: boolean;
+    subX0: number;
+    subY0: number;
+    subX1: number;
+    subY1: number;
+    x: number;
+    y: number;
+    vx: number;
+    vy: number;
+    w: number;
+    h: number;
+    rot: number;
+    vRot: number;
+    life: number;
+    maxLife: number;
+  }[] = Array.from({ length: 12 }, () => ({
+    active: false,
+    subX0: 0,
+    subY0: 0,
+    subX1: 0.25,
+    subY1: 0.33,
+    x: 0,
+    y: 0,
+    vx: 0,
+    vy: 0,
+    w: 24,
+    h: 24,
+    rot: 0,
+    vRot: 0,
+    life: 0,
+    maxLife: 1.15
+  }));
+
+  // v5.2 Hero 10-Level Ascension Breakthrough Ceremony Modal State (2.4s golden evolution!)
+  private ascensionFx = {
+    active: false,
+    heroId: 'basic' as HeroId,
+    prevLevel: 10,
+    newLevel: 11,
+    newTier: 1 as HeroAscensionTier,
+    timer: 0,
+    duration: 2.4,
+    burstFired: false
   };
 
   // Lobby Full-Screen Open-Air Naiwa Diorama State
@@ -783,6 +907,7 @@ export class GameApp {
       this.showTrialsModal ||
       this.showUltModal ||
       this.showMilestoneModal ||
+      this.ascensionFx.active ||
       this.detailHeroId !== null ||
       this.showStageSelectModal
     );
@@ -884,6 +1009,7 @@ export class GameApp {
     this.showTrialsModal = false;
     this.showUltModal = false;
     this.showMilestoneModal = false;
+    this.ascensionFx.active = false;
     this.showSettingsModal = false;
     this.detailHeroId = null;
     this.showStageSelectModal = false;
@@ -1768,16 +1894,18 @@ export class GameApp {
           const purifyName =
             isDark && bCfg.purifyHeroId ? ConfigRegistry.bundle.heroes[bCfg.purifyHeroId].name : '';
           this.bossIntro.active = true;
-          this.bossIntro.duration = isDark ? 1.75 : 1.45;
+          this.bossIntro.duration = isDark ? 3.0 : 2.1;
           this.bossIntro.timer = this.bossIntro.duration;
           this.bossIntro.bossId = this.world.boss.bossId;
           this.bossIntro.bossName = this.world.boss.name;
           this.bossIntro.isDarkHero = isDark;
           this.bossIntro.purifyHeroName = purifyName;
           this.bossIntro.slamTriggered = false;
+          // Freeze Boss combat cleanly during showcase so bespoke entrance choreography plays in full!
+          this.world.bossIntroFreezeTimer = isDark ? 1.85 : 0.95;
           if (isDark) {
             this.platform.playSfx('boss_entrance_dark');
-            this.screenShake = 8;
+            this.screenShake = 9;
           } else {
             this.platform.playSfx('boss_entrance_regular');
             this.screenShake = 5;
@@ -1927,10 +2055,12 @@ export class GameApp {
             heroId: hid,
             timer: 0,
             flashTriggered: false,
+            shatterTriggered: false,
             wasNewUnlock: true,
             newLevel: hs.level,
             allHeroesStarUp: false
           };
+          for (const sh of this.purifyShards) sh.active = false;
           triggerPurifyCutscene = true;
         } else if (wasFrontierMilestone && (stg.id === 100 || hs.level < HERO_MAX_STAR)) {
           let allStarUp = false;
@@ -1949,10 +2079,12 @@ export class GameApp {
             heroId: hid,
             timer: 0,
             flashTriggered: false,
+            shatterTriggered: false,
             wasNewUnlock: false,
             newLevel: hs.level,
             allHeroesStarUp: allStarUp
           };
+          for (const sh of this.purifyShards) sh.active = false;
           triggerPurifyCutscene = true;
         }
       }
@@ -2222,6 +2354,18 @@ export class GameApp {
       }
     } else if (this.screenMode === 'lobby') {
       this.roadScroll += 48 * dt;
+      if (this.ascensionFx.active) {
+        this.ascensionFx.timer += dt;
+        if (!this.ascensionFx.burstFired && this.ascensionFx.timer >= 0.85) {
+          this.ascensionFx.burstFired = true;
+          this.platform.playSfx('purify_win');
+          this.platform.vibrate('heavy');
+          this.screenShake = 9;
+          for (let k = 0; k < 6; k++) {
+            this.spawnPuff(225 + (k - 2.5) * 24, this.viewH * 0.4 + ((k % 2) - 0.5) * 28, 2.2);
+          }
+        }
+      }
       this.updateLobbyDiorama(dt);
       this.updateVisualFx(dt);
     } else if (this.screenMode === 'near_miss_revive' && !this.adOverlay.active && !this.isRequestingAd) {
@@ -2232,15 +2376,55 @@ export class GameApp {
     } else if (this.screenMode === 'purifying' && !this.adOverlay.active) {
       this.purifyScene.timer += dt;
       this.squadWalkPhase += dt * 7.5;
-      if (!this.purifyScene.flashTriggered && this.purifyScene.timer >= 1.25) {
+      const cx = 225;
+      const cy = Math.round(this.viewH * 0.39);
+      // Act 2 Climax (t = 2.50s): Shatter Dark Boss shell into 12 real spinning sprite shards!
+      if (!this.purifyScene.shatterTriggered && this.purifyScene.timer >= 2.5) {
+        this.purifyScene.shatterTriggered = true;
+        this.platform.playSfx('barrel_break');
+        this.platform.vibrate('heavy');
+        this.screenShake = 12;
+        for (let r = 0; r < 3; r++) {
+          for (let c = 0; c < 4; c++) {
+            const sh = this.purifyShards[r * 4 + c];
+            const ang = Math.atan2(r - 1, c - 1.5) + (c % 2 === 0 ? 0.2 : -0.2);
+            const spd = 175 + ((r * 5 + c * 7) % 120);
+            sh.active = true;
+            sh.subX0 = c / 4;
+            sh.subX1 = (c + 1) / 4;
+            sh.subY0 = r / 3;
+            sh.subY1 = (r + 1) / 3;
+            sh.x = cx + (c - 1.5) * 26;
+            sh.y = cy + (r - 1) * 26;
+            sh.vx = Math.cos(ang) * spd;
+            sh.vy = Math.sin(ang) * spd - 120;
+            sh.w = 34;
+            sh.h = 38;
+            sh.rot = 0;
+            sh.vRot = (c % 2 === 0 ? 1 : -1) * (6 + r * 2.5);
+            sh.maxLife = 1.25;
+            sh.life = 1.25;
+          }
+        }
+        for (let k = 0; k < 7; k++) {
+          this.spawnPuff(cx + (k - 3) * 24, cy + ((k % 2) - 0.5) * 26, 2.5);
+        }
+      }
+      if (!this.purifyScene.flashTriggered && this.purifyScene.timer >= 2.65) {
         this.purifyScene.flashTriggered = true;
         this.platform.playSfx('upgrade');
-        this.screenShake = 8;
-        const cx = 225;
-        const cy = Math.round(this.viewH * 0.41);
-        for (let k = 0; k < 5; k++) {
-          this.spawnPuff(cx + (k - 2) * 24, cy + ((k % 2) - 0.5) * 24, 2.5);
+      }
+      for (const sh of this.purifyShards) {
+        if (!sh.active) continue;
+        sh.life -= dt;
+        if (sh.life <= 0) {
+          sh.active = false;
+          continue;
         }
+        sh.x += sh.vx * dt;
+        sh.y += sh.vy * dt;
+        sh.vy += 420 * dt;
+        sh.rot += sh.vRot * dt;
       }
       this.updateVisualFx(dt);
     }
@@ -2377,9 +2561,17 @@ export class GameApp {
     recoil: number,
     velX: number,
     velY: number,
-    flipProgress = 0
+    flipProgress = 0,
+    overrideTier?: HeroAscensionTier
   ): void {
     const b = this.batcher;
+    const ascTier: HeroAscensionTier =
+      overrideTier !== undefined ? overrideTier : getHeroAscensionTier(this.save.heroes[hid]?.level || 1);
+    const tierScale = ascTier === 3 ? 1.14 : ascTier === 2 ? 1.1 : ascTier === 1 ? 1.05 : 1.0;
+    const effScale = baseScale * tierScale;
+    const look = HERO_ASCENSION_LOOK[hid];
+    const [lr, lg, lb] = look.rgb;
+
     const speed = Math.hypot(velX, velY);
     const isMoving = speed > 22;
     const ph = this.squadWalkPhase + phaseOffset;
@@ -2416,16 +2608,83 @@ export class GameApp {
     }
 
     const shadowScale = Math.max(0.65, 1 - hopPx * 0.015);
-    b.drawSprite('shadow_oval', cx, groundY + 15 * baseScale, 30 * baseScale * shadowScale, 10 * baseScale * shadowScale);
+    b.drawSprite('shadow_oval', cx, groundY + 15 * effScale, 30 * effScale * shadowScale, 10 * effScale * shadowScale);
 
     const drawX = Math.round(cx);
     const drawY = Math.round(groundY - hopPx + recoil * 4.2);
-    const finalScaleX = baseScale * sx;
-    const finalScaleY = baseScale * sy;
+    const finalScaleX = effScale * sx;
+    const finalScaleY = effScale * sy;
+
+    // v5.2 BEHIND-BODY BESPOKE ASCENSION LAYER (Tier 1 Ground Sigil -> Tier 2 Unique Hero Back-Piece -> Tier 3 Divine Wheel!)
+    if (ascTier >= 1 && b.getFrame('asc_aura_sigil')) {
+      const sigPulse = 1 + Math.sin(this.animTime * 5.2 + phaseOffset) * 0.06;
+      const sigW = (ascTier === 3 ? 58 : ascTier === 2 ? 52 : 46) * effScale * sigPulse;
+      const sigH = sigW * 0.42;
+      b.setAdditive(true);
+      b.drawSprite('asc_aura_sigil', drawX, groundY + 13 * effScale, sigW, sigH, 0.5, 0.5, 0, lr, lg, lb, ascTier === 3 ? 0.85 : 0.65);
+      b.setAdditive(false);
+    }
+    if (ascTier === 3 && b.getFrame('asc_god_wheel')) {
+      const whSz = 62 * effScale * (1 + Math.sin(this.animTime * 4.5 + phaseOffset) * 0.05);
+      b.setAdditive(true);
+      b.drawSprite('asc_god_wheel', drawX, drawY - 12 * effScale, whSz, whSz, 0.5, 0.5, this.animTime * 1.9 + phaseOffset, lr, lg, lb, 0.72);
+      b.setAdditive(false);
+    }
+    if (ascTier >= 2) {
+      const backKey = `asc_back_${hid}`;
+      const bFr = b.getFrame(backKey);
+      if (bFr) {
+        let bScX = finalScaleX * (ascTier === 3 ? 1.14 : 1.04);
+        let bScY = finalScaleY * (ascTier === 3 ? 1.14 : 1.04);
+        let bRot = rot;
+        let bOffY = -10 * effScale;
+        if (look.backAnim === 'flap') {
+          const fl = Math.sin(this.animTime * 8.5 + phaseOffset);
+          bScX *= 1 + fl * 0.1;
+          bScY *= 1 - fl * 0.06;
+        } else if (look.backAnim === 'spin') {
+          bRot += this.animTime * 1.6 + phaseOffset;
+          bOffY = -11 * effScale;
+        } else if (look.backAnim === 'float') {
+          bOffY += Math.sin(this.animTime * 5.4 + phaseOffset) * 3.5 * effScale;
+        } else if (look.backAnim === 'cape') {
+          bRot += Math.sin(this.animTime * 7.2 + phaseOffset) * 0.08;
+        }
+        b.drawSprite(backKey, drawX, drawY + bOffY, bFr.w * bScX, bFr.h * bScY, 0.5, 0.5, bRot);
+      }
+    }
 
     b.drawSprite(spKey, drawX, drawY, fr.w * finalScaleX, fr.h * finalScaleY, 0.5, 0.58, rot);
 
-    this.enqueueHeroPropGlows(hid, drawX, drawY, finalScaleX, finalScaleY, rot, phaseOffset, recoil);
+    // v5.2 ON-TOP TIER-1 BESPOKE HEADGEAR (Wukong Twin Pheasant Plumes / Basic & Kungfu Fighting Bandana)
+    if (ascTier >= 1 && look.headgear === 'pheasant' && b.getFrame('asc_head_pheasant')) {
+      const pf = b.getFrame('asc_head_pheasant')!;
+      const wave = Math.sin(this.animTime * 9 + phaseOffset) * 0.09;
+      b.drawSprite(
+        'asc_head_pheasant',
+        drawX + 3 * finalScaleX,
+        drawY - 30 * finalScaleY,
+        pf.w * finalScaleX * 0.92,
+        pf.h * finalScaleY * 0.92,
+        0.5,
+        0.82,
+        rot + wave
+      );
+    } else if (ascTier >= 1 && look.headgear === 'bandana' && b.getFrame('asc_head_bandana')) {
+      const bf = b.getFrame('asc_head_bandana')!;
+      b.drawSprite(
+        'asc_head_bandana',
+        drawX + 2 * finalScaleX,
+        drawY - 26 * finalScaleY,
+        bf.w * finalScaleX * 0.9,
+        bf.h * finalScaleY * 0.9,
+        0.5,
+        0.5,
+        rot
+      );
+    }
+
+    this.enqueueHeroPropGlows(hid, drawX, drawY, finalScaleX, finalScaleY, rot, phaseOffset, recoil, ascTier);
   }
 
   private pushPropGlow(
@@ -2508,13 +2767,35 @@ export class GameApp {
     scY: number,
     rot: number,
     seedOff: number,
-    recoil: number
+    recoil: number,
+    ascTier: HeroAscensionTier = 0
   ): void {
-    if (hid === 'basic') return;
     const t = this.animTime;
+    const sc = (scX + scY) * 0.5;
+    // Basic hero stays 100% crisp & glow-free at Tier 0, and gains heroic golden-star orbiting aura ONLY after ascending Lv.11+!
+    if (hid === 'basic' && ascTier === 0) return;
+
+    // v5.2 Hero-Specific Orbiting Ascension Star Motes (Tier 1+: crest glint; Tier 2+: 2 orbiting motes; Tier 3: 3 divine motes!)
+    if (ascTier >= 1) {
+      const [lr, lg, lb] = HERO_ASCENSION_LOOK[hid].rgb;
+      if (ascTier >= 2) {
+        const orbCnt = ascTier === 3 ? 3 : 2;
+        for (let oi = 0; oi < orbCnt; oi++) {
+          const a = t * (ascTier === 3 ? 3.8 : 2.9) + seedOff + (oi / orbCnt) * Math.PI * 2;
+          const ox = cx + Math.cos(a) * 28 * sc;
+          const oy = cy - 10 * sc + Math.sin(a) * 12 * sc;
+          this.pushPropGlow('vfx_sparkle_4pt', ox, oy, (ascTier === 3 ? 15 : 12) * sc, (ascTier === 3 ? 15 : 12) * sc, a * 2, lr, lg, lb, 0.92);
+        }
+      }
+      if (hid === 'basic') {
+        // Basic ascended: golden muzzle star glint + subtle aura
+        this.pushPropGlow('vfx_sparkle_4pt', cx, cy - 30 * sc, 13 * sc, 13 * sc, t * 3, 1.0, 0.9, 0.35, 0.88);
+        return;
+      }
+    }
+
     const cosR = Math.cos(rot);
     const sinR = Math.sin(rot);
-    const sc = (scX + scY) * 0.5;
 
     const toWorldX = (lx: number, ly: number) => cx + lx * scX * cosR - ly * scY * sinR;
     const toWorldY = (lx: number, ly: number) => cy + lx * scX * sinR + ly * scY * cosR;
@@ -2866,8 +3147,10 @@ export class GameApp {
       this.renderResultModal();
     }
 
-    // 3. Lobby Modals (Patrol, Trials, Meme Ultimate, 10-Tier Naiwa Milestones, Hero Codex, Stage Select, Settings)
-    if (this.screenMode === 'lobby' && this.showPatrolModal) {
+    // 3. Lobby Modals (Patrol, Trials, Meme Ultimate, 10-Tier Naiwa Milestones, Hero Codex, Stage Select, Ascension Ceremony, Settings)
+    if (this.screenMode === 'lobby' && this.ascensionFx.active) {
+      this.renderAscensionCeremonyModal();
+    } else if (this.screenMode === 'lobby' && this.showPatrolModal) {
       this.renderPatrolModal();
     } else if (this.screenMode === 'lobby' && this.showTrialsModal) {
       this.renderTrialsModal();
@@ -3227,38 +3510,146 @@ export class GameApp {
       const bx = bs.x + shakeX;
       const groundBy = bs.y + oy;
 
-      // Cinematic Boss Sky-Slam Drop during entrance intro (0.0s..0.48s)
+      // v5.2 Cinematic Bespoke Boss Entrance Choreographies (12 Unique Dark Hero Entrances + Regular Sky-Slam!)
+      let introDropX = 0;
       let introDropY = 0;
+      let introAlpha = 1.0;
+      let introScale = 1.0;
       let shadowScale = 1.0;
       if (this.bossIntro.active) {
         const elapsed = this.bossIntro.duration - this.bossIntro.timer;
-        if (elapsed < 0.48) {
-          const t = Math.max(0, Math.min(1, elapsed / 0.48));
-          const easeIn = t * t * t;
-          introDropY = -(1 - easeIn) * 230;
-          shadowScale = 0.35 + 0.65 * easeIn;
-          // Pulsing target landing ring on the ground before slam impact!
-          const warnRingSz = targetSpan * (1.35 - 0.35 * easeIn);
+        const showcase = BOSS_INTRO_SHOWCASE[bs.bossId];
+        const choreo: BossIntroChoreo = showcase?.choreo ?? 'slam';
+        const arriveDur = isDarkHero ? 1.15 : 0.62;
+        const tA = Math.max(0, Math.min(1, elapsed / arriveDur));
+
+        if (choreo === 'wukong_flash') {
+          // 筋斗云三道残影闪现 + 金箍棒天降红金光柱劈地!
+          if (elapsed < 0.72) {
+            const dashIdx = Math.floor(elapsed / 0.24);
+            introDropX = dashIdx === 0 ? -120 : dashIdx === 1 ? 120 : 0;
+            introDropY = -120 * (1 - tA);
+            introAlpha = 0.55;
+            b.setAdditive(true);
+            b.drawLine(bx - 120, groundBy - 40, bx + 120, groundBy - 10, 6, 1.0, 0.78, 0.16, 0.72);
+            b.drawSprite('vfx_glow_orb', bx + introDropX, groundBy + introDropY, 96, 96, 0.5, 0.5, 0, 1.0, 0.65, 0.15, 0.65);
+            b.setAdditive(false);
+          } else if (elapsed < 1.25) {
+            const pSlam = Math.min(1, (elapsed - 0.72) / 0.26);
+            introDropY = -(1 - pSlam * pSlam) * 180;
+            b.setAdditive(true);
+            b.drawRect(bx - 22, 0, 44, groundBy + 60, 1.0, 0.75, 0.15, (1 - pSlam * 0.5) * 0.65);
+            b.drawSprite('vfx_fire_ring', bx, groundBy + 24, 180 * pSlam + 40, 80 * pSlam + 20, 0.5, 0.5, this.animTime * 8, 1.0, 0.65, 0.12, 0.9);
+            b.setAdditive(false);
+          }
+        } else if (choreo === 'mecha_orbit') {
+          // 太空轨道尾焰空降 + 双肩炮台交叉红光激光扫屏!
+          const easeIn = Math.min(1, tA * 1.4);
+          introDropY = -(1 - easeIn * easeIn) * 260;
+          b.setAdditive(true);
+          if (easeIn < 0.95) {
+            b.drawLine(bx, groundBy + introDropY, bx, -40, 34, 0.22, 0.88, 1.0, 0.62);
+            b.drawLine(bx, groundBy + introDropY, bx, -40, 14, 1.0, 0.35, 0.45, 0.88);
+          } else {
+            const sw = Math.sin((elapsed - 0.8) * 6.5) * 140;
+            b.drawLine(bx - 36, groundBy, ROAD_CENTER + sw, PLAYFIELD_H, 4, 1.0, 0.18, 0.32, 0.78);
+            b.drawLine(bx + 36, groundBy, ROAD_CENTER - sw, PLAYFIELD_H, 4, 0.22, 0.92, 1.0, 0.78);
+          }
+          b.setAdditive(false);
+        } else if (choreo === 'dragon_rift') {
+          // 紫黑深渊裂隙撕裂 + 8字盘旋俯冲吐息震屏!
+          b.setAdditive(true);
+          const riftW = Math.sin(Math.min(1, elapsed / 1.4) * Math.PI) * 210;
+          if (riftW > 8) {
+            b.drawLine(bx - riftW * 0.5, groundBy - 35, bx + riftW * 0.5, groundBy - 25, 16, 0.55, 0.12, 0.92, 0.78);
+            b.drawLine(bx - riftW * 0.4, groundBy - 35, bx + riftW * 0.4, groundBy - 25, 5, 0.28, 0.98, 0.65, 0.95);
+          }
+          b.setAdditive(false);
+          if (tA < 1) {
+            introDropX = Math.sin(tA * Math.PI * 2) * (1 - tA) * 115;
+            introDropY = -(1 - tA) * 130;
+            introScale = 0.55 + tA * 0.55;
+          }
+        } else if (choreo === 'cosmos_singularity') {
+          // 暗星奇点坍缩 + 8颗星辰向心内爆 + 三重神环展开!
+          const pColl = Math.min(1, elapsed / 0.85);
+          b.setAdditive(true);
+          for (let s = 0; s < 8; s++) {
+            const sa = (s / 8) * Math.PI * 2 + elapsed * 4.5;
+            const sr = (1 - pColl) * 185;
+            b.drawSprite('vfx_sparkle_4pt', bx + Math.cos(sa) * sr, groundBy + Math.sin(sa) * sr, 24, 24, 0.5, 0.5, elapsed * 10, 0.95, 0.82, 1.0, 0.92);
+          }
+          b.drawSprite('vfx_ice_ring', bx, groundBy, 240 * (1.2 - pColl * 0.5), 240 * (1.2 - pColl * 0.5), 0.5, 0.5, -elapsed * 5, 0.78, 0.35, 1.0, 0.82);
+          b.setAdditive(false);
+          introScale = 0.25 + Math.min(1, pColl * 1.15) * 0.82;
+          introAlpha = Math.min(1, pColl * 1.4);
+        } else if (choreo === 'agent_snipers') {
+          // 四道红外狙击线交叉锁定 + 墨镜蓝光瞬移现身!
+          b.setAdditive(true);
+          const conv = Math.min(1, elapsed / 0.9);
+          for (let k = 0; k < 4; k++) {
+            const ox2 = (k < 2 ? -1 : 1) * (220 * (1 - conv));
+            const sx2 = k % 2 === 0 ? 12 : PLAYFIELD_W - 12;
+            const sy2 = k < 2 ? 40 : 340;
+            b.drawLine(sx2, sy2, bx + ox2, groundBy, 3, 1.0, 0.16, 0.26, 0.82);
+          }
+          b.setAdditive(false);
+          introAlpha = elapsed < 0.72 ? (Math.floor(elapsed * 20) % 2 === 0 ? 0.35 : 0.08) : 1.0;
+        } else if (choreo === 'wizard_rune' || choreo === 'pharaoh_storm' || choreo === 'astro_warp') {
+          // 法阵雷电召唤 / 沙暴凝聚 / 星环跃迁
+          const colR = choreo === 'pharaoh_storm' ? 1.0 : choreo === 'astro_warp' ? 0.35 : 0.75;
+          const colG = choreo === 'pharaoh_storm' ? 0.82 : choreo === 'astro_warp' ? 0.88 : 0.32;
+          const colB = choreo === 'pharaoh_storm' ? 0.22 : 1.0;
+          b.setAdditive(true);
+          b.drawSprite('vfx_shield_ring', bx, groundBy + 18, 220 * tA + 30, 110 * tA + 18, 0.5, 0.5, elapsed * 6, colR, colG, colB, 0.9);
+          for (let k = 0; k < 6; k++) {
+            const ka = (k / 6) * Math.PI * 2 + elapsed * 5;
+            const kr = (1 - tA) * 140 + 24;
+            b.drawSprite('vfx_lightning_mini', bx + Math.cos(ka) * kr, groundBy + Math.sin(ka) * kr * 0.6, 26, 26, 0.5, 0.5, elapsed * 12, colR, colG, colB, 0.85);
+          }
+          b.setAdditive(false);
+          introScale = 0.4 + tA * 0.6;
+          introAlpha = 0.3 + tA * 0.7;
+        } else if (choreo === 'angel_feathers' || choreo === 'devil_fissure' || choreo === 'pirate_salvo' || choreo === 'chef_boil') {
+          // 血羽旋落 / 熔岩地裂 / 舰炮齐鸣 / 毒锅双弹跳
+          const easeIn = tA * tA;
+          introDropY = choreo === 'devil_fissure' ? (1 - easeIn) * 80 : -(1 - easeIn) * 210;
+          if (choreo === 'chef_boil' && elapsed > 0.65 && elapsed < 1.25) {
+            introDropY = -Math.abs(Math.sin((elapsed - 0.65) * 11)) * 42;
+          }
+          b.setAdditive(true);
           b.drawSprite(
-            isDarkHero ? 'vfx_fire_ring' : 'vfx_shield_ring',
+            'vfx_fire_ring',
             bx,
-            groundBy + Math.round(targetSpan * 0.34),
-            warnRingSz,
-            warnRingSz * 0.42,
+            groundBy + 24,
+            190 * tA + 40,
+            84 * tA + 20,
             0.5,
             0.5,
-            this.animTime * 4,
-            isDarkHero ? 0.95 : 1.0,
-            isDarkHero ? 0.28 : 0.62,
-            isDarkHero ? 0.68 : 0.24,
-            0.78
+            elapsed * 5,
+            1.0,
+            choreo === 'pirate_salvo' ? 0.72 : 0.28,
+            choreo === 'angel_feathers' ? 0.52 : 0.16,
+            0.85
           );
-        } else if (elapsed < 0.72) {
-          // Elastic landing squash bounce right after impact!
-          const bounceT = (elapsed - 0.48) / 0.24;
-          introDropY = Math.sin(bounceT * Math.PI) * 10;
+          b.setAdditive(false);
+        } else {
+          // Classic Sky-Slam Drop for regular mutant chieftains
+          if (elapsed < 0.55) {
+            const t = Math.max(0, Math.min(1, elapsed / 0.55));
+            const easeIn = t * t * t;
+            introDropY = -(1 - easeIn) * 230;
+            shadowScale = 0.35 + 0.65 * easeIn;
+            const warnRingSz = targetSpan * (1.35 - 0.35 * easeIn);
+            b.drawSprite('vfx_shield_ring', bx, groundBy + Math.round(targetSpan * 0.34), warnRingSz, warnRingSz * 0.42, 0.5, 0.5, this.animTime * 4, 1.0, 0.62, 0.24, 0.78);
+          } else if (elapsed < 0.82) {
+            const bounceT = (elapsed - 0.55) / 0.27;
+            introDropY = Math.sin(bounceT * Math.PI) * 12;
+          }
         }
+        shadowScale = Math.max(0.35, Math.min(1.0, tA));
       }
+      const bxDraw = bx + introDropX;
       const by = groundBy + introDropY;
 
       b.drawSprite(
@@ -3364,11 +3755,11 @@ export class GameApp {
           this.bossIntro.duration - this.bossIntro.timer < 0.72
             ? 1.14
             : 1.0;
-        const drawW = fr.w * baseScale * (breath + hitRatio * 0.08) * landSquash;
-        const drawH = (fr.h * baseScale) / ((1 + hitRatio * 0.06) * landSquash);
+        const drawW = fr.w * baseScale * (breath + hitRatio * 0.08) * landSquash * introScale;
+        const drawH = ((fr.h * baseScale) / ((1 + hitRatio * 0.06) * landSquash)) * introScale;
         b.drawSprite(
           bKey,
-          bx + hitJitterX,
+          bxDraw + hitJitterX,
           by + hitRecoilY,
           drawW,
           drawH,
@@ -3378,7 +3769,7 @@ export class GameApp {
           tintR,
           tintG,
           tintB,
-          1,
+          introAlpha,
           0
         );
         // Zero-whitewash kinetic impact sparks sizzling along the Boss's front edge!
@@ -3595,7 +3986,7 @@ export class GameApp {
       }
     }
 
-    // Player Bullets (v5.1 Upgraded Glowing Frog Energy Waves, Bespoke Trails, Spin & Laser Streaks!)
+    // Player Bullets (v5.2 Upgraded Glowing Frog Energy Waves scaling with 10-Level Ascension Tier 0/1/2/3!)
     // Pass A: Crisp Additive Energy Wakes / Laser Streaks behind projectiles
     b.setAdditive(true);
     for (const bul of w.bullets) {
@@ -3606,48 +3997,58 @@ export class GameApp {
       const nx = bul.vx / spd;
       const ny = bul.vy / spd;
       const k = bul.kind;
+      const tier = bul.ascTier || 0;
+      const tW = tier === 3 ? 1.48 : tier === 2 ? 1.3 : tier === 1 ? 1.16 : 1.0;
+      const tLen = tier === 3 ? 1.36 : tier === 2 ? 1.22 : tier === 1 ? 1.12 : 1.0;
       if (k === 'wukong') {
         // Radiant golden crescent shockwave wake
-        b.drawLine(bx, by, bx - nx * 24, by - ny * 24, 10, 1.0, 0.72, 0.14, 0.42);
-        b.drawSprite('vfx_glow_orb', bx, by + 2, 34, 20, 0.5, 0.5, 0, 1.0, 0.84, 0.22, 0.48);
+        b.drawLine(bx, by, bx - nx * 24 * tLen, by - ny * 24 * tLen, 10 * tW, 1.0, 0.72, 0.14, 0.46);
+        b.drawSprite('vfx_glow_orb', bx, by + 2, 34 * tW, 20 * tW, 0.5, 0.5, 0, 1.0, 0.84, 0.22, 0.52);
       } else if (k === 'agent') {
         // Sleek high-velocity cyan-white sniper rail beam
-        b.drawLine(bx, by - 4, bx - nx * 34, by - ny * 34, 5, 0.2, 0.92, 1.0, 0.65);
-        b.drawLine(bx, by - 4, bx - nx * 22, by - ny * 22, 2.2, 0.92, 0.98, 1.0, 0.85);
+        b.drawLine(bx, by - 4, bx - nx * 34 * tLen, by - ny * 34 * tLen, 5 * tW, 0.2, 0.92, 1.0, 0.68);
+        b.drawLine(bx, by - 4, bx - nx * 22 * tLen, by - ny * 22 * tLen, 2.2 * tW, 0.92, 0.98, 1.0, 0.88);
       } else if (k === 'dj') {
         // Pulsing neon magenta-cyan soundwave glow
         const waveP = 1 + 0.18 * Math.sin(this.animTime * 28 + bul.y * 0.08);
-        b.drawSprite('vfx_glow_orb', bx, by, 28 * waveP, 18 * waveP, 0.5, 0.5, 0, 0.95, 0.28, 0.88, 0.45);
+        b.drawSprite('vfx_glow_orb', bx, by, 28 * waveP * tW, 18 * waveP * tW, 0.5, 0.5, 0, 0.95, 0.28, 0.88, 0.48);
       } else if (k === 'devil' || k === 'dino' || k === 'abyss_dragon') {
         // Blazing flame / dragonfire wake
-        b.drawLine(bx, by, bx - nx * 24, by - ny * 24, 8, 1.0, 0.42, 0.12, 0.52);
-        b.drawSprite('vfx_glow_orb', bx, by, 26, 26, 0.5, 0.5, 0, 1.0, 0.55, 0.16, 0.42);
+        b.drawLine(bx, by, bx - nx * 24 * tLen, by - ny * 24 * tLen, 8 * tW, 1.0, 0.42, 0.12, 0.55);
+        b.drawSprite('vfx_glow_orb', bx, by, 26 * tW, 26 * tW, 0.5, 0.5, 0, 1.0, 0.55, 0.16, 0.46);
       } else if (k === 'thor' || k === 'wizard' || k === 'astro' || k === 'cosmos_god' || k === 'neko_astro') {
         // Arcane / cosmic / lightning streak
         const isGoldBlue = k === 'cosmos_god' || k === 'thor';
-        b.drawLine(bx, by, bx - nx * 24, by - ny * 24, 6, isGoldBlue ? 0.35 : 0.72, isGoldBlue ? 0.88 : 0.45, 1.0, 0.52);
-        b.drawSprite('vfx_glow_orb', bx, by, 24, 24, 0.5, 0.5, 0, isGoldBlue ? 0.45 : 0.78, isGoldBlue ? 0.92 : 0.52, 1.0, 0.42);
+        b.drawLine(bx, by, bx - nx * 24 * tLen, by - ny * 24 * tLen, 6 * tW, isGoldBlue ? 0.35 : 0.72, isGoldBlue ? 0.88 : 0.45, 1.0, 0.56);
+        b.drawSprite('vfx_glow_orb', bx, by, 24 * tW, 24 * tW, 0.5, 0.5, 0, isGoldBlue ? 0.45 : 0.78, isGoldBlue ? 0.92 : 0.52, 1.0, 0.46);
       } else if (k === 'reaper' || k === 'pharaoh') {
         // Spinning crescent aura wake
         const isReap = k === 'reaper';
-        b.drawSprite('vfx_glow_orb', bx, by, 30, 30, 0.5, 0.5, 0, isReap ? 0.78 : 1.0, isReap ? 0.26 : 0.85, isReap ? 1.0 : 0.22, 0.46);
+        b.drawSprite('vfx_glow_orb', bx, by, 30 * tW, 30 * tW, 0.5, 0.5, 0, isReap ? 0.78 : 1.0, isReap ? 0.26 : 0.85, isReap ? 1.0 : 0.22, 0.5);
       } else if (k === 'caishen' || k === 'angel' || k === 'kungfu') {
         // Warm golden chi / holy feather trail
-        b.drawLine(bx, by, bx - nx * 18, by - ny * 18, 5.5, 1.0, 0.88, 0.28, 0.46);
+        b.drawLine(bx, by, bx - nx * 18 * tLen, by - ny * 18 * tLen, 5.5 * tW, 1.0, 0.88, 0.28, 0.5);
       } else if (k === 'mecha' || k === 'pirate' || k === 'chef') {
         // Rocket / cannon / chili exhaust streak
-        b.drawLine(bx, by, bx - nx * 18, by - ny * 18, 5, 1.0, 0.58, 0.22, 0.48);
+        b.drawLine(bx, by, bx - nx * 18 * tLen, by - ny * 18 * tLen, 5 * tW, 1.0, 0.58, 0.22, 0.52);
       } else {
-        // Basic frog: crisp, clean short cyan-yellow plasma streak (readable, zero clutter!)
-        b.drawLine(bx, by, bx - nx * 13, by - ny * 13, 3.6, 1.0, 0.92, 0.48, 0.36);
+        // Basic frog: crisp, clean short cyan-yellow plasma streak (upgrades noticeably on Lv.11+!)
+        b.drawLine(bx, by, bx - nx * 13 * tLen, by - ny * 13 * tLen, 3.6 * tW, 1.0, 0.92, 0.48, tier >= 1 ? 0.55 : 0.36);
+      }
+      // Tier 2/3 Evolved Energy Star Core!
+      if (tier >= 2) {
+        const [lr, lg, lb] = HERO_ASCENSION_LOOK[k].rgb;
+        b.drawSprite('vfx_sparkle_4pt', bx - nx * 10, by - ny * 10, tier === 3 ? 16 : 11, tier === 3 ? 16 : 11, 0.5, 0.5, this.animTime * 12, lr, lg, lb, tier === 3 ? 0.82 : 0.55);
       }
     }
     b.setAdditive(false);
 
-    // Pass B: Crisp Pixel-Art Projectile Sprites with Bespoke Rotation / Spin / Pulse
+    // Pass B: Crisp Pixel-Art Projectile Sprites with Bespoke Rotation / Spin / Pulse / Tier Scale
     for (const bul of w.bullets) {
       if (!bul.active) continue;
       const k = bul.kind;
+      const tier = bul.ascTier || 0;
+      const tierBulBoost = tier === 3 ? 1.18 : tier === 2 ? 1.1 : tier === 1 ? 1.04 : 1.0;
       const isSpinner = k === 'pharaoh' || k === 'reaper' || k === 'kungfu' || k === 'thor';
       const baseRot = bul.vx !== 0 || bul.vy > 0 ? Math.atan2(bul.vx, -bul.vy) : 0;
       const rot = isSpinner ? this.animTime * (k === 'reaper' ? -18 : 16) : baseRot;
@@ -3655,13 +4056,13 @@ export class GameApp {
       const fr = b.getFrame(pKey);
       if (fr) {
         const sc =
-          k === 'wukong'
+          (k === 'wukong'
             ? 1.38
             : k === 'dj'
               ? 1.28 + 0.12 * Math.sin(this.animTime * 28 + bul.y * 0.08)
               : k === 'reaper' || k === 'cosmos_god' || k === 'abyss_dragon'
                 ? 1.32
-                : 1.25;
+                : 1.25) * tierBulBoost;
         b.drawSprite(pKey, bul.x + shakeX, bul.y + oy, fr.w * sc, fr.h * sc, 0.5, 0.5, rot);
       }
     }
@@ -3816,43 +4217,62 @@ export class GameApp {
 
     if (cutinTimer <= 0) return;
 
-    const maxT = Math.max(0.7, extW.memeUltMaxTimer ?? 1.95);
+    const maxT = Math.max(1.4, extW.memeUltMaxTimer ?? 3.2);
     const elapsed = Math.max(0, maxT - cutinTimer);
-    const act1Dur = 0.68;
+    const act1Dur = 1.35;
 
-    // ==================== ACT 1 (0.00s..0.68s): Snappy Pixel Meme Cut-In Popup ====================
+    // ==================== ACT 1 (0.00s..1.35s): Extended Full-Clarity Pixel Meme Cut-In ====================
     if (elapsed < act1Dur) {
       const p1 = elapsed / act1Dur;
-      const fadeOut = p1 > 0.76 ? Math.max(0, 1 - (p1 - 0.76) / 0.24) : 1;
+      const fadeOut = p1 > 0.84 ? Math.max(0, 1 - (p1 - 0.84) / 0.16) : 1;
       const scPop =
-        p1 < 0.18
-          ? 0.42 + (p1 / 0.18) * 0.7
-          : p1 > 0.76
-            ? 1.06 * Math.max(0, 1 - (p1 - 0.76) / 0.24)
-            : 1.06;
+        p1 < 0.14
+          ? 0.42 + (p1 / 0.14) * 0.7
+          : p1 > 0.84
+            ? 1.12 + ((p1 - 0.84) / 0.16) * 0.35
+            : 1.08 + Math.sin(elapsed * 8) * 0.03;
 
       const cx = 225;
-      const cy = 340;
+      const cy = 336;
       const gifFrameIdx =
         ultId === 'glance' || ultId === 'stare'
-          ? Math.min(3, Math.floor(p1 * 4.4))
-          : Math.floor(elapsed * 12) % 4;
+          ? Math.min(3, Math.floor(p1 * 5.0) % 4)
+          : Math.floor(elapsed * 9) % 4;
       const spKey = this.resolveSprite(`${def.spriteKey}_${gifFrameIdx}`, this.resolveSprite(def.spriteKey, 'hero_basic_0'));
-      const baseSize = 188;
+      const baseSize = 198;
 
-      // Clean dramatic speed-ribbon backdrop tinted to each meme's signature accent
+      // Dramatic manga speed-ribbon + radiating impact lines tinted to each meme's signature accent
       const hexVal = parseInt(def.accentHex.slice(1), 16) || 0xfacc15;
       const ar = ((hexVal >> 16) & 255) / 255;
       const ag = ((hexVal >> 8) & 255) / 255;
       const ab = (hexVal & 255) / 255;
-      b.drawRect(0, 0, this.viewW, this.viewH, 0.03, 0.03, 0.08, 0.34 * fadeOut);
-      b.drawLine(-20, cy + 36, this.viewW + 20, cy - 36, 114, 0.08, 0.06, 0.14, 0.78 * fadeOut);
-      b.drawLine(-20, cy + 36, this.viewW + 20, cy - 36, 86, ar, ag, ab, 0.36 * fadeOut);
+      b.drawRect(0, 0, this.viewW, this.viewH, 0.03, 0.03, 0.08, 0.44 * fadeOut);
+      b.drawLine(-20, cy + 38, this.viewW + 20, cy - 38, 126, 0.08, 0.06, 0.14, 0.84 * fadeOut);
+      b.drawLine(-20, cy + 38, this.viewW + 20, cy - 38, 94, ar, ag, ab, 0.38 * fadeOut);
       b.setAdditive(true);
-      b.drawLine(-20, cy - 18, this.viewW + 20, cy - 90, 5, ar, ag, ab, 0.9 * fadeOut);
-      b.drawLine(-20, cy + 90, this.viewW + 20, cy + 18, 5, ar, ag, ab, 0.9 * fadeOut);
-      b.drawSprite('vfx_glow_orb', cx, cy, 240 * scPop, 240 * scPop, 0.5, 0.5, 0, ar, ag, ab, 0.52 * fadeOut);
+      for (let ray = 0; ray < 8; ray++) {
+        const ra = (ray / 8) * Math.PI * 2 + elapsed * 1.4;
+        b.drawLine(
+          cx + Math.cos(ra) * 78,
+          cy + Math.sin(ra) * 78,
+          cx + Math.cos(ra) * 245,
+          cy + Math.sin(ra) * 245,
+          3.2,
+          ar,
+          ag,
+          ab,
+          0.42 * fadeOut
+        );
+      }
+      b.drawLine(-20, cy - 22, this.viewW + 20, cy - 98, 5, ar, ag, ab, 0.92 * fadeOut);
+      b.drawLine(-20, cy + 98, this.viewW + 20, cy + 22, 5, ar, ag, ab, 0.92 * fadeOut);
+      b.drawSprite('vfx_glow_orb', cx, cy, 260 * scPop, 260 * scPop, 0.5, 0.5, 0, ar, ag, ab, 0.56 * fadeOut);
+      b.drawSprite('vfx_shield_ring', cx, cy, 224 * scPop, 224 * scPop, 0.5, 0.5, elapsed * 3.5, ar, ag, ab, 0.48 * fadeOut);
       b.setAdditive(false);
+
+      // Top Skill Title Pill
+      b.drawNineSlice('ui_panel_dark', 95, cy - 144, 260, 32, 6, 1.5, 1, 1, 1, 0.9 * fadeOut);
+      b.drawLabel(`绝技解放 · ${def.name}`, 225, cy - 128, 15, def.accentHex, 'center', fadeOut);
 
       // Unique portrait motion per meme
       let pxOff = 0;
@@ -5739,9 +6159,11 @@ export class GameApp {
       b.drawRect(24, ry + 80, 64, 17, 0.06, 0.14, 0.24, 0.9);
       b.drawLabel('点看详情', 56, ry + 88, 13, '#67E8F9');
 
-      // Line 1: Hero Name + ★Lv (or ui_lock 未获取)
+      // Line 1: Hero Name + ★Lv + Ascension Tier Tag (or ui_lock 未获取)
+      const hTierDef = getHeroTierDef(hs?.level || 1);
       if (isUnlocked) {
-        b.drawLabel(`${cfg.name} ★${hs.level}`, 94, ry + 24, 17, '#FDE047', 'left');
+        const tierSuffix = hTierDef.tier > 0 ? ` [${hTierDef.shortTag}]` : '';
+        b.drawLabel(`${cfg.name} ★${hs.level}${tierSuffix}`, 94, ry + 24, 15, hTierDef.tier > 0 ? hTierDef.colorHex : '#FDE047', 'left');
       } else {
         b.drawLabel(cfg.name, 94, ry + 24, 17, '#CBD5E1', 'left');
         this.drawIconLabel('ui_lock', '未获取', 228, ry + 24, 14, '#94A3B8', 'left');
@@ -5893,22 +6315,33 @@ export class GameApp {
             this.showToast(`通关第 ${pStage} 关击败并净化魔王即可收编【${cfg.name}】！`);
             return;
           }
-          if (hs.level >= HERO_MAX_STAR) {
-            this.showToast(`【${cfg.name}】已达最高 ★${HERO_MAX_STAR} 满星！`);
+          const upgChk = canUpgradeHero(this.save, hid);
+          if (upgChk.reason === 'max_level') {
+            this.showToast(`【${cfg.name}】已达最高 ★${HERO_MAX_STAR} 五重战神满阶！`);
             return;
           }
-          if (this.save.coins < cost) {
-            this.showToast(`金币不足（需 ${formatCompactNum(cost)} 币）`);
+          if (upgChk.reason === 'stage_locked') {
+            this.showToast(`通关第 ${upgChk.reqStage} 关即可为【${cfg.name}】突破至${HERO_ASCENSION_TIERS[upgChk.nextTier].title}！`);
             return;
           }
-          this.save.coins -= cost;
-          hs.level = Math.min(HERO_MAX_STAR, hs.level + 1);
-          this.showToast(`【${cfg.name}】升至 ★${hs.level}！`);
-          this.persistSave();
-          this.platform.playSfx('upgrade');
+          if (!upgChk.ok) {
+            this.showToast(`金币不足（需 ${formatCompactNum(upgChk.cost)} 币）`);
+            return;
+          }
+          const uRes = upgradeHeroLevel(this.save, hid);
+          if (uRes.ok) {
+            this.persistSave();
+            this.platform.playSfx('upgrade');
+            if (uRes.didBreakthrough) {
+              this.startAscensionCeremony(hid, uRes.prevLevel, uRes.newLevel, uRes.newTier);
+            } else {
+              this.showToast(`【${cfg.name}】升至 ★${uRes.newLevel}！`);
+            }
+          }
         });
       }
 
+      const rowUpgChk = isUnlocked ? canUpgradeHero(this.save, hid) : null;
       if (!isUnlocked) {
         if (unlockMode === 'gold') {
           const canGold = goldChk?.ok === true;
@@ -5937,7 +6370,19 @@ export class GameApp {
         }
       } else if (isMaxStar) {
         b.drawNineSlice('ui_panel_cyan', btnX, btnY, btnW, btnH, 6, 2);
-        b.drawLabel(`★${HERO_MAX_STAR} 已满星`, btnX + btnW * 0.5, btnY + 28, 16, '#FDE047');
+        b.drawLabel(`★${HERO_MAX_STAR} 满阶`, btnX + btnW * 0.5, btnY + 28, 16, '#FDE047');
+      } else if (rowUpgChk?.isBreakthrough) {
+        const btReady = rowUpgChk.ok;
+        const btLocked = rowUpgChk.reason === 'stage_locked';
+        b.drawNineSlice(btReady ? 'ui_btn_gold' : 'ui_btn_gray', btnX, btnY, btnW, btnH, 6, 2);
+        b.drawLabel(
+          btLocked ? `通第${rowUpgChk.reqStage}关` : `${rowUpgChk.nextTier}阶突破!`,
+          btnX + btnW * 0.5,
+          btnY + 18,
+          14,
+          btReady ? '#181425' : '#FDE047'
+        );
+        this.drawIconLabel('ui_coin', formatCompactNum(cost), btnX + btnW * 0.5, btnY + 40, 14, btReady ? '#181425' : '#FFF9DB');
       } else {
         b.drawNineSlice(canBuy ? 'ui_btn_green' : 'ui_btn_gray', btnX, btnY, btnW, btnH, 6, 2);
         b.drawLabel('升星强化', btnX + btnW * 0.5, btnY + 18, 16, '#FFFFFF');
@@ -7154,25 +7599,30 @@ export class GameApp {
       this.pushPropGlow('vfx_glow_orb', heroCx, heroCy, 168 * auraPulse, 168 * auraPulse, 0, cr, cg, cb, 0.45);
     }
 
-    const frameIdx = Math.floor(this.animTime * 6) % 4;
-    const spKey = b.getFrame(`hero_${hid}_${frameIdx}`)
-      ? `hero_${hid}_${frameIdx}`
-      : b.getFrame(`hero_${hid}_0`)
-        ? `hero_${hid}_0`
-        : 'hero_basic_0';
-    const fr = b.getFrame(spKey);
-    const hop = Math.abs(Math.sin(this.animTime * 4.5)) * 5;
-    b.drawSprite('shadow_oval', heroCx, heroCy + 64, 92, 22, 0.5, 0.5, 0, 1, 1, 1, 0.65);
-    if (fr) {
-      const tint = isUnlocked ? 1.0 : 0.72;
-      b.drawSprite(spKey, heroCx, Math.round(heroCy - hop), 156, 168, 0.5, 0.56, 0, tint, tint, tint, 1);
-      if (hid !== 'basic') {
-        const scX = 156 / Math.max(1, fr.w);
-        const scY = 168 / Math.max(1, fr.h);
-        this.enqueueHeroPropGlows(hid, heroCx, Math.round(heroCy - hop), scX, scY, 0, 0, 0);
+    // Live Animated Close-Up Hero Showcase (includes ALL 20 heroes' bespoke Ascension Wings / Banners / Rockets / God-Wheel!)
+    const curAscTier = getHeroAscensionTier(lv);
+    if (isUnlocked) {
+      this.drawAnimatedNaiwa(hid, heroCx, heroCy + 18, 2.2, 0, 0, 26, 0, 0, curAscTier);
+    } else {
+      const frameIdx = Math.floor(this.animTime * 6) % 4;
+      const spKey = b.getFrame(`hero_${hid}_${frameIdx}`)
+        ? `hero_${hid}_${frameIdx}`
+        : b.getFrame(`hero_${hid}_0`)
+          ? `hero_${hid}_0`
+          : 'hero_basic_0';
+      const fr = b.getFrame(spKey);
+      const hop = Math.abs(Math.sin(this.animTime * 4.5)) * 5;
+      b.drawSprite('shadow_oval', heroCx, heroCy + 64, 92, 22, 0.5, 0.5, 0, 1, 1, 1, 0.65);
+      if (fr) {
+        b.drawSprite(spKey, heroCx, Math.round(heroCy - hop), 146, 158, 0.5, 0.56, 0, 0.72, 0.72, 0.72, 1);
       }
     }
     this.flushPropGlows();
+
+    // Top-Left Ascension Tier Pill inside Showcase Box
+    const dTierDef = getHeroTierDef(lv);
+    b.drawNineSlice('ui_panel_dark', boxX + 8, boxY + 8, 96, 26, 6, 1.5);
+    b.drawLabel(dTierDef.shortTag, boxX + 56, boxY + 21, 13, dTierDef.colorHex);
 
     // Subtle badge at top-right of showcase box when locked
     if (!isUnlocked) {
@@ -7237,28 +7687,30 @@ export class GameApp {
     b.drawNineSlice('ui_panel_card', stX, stY, stW, stH, 6, 1.5);
 
     const curMult = getHeroDamageMult(this.save, hid);
-    const nextMult = cfg.dmgMult * (1 + Math.min(HERO_MAX_STAR - 1, lv) * cfg.levelDmgGrowth);
+    const nextMult = getHeroDamageMultAtLevel(hid, Math.min(HERO_MAX_STAR, lv + 1));
+    const lookDef = HERO_ASCENSION_LOOK[hid];
+    const nextAscPreview =
+      curAscTier === 0
+        ? `Lv.11 进阶外显: ${lookDef.t1Name}`
+        : curAscTier === 1
+          ? `Lv.21 进阶外显: ${lookDef.t2Name}`
+          : curAscTier === 2
+            ? `Lv.31 终极外显: ${lookDef.t3Name}`
+            : `已觉醒完全体: ${lookDef.t3Name}`;
     const multLine =
       isUnlocked && !isMaxStar
         ? `当前攻击倍率: x${curMult.toFixed(2)}  (下级 x${nextMult.toFixed(2)})`
-        : `当前攻击倍率: x${curMult.toFixed(2)}${isMaxStar ? ' (已满级)' : ''}`;
+        : `当前攻击倍率: x${curMult.toFixed(2)}${isMaxStar ? ' (五重战神满阶)' : ''}`;
     b.drawLabel(multLine, stX + 14, stY + 18, 14, '#FDE047', 'left');
     b.drawLabel(
-      `射速间隔: ${cfg.fireInterval.toFixed(2)}s (${(1 / cfg.fireInterval).toFixed(1)}发/秒)`,
+      `射速间隔: ${cfg.fireInterval.toFixed(2)}s (${(1 / cfg.fireInterval).toFixed(1)}发/秒) · ${dTierDef.title}`,
       stX + 14,
       stY + 41,
-      14,
+      13,
       '#A5F3FC',
       'left'
     );
-    b.drawLabel(
-      `单发伤害系数: ${Math.round((cfg.dmgMult ?? 1) * 100)}%   |   队长加成: 担任队长全队攻击 +20%`,
-      stX + 14,
-      stY + 64,
-      13,
-      '#8FD18E',
-      'left'
-    );
+    b.drawLabel(nextAscPreview, stX + 14, stY + 64, 13, '#F472B6', 'left');
     b.drawLabel(`系别羁绊: ${fMeta.bondDesc}`, stX + 14, stY + 88, 13, fMeta.colorHex, 'left');
 
     b.drawRect(stX + 12, stY + 104, stW - 24, 1, 0.35, 0.45, 0.6, 0.45);
@@ -7319,24 +7771,42 @@ export class GameApp {
         isCaptain ? '#181425' : '#FFF9DB'
       );
 
-      // Button 3: [升级] with ui_coin + exact cost or 已满级
+      // Button 3: [升级 / 突破] with 10-level Breakthrough Ceremony!
+      const detUpgChk = canUpgradeHero(this.save, hid);
       const pUpg = this.registerButton('btn_detail_upgrade', x3, btnY, w3, btnH, () => {
-        if (isMaxStar) {
-          this.showToast(`【${cfg.name}】已达最高 ★${HERO_MAX_STAR} 满级！`);
+        if (detUpgChk.reason === 'max_level') {
+          this.showToast(`【${cfg.name}】已达最高 ★${HERO_MAX_STAR} 五重战神满阶！`);
           return;
         }
-        if (this.save.coins < cost) {
-          this.showToast(`金币不足（需 ${formatCompactNum(cost)} 币）`);
+        if (detUpgChk.reason === 'stage_locked') {
+          this.showToast(`通关第 ${detUpgChk.reqStage} 关即可为【${cfg.name}】突破至${HERO_ASCENSION_TIERS[detUpgChk.nextTier].title}！`);
           return;
         }
-        this.save.coins -= cost;
-        hs.level = Math.min(HERO_MAX_STAR, hs.level + 1);
-        this.persistSave();
-        this.platform.playSfx('upgrade');
-        this.showToast(`【${cfg.name}】升至 Lv.${hs.level}！`);
+        if (!detUpgChk.ok) {
+          this.showToast(`金币不足（需 ${formatCompactNum(detUpgChk.cost)} 币）`);
+          return;
+        }
+        const uRes = upgradeHeroLevel(this.save, hid);
+        if (uRes.ok) {
+          this.persistSave();
+          this.platform.playSfx('upgrade');
+          if (uRes.didBreakthrough) {
+            this.startAscensionCeremony(hid, uRes.prevLevel, uRes.newLevel, uRes.newTier);
+          } else {
+            this.showToast(`【${cfg.name}】升至 Lv.${uRes.newLevel}！`);
+          }
+        }
       });
       b.drawNineSlice(
-        isMaxStar ? 'ui_panel_cyan' : canBuy ? 'ui_btn_green' : 'ui_btn_gray',
+        isMaxStar
+          ? 'ui_panel_cyan'
+          : detUpgChk.isBreakthrough
+            ? detUpgChk.ok
+              ? 'ui_btn_gold'
+              : 'ui_btn_gray'
+            : canBuy
+              ? 'ui_btn_green'
+              : 'ui_btn_gray',
         x3,
         btnY + (pUpg ? 1 : 0),
         w3,
@@ -7345,7 +7815,12 @@ export class GameApp {
         1.5
       );
       if (isMaxStar) {
-        b.drawLabel('已满级', x3 + w3 * 0.5, btnY + 25 + (pUpg ? 1 : 0), 16, '#FDE047');
+        b.drawLabel('五重战神满阶', x3 + w3 * 0.5, btnY + 25 + (pUpg ? 1 : 0), 14, '#FDE047');
+      } else if (detUpgChk.isBreakthrough) {
+        const btLabel =
+          detUpgChk.reason === 'stage_locked' ? `通第${detUpgChk.reqStage}关突破` : `${detUpgChk.nextTier}阶突破!`;
+        b.drawLabel(btLabel, x3 + w3 * 0.5, btnY + 15 + (pUpg ? 1 : 0), 13, detUpgChk.ok ? '#181425' : '#FDE047');
+        this.drawIconLabel('ui_coin', formatCompactNum(cost), x3 + w3 * 0.5, btnY + 36 + (pUpg ? 1 : 0), 14, detUpgChk.ok ? '#181425' : '#FFF9DB');
       } else {
         b.drawLabel('升级强化', x3 + w3 * 0.5, btnY + 15 + (pUpg ? 1 : 0), 14, '#FFFFFF');
         this.drawIconLabel('ui_coin', formatCompactNum(cost), x3 + w3 * 0.5, btnY + 36 + (pUpg ? 1 : 0), 14, '#FFF9DB');
@@ -7719,160 +8194,302 @@ export class GameApp {
     b.drawLabel('算了躺平领盒饭 ›', 225, cy + 258, 15, '#8B9BB4');
   }
 
+  private startAscensionCeremony(
+    heroId: HeroId,
+    prevLevel: number,
+    newLevel: number,
+    newTier: HeroAscensionTier
+  ): void {
+    this.ascensionFx = {
+      active: true,
+      heroId,
+      prevLevel,
+      newLevel,
+      newTier,
+      timer: 0,
+      duration: 2.4,
+      burstFired: false
+    };
+    this.platform.playSfx('boss_warn');
+  }
+
+  private renderAscensionCeremonyModal(): void {
+    const b = this.batcher;
+    const af = this.ascensionFx;
+    if (!af.active) return;
+    const t = af.timer;
+    const cfg = ConfigRegistry.bundle.heroes[af.heroId];
+    const look = HERO_ASCENSION_LOOK[af.heroId];
+    const [lr, lg, lb] = look.rgb;
+    const tierDef = HERO_ASCENSION_TIERS[af.newTier];
+    const prevTier = Math.max(0, af.newTier - 1) as HeroAscensionTier;
+    const prevMult = getHeroDamageMultAtLevel(af.heroId, af.prevLevel);
+    const newMult = getHeroDamageMultAtLevel(af.heroId, af.newLevel);
+    const cx = 225;
+    const cy = Math.round(this.viewH * 0.39);
+
+    b.drawRect(0, 0, this.viewW, this.viewH, 0.02, 0.03, 0.08, 0.92);
+    this.registerButton('asc_backdrop', 0, 0, this.viewW, this.viewH, () => {
+      if (t >= 1.35) this.ascensionFx.active = false;
+    });
+
+    const headline =
+      t < 0.85
+        ? `十级进阶蓄力中 · 【${cfg.name}】突破临界!`
+        : `进阶成功! 【${cfg.name}】晋升${tierDef.title}!`;
+    b.drawNineSlice('ui_btn_gold', 20, this.topHudY + 26, 410, 44, 6, 2);
+    this.drawIconLabel('ui_spark', headline, 225, this.topHudY + 48, 15, '#181425');
+
+    if (t < 0.85) {
+      // Act 1 (0.00..0.85s): Old tier charges up in converging golden/theme rings!
+      const prog = t / 0.85;
+      b.setAdditive(true);
+      b.drawSprite('vfx_shield_ring', cx, cy, 240 - prog * 120, 240 - prog * 120, 0.5, 0.5, t * 6, lr, lg, lb, 0.92);
+      b.drawSprite('vfx_glow_orb', cx, cy, 110 + prog * 140, 110 + prog * 140, 0.5, 0.5, 0, 1.0, 0.92, 0.45, 0.45 + prog * 0.5);
+      b.setAdditive(false);
+      this.drawAnimatedNaiwa(af.heroId, cx + Math.sin(t * 60) * prog * 4, cy + 16, 2.25, 0, 0, 0, 0, 0, prevTier);
+      this.flushPropGlows();
+    } else {
+      // Act 2 (0.85s+): Explosive radial bloom -> New bespoke Wings / Banners / Crown / God-Wheel snap onto Hero!
+      const postT = t - 0.85;
+      if (postT < 0.9) {
+        const p2 = postT / 0.9;
+        b.setAdditive(true);
+        b.drawSprite('vfx_shield_ring', cx, cy, 90 + p2 * 260, 90 + p2 * 260, 0.5, 0.5, postT * 3, lr, lg, lb, 1 - p2);
+        for (let s = 0; s < 12; s++) {
+          const sa = (s / 12) * Math.PI * 2 + postT * 1.2;
+          const sr = 36 + p2 * 155;
+          b.drawSprite('vfx_sparkle_4pt', cx + Math.cos(sa) * sr, cy + Math.sin(sa) * sr, 24 * (1 - p2 * 0.4), 24 * (1 - p2 * 0.4), 0.5, 0.5, postT * 7, lr, lg, lb, 1 - p2);
+        }
+        b.setAdditive(false);
+      }
+      if (postT < 0.32) {
+        b.drawRect(0, 0, this.viewW, this.viewH, 1.0, 0.96, 0.8, (1 - postT / 0.32) * 0.68);
+      }
+
+      const flipPct = postT < 0.65 ? 1 - postT / 0.65 : 0;
+      this.drawAnimatedNaiwa(af.heroId, cx, cy + 18, 2.4, 0, 0, 30, 0, flipPct, af.newTier);
+      this.flushPropGlows();
+
+      // Stat & Bespoke Visual Reveal Card
+      const slideIn = Math.min(1, postT / 0.35);
+      const cardY = Math.round(cy + 100 + (1 - slideIn) * 60);
+      const lookName = af.newTier === 1 ? look.t1Name : af.newTier === 2 ? look.t2Name : look.t3Name;
+      b.drawNineSlice('ui_panel_dark', 22, cardY, 406, 220, 6, 2, 1, 1, 1, slideIn);
+      b.drawNineSlice('ui_btn_purple', 68, cardY - 16, 314, 34, 6, 1.5, 1, 1, 1, slideIn);
+      b.drawLabel(`解锁专属外观：${lookName}`, 225, cardY + 1, 14, '#FDE047', 'center', slideIn);
+
+      b.drawLabel(`Lv.${af.prevLevel} → Lv.${af.newLevel}  [${tierDef.title}]`, 225, cardY + 42, 19, tierDef.colorHex, 'center', slideIn);
+      b.drawLabel(`伤害倍率暴涨：x${prevMult.toFixed(2)} → x${newMult.toFixed(2)}`, 225, cardY + 76, 16, '#4ADE80', 'center', slideIn);
+      b.drawLabel(`阶位常驻：${tierDef.passiveDesc}`, 225, cardY + 108, 13, '#E2E8F0', 'center', slideIn);
+
+      const pOk = this.registerButton('btn_asc_confirm', 54, cardY + 142, 342, 58, () => {
+        this.ascensionFx.active = false;
+      });
+      b.drawNineSlice('ui_btn_green', 54, cardY + 142 + (pOk ? 2 : 0), 342, 58, 6, 2, 1, 1, 1, slideIn);
+      this.drawIconLabel('ui_spark', '太帅了！收下新形态 ›', 225, cardY + 171 + (pOk ? 2 : 0), 19, '#FFFFFF', 'center', 20, slideIn);
+    }
+  }
+
   private renderPurificationCutscene(): void {
     const b = this.batcher;
     const ps = this.purifyScene;
     const t = ps.timer;
     const cx = 225;
-    const cy = Math.round(this.viewH * 0.4);
+    const cy = Math.round(this.viewH * 0.39);
     const heroCfg = ConfigRegistry.bundle.heroes[ps.heroId];
     const bossCfg = ConfigRegistry.bundle.bosses[ps.bossId];
+    const showcase = BOSS_INTRO_SHOWCASE[ps.bossId];
 
-    b.drawRect(0, 0, this.viewW, this.viewH, 0.03, 0.02, 0.08, 0.9);
+    b.drawRect(0, 0, this.viewW, this.viewH, 0.03, 0.02, 0.08, 0.92);
 
-    // Top Ceremony Title Banner (>=16px)
+    // Top Ceremony Title Banner (>=15px) across 4 Distinct Cinematic Acts!
     const bannerHeadline =
       t < 1.35
-        ? `思想感化 · 把【${bossCfg.name}】拉回奶国！`
-        : ps.wasNewUnlock
-          ? `我是奶蛙！【${heroCfg.name}】当场入籍！`
-          : `捧腹共鸣！【${heroCfg.name}】原地顿悟升至 ★Lv.${ps.newLevel}`;
-    b.drawNineSlice('ui_btn_gold', 22, this.topHudY + 24, 406, 42, 6, 2);
-    this.drawIconLabel(t < 1.35 || ps.wasNewUnlock ? 'ui_spark' : 'ui_star', bannerHeadline, 225, this.topHudY + 45, 16, '#181425');
+        ? `第一幕 · 封印【${bossCfg.name}】嘴硬抗拒中!`
+        : t < 2.65
+          ? `第二幕 · 圣光天柱灌顶 · 剥离黑化魔壳!`
+          : ps.wasNewUnlock
+            ? `我是奶蛙！【${heroCfg.name}】当场入籍！`
+            : `捧腹共鸣！【${heroCfg.name}】原地顿悟升至 ★Lv.${ps.newLevel}`;
+    b.drawNineSlice('ui_btn_gold', 18, this.topHudY + 24, 414, 42, 6, 2);
+    this.drawIconLabel(t < 2.65 || ps.wasNewUnlock ? 'ui_spark' : 'ui_star', bannerHeadline, 225, this.topHudY + 45, 15, '#181425');
 
-    if (t < 1.45) {
-      const prog = Math.min(1, t / 1.35);
-      const trembleX = Math.sin(t * 58) * (3 + prog * 7);
-      const trembleY = Math.cos(t * 47) * (2 + prog * 5);
-      const shrinkScale = 1.18 - prog * 0.22;
-      const whiteFlash = prog > 0.65 ? (prog - 0.65) / 0.35 : 0;
+    // ==================== ACT 1 (0.00s..1.35s) & ACT 2 (1.35s..2.65s): Struggle -> Sky Pillar -> 12-Shard Shell Shatter! ====================
+    if (t < 2.65) {
+      const isAct2 = t >= 1.35;
+      const pAct1 = Math.min(1, t / 1.35);
+      const pAct2 = isAct2 ? Math.min(1, (t - 1.35) / 1.3) : 0;
+      const trembleAmp = isAct2 ? 6 + pAct2 * 10 : 3 + pAct1 * 5;
+      const trembleX = Math.sin(t * (isAct2 ? 72 : 48)) * trembleAmp;
+      const trembleY = Math.cos(t * (isAct2 ? 61 : 40)) * (trembleAmp * 0.7);
+      const shrinkScale = isAct2 ? 1.16 - pAct2 * 0.14 : 1.06 + pAct1 * 0.1;
 
-      const ringSize = 260 - prog * 150;
-      b.drawSprite('vfx_shield_ring', cx, cy, ringSize, ringSize, 0.5, 0.5, t * 4.5, 1.0, 0.9, 0.35, 0.95);
-      b.drawSprite('vfx_fire_ring', cx, cy, 130 + prog * 70, 130 + prog * 70, 0.5, 0.5, -t * 3.2, 0.7, 0.15, 0.95, 1 - prog);
-
-      const frameIdx = Math.floor(t * 8) % 2;
-      const bossSp = this.resolveBossSprite(ps.bossId, frameIdx);
-      const fr = b.getFrame(bossSp);
-      if (fr) {
-        const targetPurifySpan = Math.max(134, Math.round(bossCfg.radius * 2.22));
-        const pScale = (targetPurifySpan / Math.max(1, fr.w, fr.h)) * shrinkScale;
-        b.drawSprite('shadow_oval', cx, cy + 56, 134 * shrinkScale, 28);
-        b.drawSprite(
-          bossSp,
-          cx + trembleX,
-          cy + trembleY,
-          fr.w * pScale,
-          fr.h * pScale,
-          0.5,
-          0.55,
-          0,
-          1,
-          1,
-          1,
-          1,
-          whiteFlash
-        );
+      // Act 2: Descending Golden Pillar of Holy Light from the Heavens!
+      if (isAct2) {
+        const beamW = 36 + pAct2 * 138;
+        b.setAdditive(true);
+        b.drawRect(cx - beamW * 0.5, 0, beamW, cy + 120, 1.0, 0.9, 0.35, 0.28 + pAct2 * 0.35);
+        b.drawRect(cx - beamW * 0.22, 0, beamW * 0.44, cy + 120, 1.0, 0.98, 0.85, 0.45 + pAct2 * 0.45);
+        b.setAdditive(false);
       }
 
+      const ringSize = isAct2 ? 240 - pAct2 * 110 : 270 - pAct1 * 40;
+      b.drawSprite('vfx_shield_ring', cx, cy, ringSize, ringSize, 0.5, 0.5, t * (isAct2 ? 6.2 : 3.2), 1.0, 0.9, 0.35, 0.95);
+      b.drawSprite('vfx_fire_ring', cx, cy, 145 + pAct1 * 45, 145 + pAct1 * 45, 0.5, 0.5, -t * 3.4, 0.72, 0.16, 0.96, isAct2 ? 1 - pAct2 : 0.9);
+
+      // Draw Corrupted Boss BEFORE 2.50s shatter climax (zero whitewash until final 0.25s crack climax)
+      if (!ps.shatterTriggered) {
+        const frameIdx = Math.floor(t * (isAct2 ? 10 : 7)) % 2;
+        const bossSp = this.resolveBossSprite(ps.bossId, frameIdx);
+        const fr = b.getFrame(bossSp);
+        if (fr) {
+          const targetPurifySpan = Math.max(138, Math.round(bossCfg.radius * 2.25));
+          const pScale = (targetPurifySpan / Math.max(1, fr.w, fr.h)) * shrinkScale;
+          b.drawSprite('shadow_oval', cx, cy + 58, 138 * shrinkScale, 28);
+          const crackFlash = pAct2 > 0.7 ? (pAct2 - 0.7) / 0.3 : 0;
+          b.drawSprite(bossSp, cx + trembleX, cy + trembleY, fr.w * pScale, fr.h * pScale, 0.5, 0.55, Math.sin(t * 24) * (isAct2 ? 0.12 : 0.05), 1, 1, 1, 1, crackFlash * 0.65);
+        }
+      }
+
+      // 4 Golden Seal Chains locking in during Act 1 & tightening in Act 2
       for (let k = 0; k < 4; k++) {
-        const ang = k * (Math.PI * 0.5) + t * 2.4;
-        const dist = 165 * (1 - prog * 0.72);
+        const ang = k * (Math.PI * 0.5) + t * (isAct2 ? 3.8 : 1.6);
+        const dist = isAct2 ? 140 * (1 - pAct2 * 0.75) : 200 - pAct1 * 60;
         const sx = cx + Math.cos(ang) * dist;
         const sy = cy + Math.sin(ang) * dist;
-        this.pushPropLaser(sx, sy, cx, cy, 5, 1.0, 0.92, 0.42, 0.78);
-        this.pushPropGlow('vfx_sparkle_4pt', sx, sy, 22, 22, t * 5, 1.0, 0.96, 0.65, 0.95);
+        this.pushPropLaser(sx, sy, cx, cy, isAct2 ? 6.5 : 4.5, 1.0, 0.92, 0.42, 0.85);
+        this.pushPropGlow('vfx_sparkle_4pt', sx, sy, 22, 22, t * 6, 1.0, 0.96, 0.65, 0.95);
       }
-      this.pushPropGlow('vfx_glow_orb', cx, cy, 90 + prog * 130, 90 + prog * 130, 0, 1.0, 0.92, 0.45, 0.35 + prog * 0.55);
+
+      // Act 2: 12 Spiral Purification Orbs converging inward!
+      if (isAct2) {
+        for (let m = 0; m < 12; m++) {
+          const ma = (m / 12) * Math.PI * 2 + t * 4.2;
+          const mr = 175 * (1 - pAct2 * 0.85);
+          this.pushPropGlow('vfx_sparkle_4pt', cx + Math.cos(ma) * mr, cy + Math.sin(ma) * mr, 16, 16, -t * 8, 1.0, 0.94, 0.52, 0.92);
+        }
+      }
+      this.pushPropGlow('vfx_glow_orb', cx, cy, 85 + (isAct2 ? 80 + pAct2 * 140 : pAct1 * 60), 85 + (isAct2 ? 80 + pAct2 * 140 : pAct1 * 60), 0, 1.0, 0.92, 0.45, isAct2 ? 0.55 + pAct2 * 0.42 : 0.3 + pAct1 * 0.25);
       this.flushPropGlows();
+
+      // Act 1 Stubborn Refusal Speech Bubble!
+      if (!isAct2) {
+        const refusal = showcase?.refusalQuote ?? '放开我！我才不是什么奶蛙！';
+        b.drawNineSlice('ui_panel_dark', 45, cy + 92, 360, 44, 6, 1.5, 1, 1, 1, 0.92);
+        b.drawLabel(`「${refusal}」`, 225, cy + 114, 15, '#FDA4AF');
+      } else {
+        b.drawNineSlice('ui_panel_dark', 65, cy + 92, 320, 40, 6, 1.5, 1, 1, 1, 0.92);
+        b.drawLabel('圣光洗脑进度 99% · 魔壳即将炸裂!', 225, cy + 112, 14, '#FDE047');
+      }
     } else {
-      const postT = t - 1.45;
-      if (postT < 1.1) {
-        const p2 = postT / 1.1;
+      // ==================== ACT 3 (2.65s..3.65s) & ACT 4 (3.65s+): Reborn Backflip + Entry Declaration + Archive Card! ====================
+      const postT = t - 2.65;
+
+      // Radial golden burst & confetti stars
+      if (postT < 1.35) {
+        const p2 = postT / 1.35;
         b.setAdditive(true);
-        b.drawSprite('vfx_shield_ring', cx, cy, 80 + p2 * 260, 80 + p2 * 260, 0.5, 0.5, postT * 2, 1, 0.95, 0.5, 1 - p2);
-        for (let s = 0; s < 12; s++) {
-          const sa = (s / 12) * Math.PI * 2 + postT * 0.8;
-          const sr = 30 + p2 * 150;
-          b.drawSprite(
-            'vfx_sparkle_4pt',
-            cx + Math.cos(sa) * sr,
-            cy + Math.sin(sa) * sr,
-            22 * (1 - p2 * 0.5),
-            22 * (1 - p2 * 0.5),
-            0.5,
-            0.5,
-            postT * 6,
-            1,
-            0.95,
-            0.55,
-            1 - p2
-          );
+        b.drawSprite('vfx_shield_ring', cx, cy, 80 + p2 * 290, 80 + p2 * 290, 0.5, 0.5, postT * 2.4, 1, 0.95, 0.5, 1 - p2);
+        for (let s = 0; s < 16; s++) {
+          const sa = (s / 16) * Math.PI * 2 + postT * 0.9;
+          const sr = 28 + p2 * 175;
+          b.drawSprite('vfx_sparkle_4pt', cx + Math.cos(sa) * sr, cy + Math.sin(sa) * sr, 24 * (1 - p2 * 0.45), 24 * (1 - p2 * 0.45), 0.5, 0.5, postT * 7, 1, 0.95, 0.55, 1 - p2);
         }
         b.setAdditive(false);
       }
 
-      this.pushPropGlow('vfx_glow_orb', cx, cy - 6, 180, 180, 0, 1.0, 0.88, 0.35, 0.54);
+      this.pushPropGlow('vfx_glow_orb', cx, cy - 6, 200, 200, 0, 1.0, 0.88, 0.35, 0.56);
       this.flushPropGlows();
 
-      const cycle = postT % 1.8;
-      const flipPct = cycle < 0.65 ? 1 - cycle / 0.65 : 0;
-      this.drawAnimatedNaiwa(ps.heroId, cx, cy + 16, 1.56, 0, 0, 45, 0, flipPct);
+      // Double-bounce celebratory 360° backflip!
+      const cycle = postT % 1.9;
+      const flipPct = cycle < 0.72 ? 1 - cycle / 0.72 : 0;
+      this.drawAnimatedNaiwa(ps.heroId, cx, cy + 16, 1.72, 0, 0, 45, 0, flipPct);
       this.flushPropGlows();
 
-      for (const p of this.puffPool) {
-        if (p.active) {
-          const st = Math.min(2, Math.floor((1 - p.life / p.maxLife) * 3));
-          b.drawSprite(`vfx_puff_${st}`, p.x, p.y, 20 * p.scale, 20 * p.scale);
-        }
+      if (postT < 0.42) {
+        b.drawRect(0, 0, this.viewW, this.viewH, 1.0, 0.98, 0.85, (1 - postT / 0.42) * 0.76);
       }
 
-      if (postT < 0.38) {
-        b.drawRect(0, 0, this.viewW, this.viewH, 1.0, 0.98, 0.85, (1 - postT / 0.38) * 0.72);
+      // Act 3 Hero Entry Speech Banner right beneath Hero
+      const joinQuote = showcase?.joinQuote ?? `我是奶蛙！${heroCfg.name}正式入籍！`;
+      if (postT < 1.15) {
+        const qa = Math.min(1, postT / 0.25);
+        b.drawNineSlice('ui_btn_gold', 42, cy + 90, 366, 44, 6, 2, 1, 1, 1, qa);
+        b.drawLabel(`「${joinQuote}」`, 225, cy + 112, 15, '#181425', 'center', qa);
       }
 
-      const cardY = cy + 88;
-      b.drawNineSlice('ui_panel_dark', 22, cardY, 406, 224, 6, 2);
-      b.drawNineSlice('ui_btn_purple', 65, cardY - 16, 320, 34, 6, 1.5);
-      this.drawIconLabel(
-        ps.wasNewUnlock ? 'ui_spark' : 'ui_star',
-        ps.wasNewUnlock
-          ? '解除黑化 · 新伙伴永久入列！'
-          : ps.allHeroesStarUp
-            ? '百关终焉圣光 · 全军已解锁英雄 ★+1！'
-            : `圣光共鸣 · 免费升至 ★Lv.${ps.newLevel}！`,
-        225,
-        cardY + 1,
-        15,
-        '#FDE047'
-      );
+      // Act 4 (t >= 3.65s / postT >= 1.0s): Smoothly sliding Hero Archive Card + Claim CTA!
+      if (postT >= 0.95) {
+        const cardT = Math.min(1, (postT - 0.95) / 0.38);
+        const easeC = 1 - Math.pow(1 - cardT, 3);
+        const cardY = Math.round(cy + 88 + (1 - easeC) * 140);
+        b.drawNineSlice('ui_panel_dark', 22, cardY, 406, 224, 6, 2, 1, 1, 1, cardT);
+        b.drawNineSlice('ui_btn_purple', 65, cardY - 16, 320, 34, 6, 1.5, 1, 1, 1, cardT);
+        this.drawIconLabel(
+          ps.wasNewUnlock ? 'ui_spark' : 'ui_star',
+          ps.wasNewUnlock
+            ? `「${joinQuote}」`
+            : ps.allHeroesStarUp
+              ? '百关终焉圣光 · 全军已解锁英雄 ★+1！'
+              : `圣光共鸣 · 原地顿悟升至 ★Lv.${ps.newLevel}！`,
+          225,
+          cardY + 1,
+          14,
+          '#FDE047',
+          'center',
+          16,
+          cardT
+        );
 
-      b.drawLabel(`${heroCfg.name} · ${heroCfg.roleTag}`, 225, cardY + 42, 22, '#FDE047');
-      b.drawLabel(heroCfg.desc, 225, cardY + 76, 14, '#E2E8F0');
-      b.drawLabel(
-        ps.wasNewUnlock
-          ? '已永久解锁至【奶蛙图鉴】并加入局内召唤门！'
-          : ps.allHeroesStarUp
-            ? '所有已解锁百变奶蛙星级与秒伤永久暴涨！'
-            : '英雄星级与全局伤害倍率已永久提升！',
-        225,
-        cardY + 108,
-        14,
-        '#4ADE80'
-      );
+        const cMeta = HERO_CLASS_META[heroCfg.heroClass ?? 'striker'];
+        b.drawLabel(`[${cMeta.label}] ${heroCfg.name} · ${heroCfg.roleTag}`, 225, cardY + 42, 20, '#FDE047', 'center', cardT);
+        b.drawLabel(heroCfg.desc, 225, cardY + 76, 14, '#E2E8F0', 'center', cardT);
+        b.drawLabel(
+          ps.wasNewUnlock
+            ? '已永久入籍【奶蛙图鉴】并加入局内召唤门！'
+            : ps.allHeroesStarUp
+              ? '所有已解锁百变奶蛙星级与秒伤永久暴涨！'
+              : '英雄星级与全局伤害倍率已永久提升！',
+          225,
+          cardY + 108,
+          14,
+          '#4ADE80',
+          'center',
+          cardT
+        );
 
-      const pClaim = this.registerButton('btn_claim_purified', 46, cardY + 140, 358, 64, () => {
-        this.platform.playSfx('upgrade');
-        this.screenMode = 'result';
-      });
-      b.drawNineSlice('ui_btn_green', 46, cardY + 140 + (pClaim ? 2 : 0), 358, 64, 6, 2);
-      this.drawIconLabel('ui_spark', '收编入队 · 领取战利品 ›', 225, cardY + 172, 21, '#FFFFFF');
+        const pClaim = this.registerButton('btn_claim_purified', 46, cardY + 140, 358, 64, () => {
+          this.platform.playSfx('upgrade');
+          this.screenMode = 'result';
+        });
+        b.drawNineSlice('ui_btn_green', 46, cardY + 140 + (pClaim ? 2 : 0), 358, 64, 6, 2, 1, 1, 1, cardT);
+        this.drawIconLabel('ui_spark', '收编入队 · 领取战利品 ›', 225, cardY + 172, 21, '#FFFFFF', 'center', 20, cardT);
+      }
     }
 
-    if (t >= 0.3 && t < 1.45) {
+    // Always render 12 flying dark-shell shards & puffs across Act 2 -> Act 3 seam!
+    const shardSp = this.resolveBossSprite(ps.bossId, 0);
+    for (const sh of this.purifyShards) {
+      if (!sh.active) continue;
+      const a = Math.min(1, (sh.life / sh.maxLife) * 1.4);
+      b.drawSpriteSubRect(shardSp, sh.subX0, sh.subY0, sh.subX1, sh.subY1, sh.x, sh.y, sh.w, sh.h, sh.rot, 0.72, 0.45, 0.95, a, 0);
+    }
+    for (const p of this.puffPool) {
+      if (p.active) {
+        const st = Math.min(2, Math.floor((1 - p.life / p.maxLife) * 3));
+        b.drawSprite(`vfx_puff_${st}`, p.x, p.y, 20 * p.scale, 20 * p.scale);
+      }
+    }
+
+    // Fast-forward button available after 1.60s so repeat clears stay snappy!
+    if (t >= 1.6 && t < 3.65) {
       const skipY = this.viewH - this.bottomPad - 54;
       this.registerButton('btn_ff_purify', 316, skipY, 118, 44, () => {
-        this.purifyScene.timer = 1.45;
+        this.purifyScene.timer = 3.7;
+        this.purifyScene.flashTriggered = true;
+        this.purifyScene.shatterTriggered = true;
       });
       b.drawNineSlice('ui_panel_card', 316, skipY, 118, 44, 6, 1.5);
       b.drawLabel('快进 ››', 375, skipY + 22, 15, '#E2E8F0');
@@ -8343,16 +8960,33 @@ export class GameApp {
       b.drawSprite(bossSp, portX, portY, (bossFr.w / pMax) * span, (bossFr.h / pMax) * span, 0.5, 0.5, 0, 1, 1, 1, alpha);
     }
 
-    // Right: WARNING badge + Boss Name + Purification / Combat Callout
+    // Right: WARNING badge + Boss Name + Abstract 《奶蛙学》 Entrance Trash-Talk + Purification Callout!
     const tx = cardX + 112;
-    const tagText = isDark ? '世蛙会红头预警 · 真假奶蛙来袭' : '街头突发 · 抽象变异首领挡道';
-    this.drawIconLabel(isDark ? 'ui_skull' : 'ui_bolt', tagText, tx, bandY + 24, 14, isDark ? '#FDE047' : '#FDA4AF', 'left', 16, alpha);
-    b.drawLabel(bi.bossName, tx, bandY + 55, 20, '#FFFFFF', 'left', alpha);
-    const subText =
-      isDark && bi.purifyHeroName
-        ? `打服当场感化入籍【${bi.purifyHeroName}】！`
-        : '全军集火 · 把它笑到原地散架！';
-    b.drawLabel(subText, tx, bandY + 84, 14, isDark ? '#67E8F9' : '#FDE047', 'left', alpha);
+    const bCfg = ConfigRegistry.bundle.bosses[bi.bossId];
+    const pCount = bCfg?.maxPhases ?? 2;
+    const phaseTag = pCount >= 4 ? '四阶段·大笑魔神' : pCount === 3 ? '三阶段·终焉魔王' : isDark ? '黑化真假奶蛙' : '抽象变异首领';
+    const tagText = `世蛙会红头预警 · ${phaseTag}`;
+    this.drawIconLabel(isDark ? 'ui_skull' : 'ui_bolt', tagText, tx, bandY + 20, 13, isDark ? '#FDE047' : '#FDA4AF', 'left', 16, alpha);
+    b.drawLabel(bi.bossName, tx, bandY + 46, 20, '#FFFFFF', 'left', alpha);
+    const showcase = BOSS_INTRO_SHOWCASE[bi.bossId];
+    const quoteLine =
+      showcase?.introQuote ??
+      (isDark && bi.purifyHeroName ? `打服当场感化入籍【${bi.purifyHeroName}】！` : '全军集火 · 把它笑到原地散架！');
+    b.drawLabel(quoteLine, tx, bandY + 74, 13, '#FDE047', 'left', alpha);
+    if (isDark && bi.purifyHeroName) {
+      b.drawLabel(`感化目标：击败收编【${bi.purifyHeroName}】`, tx, bandY + 95, 13, '#67E8F9', 'left', alpha);
+    }
+
+    // Subtle tap-to-skip pill after 1.0s so repeat players never feel stuck!
+    if (elapsed >= 1.0 && rem > 0.35) {
+      const skY = bandY + bandH + 18;
+      this.registerButton('btn_skip_boss_intro', 318, skY, 114, 34, () => {
+        this.bossIntro.timer = 0.22;
+        this.world.bossIntroFreezeTimer = 0;
+      });
+      b.drawNineSlice('ui_panel_dark', 318, skY, 114, 34, 6, 1.5, 1, 1, 1, 0.82 * alpha);
+      b.drawLabel('轻点跳过 ››', 375, skY + 17, 13, '#CBD5E1', 'center', alpha);
+    }
   }
 
   private renderAdOverlay(): void {

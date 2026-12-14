@@ -24,6 +24,7 @@ import {
   calcCombatPower,
   calcDynamicAdBoxCoins,
   canBuyGoldHero,
+  canUpgradeHero,
   claimFreeSupply,
   claimNaiwaMilestone,
   claimPatrolRewards,
@@ -37,7 +38,9 @@ import {
   getBountyTierThreshold,
   getClaimableMilestoneCount,
   getFreeSupplyPreview,
+  getHeroAscensionTier,
   getHeroCost,
+  getHeroDamageMultAtLevel,
   getUpgradeCost,
   recordAdHeroWatch,
   getTechSpriteKey,
@@ -62,6 +65,7 @@ import {
   toggleHeroInLineup,
   ULTIMATE_MEME_DEFS,
   ULTIMATE_MEME_ORDER,
+  upgradeHeroLevel,
   upgradeUltimateMeme
 } from '../src/core/economy/MetaProgression';
 import { stepBotDecision } from '../src/sim/BotPolicies';
@@ -250,7 +254,7 @@ describe('v4.0 100-Stage Campaign, Anti-Inflation Math, 20-Boss Variety & Max-Ga
 
   it('enforces strict Wardrobe lock on unobtained Naiwas, zero duplicate icons, 12x Lv.12 anti-deadlock, and Gold Rush farming', () => {
     const save = createInitialSave();
-    expect(MAX_HERO_LEVEL).toBe(15);
+    expect(MAX_HERO_LEVEL).toBe(40);
 
     // 1. Unobtained special Naiwas must return 0 coin-buy cost (strictly locked until Boss Purification!)
     for (const hid of SPECIAL_HERO_IDS) {
@@ -368,7 +372,7 @@ describe('v4.0 100-Stage Campaign, Anti-Inflation Math, 20-Boss Variety & Max-Ga
     world.resetRun(9101, save, 20260402, false);
     expect(world.isBountyMode).toBe(true);
 
-    for (let f = 0; f < 60 * 58 && !world.isFinished; f++) {
+    for (let f = 0; f < 60 * 75 && !world.isFinished; f++) {
       stepBotDecision(world, 'smart');
       world.step(FIXED_DT);
       world.events.clear();
@@ -415,8 +419,8 @@ describe('v4.0 100-Stage Campaign, Anti-Inflation Math, 20-Boss Variety & Max-Ga
       upgrades: { atk: 140, squad: 14, rate: 80 },
       heroes: {
         ...createInitialSave().heroes,
-        basic: { unlocked: true, level: 22 },
-        angel: { unlocked: true, level: 22 }
+        basic: { unlocked: true, level: 48 },
+        angel: { unlocked: true, level: 48 }
       }
     };
     const report = migrateSaveWithReport(legacyRaw, 1_700_000_000_000);
@@ -491,8 +495,8 @@ describe('v4.0 100-Stage Campaign, Anti-Inflation Math, 20-Boss Variety & Max-Ga
       expect(world.memeUltPendingImpactTimer).toBeGreaterThan(0.6);
       // Must NOT deal damage instantaneously before the cut-in buildup finishes!
       expect(slot.hp).toBe(5000);
-      // Step through the 0.72s cut-in buildup to climax detonation!
-      for (let f = 0; f < 46; f++) {
+      // Step through the 1.35s cut-in buildup to climax detonation!
+      for (let f = 0; f < 84; f++) {
         world.step(FIXED_DT);
         world.events.clear();
       }
@@ -676,8 +680,8 @@ describe('v4.0 100-Stage Campaign, Anti-Inflation Math, 20-Boss Variety & Max-Ga
     bWorld.boss.y = 180;
     bWorld.ultCharge = 100;
     bWorld.triggerUltimate();
-    // Freeze squad firing during cut-in check by stepping exactly through the 0.72s cut-in impact
-    for (let f = 0; f < 44; f++) {
+    // Freeze squad firing during cut-in check by stepping exactly through the 1.35s cut-in impact
+    for (let f = 0; f < 83; f++) {
       for (const fr of bWorld.frogs) fr.fireTimer = 99;
       bWorld.step(FIXED_DT);
       bWorld.events.clear();
@@ -796,7 +800,7 @@ describe('v4.0 100-Stage Campaign, Anti-Inflation Math, 20-Boss Variety & Max-Ga
     const world = new CombatWorld();
     world.resetRun(10, save, 2026480, false);
     // Advance until Boss spawns
-    for (let f = 0; f < 60 * 50 && !world.boss.active && !world.isFinished; f++) {
+    for (let f = 0; f < 60 * 65 && !world.boss.active && !world.isFinished; f++) {
       stepBotDecision(world, 'smart');
       world.step(FIXED_DT);
       world.events.clear();
@@ -948,7 +952,7 @@ describe('v4.0 100-Stage Campaign, Anti-Inflation Math, 20-Boss Variety & Max-Ga
     world.pendingDraftChoices = [];
 
     // 3. Dynamic Mid-Stage Random Event fires before Boss + Boss Phase 2 visibly transforms & summons escorts!
-    for (let f = 0; f < 60 * 50 && !world.boss.active && !world.isFinished; f++) {
+    for (let f = 0; f < 60 * 65 && !world.boss.active && !world.isFinished; f++) {
       stepBotDecision(world, 'smart');
       world.step(FIXED_DT);
       world.events.clear();
@@ -1108,5 +1112,85 @@ describe('v4.0 100-Stage Campaign, Anti-Inflation Math, 20-Boss Variety & Max-Ga
     const appSrc = fs.readFileSync(path.resolve(process.cwd(), 'src/app/GameApp.ts'), 'utf-8');
     const forbiddenJargon = /广告白嫖|金币直购|看广告|肉鸽技能|肉鸽等级|肉鸽强化|零氪|激励视频|免费补给|装备盲盒|暴富淘金|魔王悬赏|挂机巡逻|奶龙/;
     expect(forbiddenJargon.test(appSrc)).toBe(false);
+  });
+
+  it('enforces v5.2 10-level hero ascension (Lv.1-40), 20 unique bespoke pixel back-pieces, anti-inflation curve, and extended Ult/Boss/Purify cinematics', () => {
+    const b = ConfigRegistry.bundle;
+
+    // 1. 4-Tier Hero Ascension Math & Stage Gates (S20 / S100 / S200) — zero inflation!
+    expect(MAX_HERO_LEVEL).toBe(40);
+    expect(getHeroAscensionTier(1)).toBe(0);
+    expect(getHeroAscensionTier(10)).toBe(0);
+    expect(getHeroAscensionTier(11)).toBe(1);
+    expect(getHeroAscensionTier(20)).toBe(1);
+    expect(getHeroAscensionTier(21)).toBe(2);
+    expect(getHeroAscensionTier(31)).toBe(3);
+
+    const m1 = getHeroDamageMultAtLevel('basic', 1);
+    const m10 = getHeroDamageMultAtLevel('basic', 10);
+    const m11 = getHeroDamageMultAtLevel('basic', 11);
+    const m20 = getHeroDamageMultAtLevel('basic', 20);
+    const m40 = getHeroDamageMultAtLevel('basic', 40);
+    expect(m1).toBeCloseTo(1.0, 2);
+    expect(m10).toBeGreaterThanOrEqual(1.55);
+    expect(m10).toBeLessThanOrEqual(1.8);
+    expect(m11 - m10).toBeGreaterThanOrEqual(0.14); // tangible breakthrough surge!
+    expect(m20).toBeGreaterThanOrEqual(2.0);
+    expect(m20).toBeLessThanOrEqual(2.4); // aligns with old Lv.15 — zero Vol.1/2 inflation!
+    expect(m40).toBeGreaterThanOrEqual(3.0);
+    expect(m40).toBeLessThanOrEqual(3.65); // smooth Vol.3 graduation ceiling!
+
+    // Stage-gated breakthroughs
+    const aSave = createInitialSave();
+    aSave.coins = 10_000_000;
+    aSave.heroes.basic.level = 10;
+    expect(canUpgradeHero(aSave, 'basic').reason).toBe('stage_locked');
+    expect(canUpgradeHero(aSave, 'basic').reqStage).toBe(20);
+    aSave.unlockedStage = 21;
+    expect(canUpgradeHero(aSave, 'basic').ok).toBe(true);
+    const bt1 = upgradeHeroLevel(aSave, 'basic');
+    expect(bt1.ok).toBe(true);
+    expect(bt1.didBreakthrough).toBe(true);
+    expect(bt1.newTier).toBe(1);
+    aSave.heroes.basic.level = 20;
+    expect(canUpgradeHero(aSave, 'basic').reason).toBe('stage_locked');
+    expect(canUpgradeHero(aSave, 'basic').reqStage).toBe(100);
+    aSave.unlockedStage = 101;
+    expect(upgradeHeroLevel(aSave, 'basic').newTier).toBe(2);
+    aSave.heroes.basic.level = 30;
+    expect(canUpgradeHero(aSave, 'basic').reason).toBe('stage_locked');
+    expect(canUpgradeHero(aSave, 'basic').reqStage).toBe(200);
+    aSave.unlockedStage = 201;
+    expect(upgradeHeroLevel(aSave, 'basic').newTier).toBe(3);
+
+    // 2. All 20 unique bespoke hero back-pieces (asc_back_<id>) + 4 accent sprites packed in combat_atlas.json!
+    const atlas = JSON.parse(fs.readFileSync(path.resolve(process.cwd(), 'public/assets/combat_atlas.json'), 'utf-8')) as {
+      frames: Record<string, unknown>;
+    };
+    for (const hid of b.heroOrder) {
+      expect(atlas.frames[`asc_back_${hid}`], `Missing unique back-piece asc_back_${hid}`).toBeDefined();
+    }
+    expect(atlas.frames['asc_head_bandana']).toBeDefined();
+    expect(atlas.frames['asc_head_pheasant']).toBeDefined();
+    expect(atlas.frames['asc_aura_sigil']).toBeDefined();
+    expect(atlas.frames['asc_god_wheel']).toBeDefined();
+
+    // 3. Extended Ultimate Cut-In Timers (1.35s Act 1 / 3.20s Total) & Boss Intro Freeze support
+    const uWorld = new CombatWorld();
+    uWorld.resetRun(10, aSave, 2026520, false);
+    uWorld.ultCharge = 100;
+    expect(uWorld.triggerUltimate()).toBe(true);
+    expect(uWorld.memeUltPendingImpactTimer).toBeGreaterThanOrEqual(1.3);
+    expect(uWorld.memeUltMaxTimer).toBeGreaterThanOrEqual(3.0);
+
+    // 4. Verify 12 Bespoke Boss Intro Choreographies, 4-Act Purification Ceremony & Ascension Ceremony in GameApp.ts
+    const appSrc = fs.readFileSync(path.resolve(process.cwd(), 'src/app/GameApp.ts'), 'utf-8');
+    expect(appSrc).toContain('HERO_ASCENSION_LOOK');
+    expect(appSrc).toContain('BOSS_INTRO_SHOWCASE');
+    expect(appSrc).toContain('renderAscensionCeremonyModal');
+    expect(appSrc).toContain('purifyShards');
+    for (const keyBoss of ['dark_wukong', 'dark_mecha', 'dark_abyss_dragon', 'dark_cosmos_god']) {
+      expect(appSrc).toContain(`${keyBoss}:`);
+    }
   });
 });

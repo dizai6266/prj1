@@ -304,9 +304,97 @@ export interface SaveSnapshot {
   claimedMilestones: string[];
 }
 
-export const MAX_HERO_LEVEL = 15;
+export const MAX_HERO_LEVEL = 40;
 export const MAX_LINEUP_SLOTS = 4;
 export const PATROL_MAX_SECONDS = 8 * 3600;
+
+export type HeroAscensionTier = 0 | 1 | 2 | 3;
+
+export interface HeroAscensionTierDef {
+  tier: HeroAscensionTier;
+  minLv: number;
+  maxLv: number;
+  reqClearStage: number;
+  title: string;
+  shortTag: string;
+  colorHex: string;
+  passiveDesc: string;
+  critBonus: number;
+  rateMult: number;
+  bossDmgMult: number;
+}
+
+export const HERO_ASCENSION_TIERS: readonly HeroAscensionTierDef[] = [
+  {
+    tier: 0,
+    minLv: 1,
+    maxLv: 10,
+    reqClearStage: 0,
+    title: '凡胎初阶',
+    shortTag: '初阶',
+    colorHex: '#E2E8F0',
+    passiveDesc: '经典原初形态',
+    critBonus: 0,
+    rateMult: 1.0,
+    bossDmgMult: 1.0
+  },
+  {
+    tier: 1,
+    minLv: 11,
+    maxLv: 20,
+    reqClearStage: 20,
+    title: '一阶·觉醒形态',
+    shortTag: '一阶觉醒',
+    colorHex: '#FDE047',
+    passiveDesc: '暴击率 +5% · 解锁专属一阶饰件与星纹阵',
+    critBonus: 0.05,
+    rateMult: 1.0,
+    bossDmgMult: 1.0
+  },
+  {
+    tier: 2,
+    minLv: 21,
+    maxLv: 30,
+    reqClearStage: 100,
+    title: '二阶·超凡形态',
+    shortTag: '二阶超凡',
+    colorHex: '#38BDF8',
+    passiveDesc: '暴击 +5% · 个人射速 +7% · 解锁独有像素背饰',
+    critBonus: 0.05,
+    rateMult: 1.07,
+    bossDmgMult: 1.0
+  },
+  {
+    tier: 3,
+    minLv: 31,
+    maxLv: 40,
+    reqClearStage: 200,
+    title: '三阶·五重战神',
+    shortTag: '三阶战神',
+    colorHex: '#F472B6',
+    passiveDesc: '暴击 +5% · 射速 +7% · 破王 +12% · 神格光轮完全体',
+    critBonus: 0.05,
+    rateMult: 1.07,
+    bossDmgMult: 1.12
+  }
+];
+
+export function getHeroAscensionTier(level: number): HeroAscensionTier {
+  const lv = Math.max(1, Math.floor(level || 1));
+  if (lv >= 31) return 3;
+  if (lv >= 21) return 2;
+  if (lv >= 11) return 1;
+  return 0;
+}
+
+export function isHeroBreakthroughLevel(level: number): boolean {
+  const lv = Math.floor(level || 1);
+  return lv === 10 || lv === 20 || lv === 30;
+}
+
+export function getHeroTierDef(level: number): HeroAscensionTierDef {
+  return HERO_ASCENSION_TIERS[getHeroAscensionTier(level)];
+}
 
 export const HERO_FACTION_MAP: Record<HeroId, HeroFaction> = {
   basic: 'basic',
@@ -541,7 +629,7 @@ export function migrateSaveWithReport(raw: unknown, nowMs = 0): SaveMigrationRep
       if (hCfg) {
         const safeEnd = Math.min(rawHeroLv, 200);
         for (let lv = MAX_HERO_LEVEL; lv < safeEnd; lv++) {
-          refundedCoins += Math.round(hCfg.baseUpgradeCost * Math.pow(hCfg.upgradeCostGrowth, lv - 1));
+          refundedCoins += calcHeroUpgradeCostForLevel(hCfg.baseUpgradeCost, lv);
         }
         clampedItems.push(`${hCfg.name} ★${rawHeroLv}→★${MAX_HERO_LEVEL}`);
       }
@@ -746,6 +834,39 @@ export function getUpgradeCost(save: Readonly<SaveSnapshot>, id: UpgradeId): num
   return Math.round(cfg.baseCost * Math.pow(cfg.costGrowth, lv - 1));
 }
 
+/**
+ * v5.2 防膨胀分段英雄升星与十级突破费用曲线（锚定 S1..S300 通关金币收益）：
+ * - Lv.1→9  (0阶): 1.24^(lv-1)
+ * - Lv.10→11 (一阶突破): cost(9) * 1.45
+ * - Lv.11→19 (1阶): cost(10) * 1.16^(lv-11)
+ * - Lv.20→21 (二阶突破): cost(19) * 1.50
+ * - Lv.21→29 (2阶): cost(20) * 1.13^(lv-21)
+ * - Lv.30→31 (三阶突破): cost(29) * 1.50
+ * - Lv.31→39 (3阶): cost(30) * 1.11^(lv-31)
+ */
+export function calcHeroUpgradeCostForLevel(baseUpgradeCost: number, currentLevel: number): number {
+  const lv = Math.max(1, Math.floor(currentLevel || 1));
+  if (lv <= 9) {
+    return Math.round(baseUpgradeCost * Math.pow(1.24, lv - 1));
+  }
+  const c9 = baseUpgradeCost * Math.pow(1.24, 8);
+  const c10 = c9 * 1.45; // Lv.10 -> 11 一阶突破费用
+  if (lv === 10) return Math.round(c10);
+  if (lv <= 19) {
+    return Math.round(c10 * Math.pow(1.16, lv - 10));
+  }
+  const c19 = c10 * Math.pow(1.16, 9);
+  const c20 = c19 * 1.5; // Lv.20 -> 21 二阶突破费用
+  if (lv === 20) return Math.round(c20);
+  if (lv <= 29) {
+    return Math.round(c20 * Math.pow(1.13, lv - 20));
+  }
+  const c29 = c20 * Math.pow(1.13, 9);
+  const c30 = c29 * 1.5; // Lv.30 -> 31 三阶突破费用
+  if (lv === 30) return Math.round(c30);
+  return Math.round(c30 * Math.pow(1.11, lv - 30));
+}
+
 export function getHeroCost(save: Readonly<SaveSnapshot>, heroId: HeroId): number {
   const cfg = ConfigRegistry.bundle.heroes[heroId];
   if (!cfg) return 0;
@@ -755,7 +876,115 @@ export function getHeroCost(save: Readonly<SaveSnapshot>, heroId: HeroId): numbe
   }
   const lv = Math.max(1, hs.level || 1);
   if (lv >= MAX_HERO_LEVEL) return 0;
-  return Math.round(cfg.baseUpgradeCost * Math.pow(cfg.upgradeCostGrowth, lv - 1));
+  return calcHeroUpgradeCostForLevel(cfg.baseUpgradeCost, lv);
+}
+
+export function canUpgradeHero(
+  save: Readonly<SaveSnapshot>,
+  heroId: HeroId
+): {
+  ok: boolean;
+  reason?: 'locked' | 'max_level' | 'stage_locked' | 'insufficient_coins';
+  level: number;
+  nextLevel: number;
+  isBreakthrough: boolean;
+  nextTier: HeroAscensionTier;
+  reqStage: number;
+  cost: number;
+} {
+  const hs = save.heroes[heroId];
+  const lv = Math.max(1, hs?.level || 1);
+  const curTier = getHeroAscensionTier(lv);
+  if (!hs?.unlocked) {
+    return {
+      ok: false,
+      reason: 'locked',
+      level: lv,
+      nextLevel: lv,
+      isBreakthrough: false,
+      nextTier: curTier,
+      reqStage: 0,
+      cost: 0
+    };
+  }
+  if (lv >= MAX_HERO_LEVEL) {
+    return {
+      ok: false,
+      reason: 'max_level',
+      level: lv,
+      nextLevel: lv,
+      isBreakthrough: false,
+      nextTier: 3,
+      reqStage: 0,
+      cost: 0
+    };
+  }
+  const nextLv = lv + 1;
+  const nextTier = getHeroAscensionTier(nextLv);
+  const isBreakthrough = nextTier > curTier;
+  const reqStage = isBreakthrough ? HERO_ASCENSION_TIERS[nextTier].reqClearStage : 0;
+  const cost = getHeroCost(save, heroId);
+  if (isBreakthrough && reqStage > 0) {
+    const clearedReq = save.unlockedStage > reqStage || Boolean(save.clearedStages?.[reqStage]);
+    if (!clearedReq) {
+      return {
+        ok: false,
+        reason: 'stage_locked',
+        level: lv,
+        nextLevel: nextLv,
+        isBreakthrough: true,
+        nextTier,
+        reqStage,
+        cost
+      };
+    }
+  }
+  if (save.coins < cost) {
+    return {
+      ok: false,
+      reason: 'insufficient_coins',
+      level: lv,
+      nextLevel: nextLv,
+      isBreakthrough,
+      nextTier,
+      reqStage,
+      cost
+    };
+  }
+  return {
+    ok: true,
+    level: lv,
+    nextLevel: nextLv,
+    isBreakthrough,
+    nextTier,
+    reqStage,
+    cost
+  };
+}
+
+export function upgradeHeroLevel(
+  save: SaveSnapshot,
+  heroId: HeroId
+): { ok: boolean; prevLevel: number; newLevel: number; didBreakthrough: boolean; newTier: HeroAscensionTier } {
+  const chk = canUpgradeHero(save, heroId);
+  if (!chk.ok) {
+    return {
+      ok: false,
+      prevLevel: chk.level,
+      newLevel: chk.level,
+      didBreakthrough: false,
+      newTier: getHeroAscensionTier(chk.level)
+    };
+  }
+  save.coins -= chk.cost;
+  save.heroes[heroId].level = chk.nextLevel;
+  return {
+    ok: true,
+    prevLevel: chk.level,
+    newLevel: chk.nextLevel,
+    didBreakthrough: chk.isBreakthrough,
+    newTier: chk.nextTier
+  };
 }
 
 export function getBaseDamage(save: Readonly<SaveSnapshot>): number {
@@ -766,11 +995,27 @@ export function getMetaFireRateMult(save: Readonly<SaveSnapshot>): number {
   return evalUpgradeFormula(ConfigRegistry.bundle.upgrades.rate, save.upgrades.rate || 1);
 }
 
-export function getHeroDamageMult(save: Readonly<SaveSnapshot>, heroId: HeroId): number {
+/**
+ * v5.2 防膨胀分段成长 + 十级突破爆发倍率公式：
+ * - Lv.10 ≈ 1.56x / Lv.11 突破跃升 ≈ 1.72x
+ * - Lv.20 ≈ 2.19x（精准对齐旧版 Lv.15，确保一/二卷零膨胀）
+ * - Lv.30 ≈ 2.77x / Lv.31 突破跃升 ≈ 2.99x
+ * - Lv.40 ≈ 3.33x（温和补齐三卷 S220–S300 毕业战力，绝不失控）
+ */
+export function getHeroDamageMultAtLevel(heroId: HeroId, level: number): number {
   const cfg = ConfigRegistry.bundle.heroes[heroId];
   if (!cfg) return 1.0;
-  const lv = Math.min(MAX_HERO_LEVEL, Math.max(1, save.heroes[heroId]?.level || 1));
-  return cfg.dmgMult * (1 + (lv - 1) * cfg.levelDmgGrowth);
+  const lv = Math.min(MAX_HERO_LEVEL, Math.max(1, Math.floor(level || 1)));
+  const g = cfg.levelDmgGrowth;
+  const s0 = Math.min(9, lv - 1) * (g * 0.85);
+  const s1 = lv >= 11 ? 0.15 + Math.min(9, lv - 11) * (g * 0.45) : 0;
+  const s2 = lv >= 21 ? 0.16 + Math.min(9, lv - 21) * (g * 0.4) : 0;
+  const s3 = lv >= 31 ? 0.2 + Math.min(9, lv - 31) * (g * 0.35) : 0;
+  return cfg.dmgMult * (1 + s0 + s1 + s2 + s3);
+}
+
+export function getHeroDamageMult(save: Readonly<SaveSnapshot>, heroId: HeroId): number {
+  return getHeroDamageMultAtLevel(heroId, save.heroes[heroId]?.level || 1);
 }
 
 /**

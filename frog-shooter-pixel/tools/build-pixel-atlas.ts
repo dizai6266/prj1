@@ -5716,6 +5716,480 @@ function packAtlas(sprites: RawSprite[]): { png: PNG; manifest: PixelAtlasManife
   };
 }
 
+/**
+ * v5.2 20 款奶蛙「一蛙一策」专属像素进阶外显精灵（20 枚独有背饰 asc_back_<id> + 4 枚标志性头饰/阵纹/神格光轮）
+ * 全部采用 1px #181425 像素描边 + 主调色板配色，打包进现有 2048x2048 单张图集（零额外 DrawCall！）
+ */
+function buildHeroAscensionVisuals(): RawSprite[] {
+  const out: RawSprite[] = [];
+  const hex = (h: string): [number, number, number, number] => hexToRgba(h);
+
+  const makeBack = (
+    id: string,
+    drawFn: (
+      sp: RawSprite,
+      setSym: (x: number, y: number, col: string) => void,
+      fillRectSym: (x0: number, y0: number, x1: number, y1: number, col: string) => void,
+      fillEllSym: (cx: number, cy: number, rx: number, ry: number, col: string) => void,
+      lineSym: (x0: number, y0: number, x1: number, y1: number, thick: number, col: string) => void
+    ) => void,
+    w = 60,
+    h = 46
+  ) => {
+    const core = createBlank(`asc_back_${id}`, w, h);
+    const setSym = (x: number, y: number, col: string) => {
+      const ix = Math.round(x);
+      const iy = Math.round(y);
+      const rgba = hex(col);
+      setPx(core, ix, iy, rgba);
+      setPx(core, w - 1 - ix, iy, rgba);
+    };
+    const fillRectSym = (x0: number, y0: number, x1: number, y1: number, col: string) => {
+      for (let y = Math.round(y0); y <= Math.round(y1); y++) {
+        for (let x = Math.round(x0); x <= Math.round(x1); x++) {
+          setSym(x, y, col);
+        }
+      }
+    };
+    const fillEllSym = (cx: number, cy: number, rx: number, ry: number, col: string) => {
+      for (let y = Math.floor(cy - ry); y <= Math.ceil(cy + ry); y++) {
+        for (let x = Math.floor(cx - rx); x <= Math.ceil(cx + rx); x++) {
+          const dx = (x - cx) / Math.max(0.5, rx);
+          const dy = (y - cy) / Math.max(0.5, ry);
+          if (dx * dx + dy * dy <= 1) setSym(x, y, col);
+        }
+      }
+    };
+    const lineSym = (x0: number, y0: number, x1: number, y1: number, thick: number, col: string) => {
+      const steps = Math.max(1, Math.ceil(Math.hypot(x1 - x0, y1 - y0) * 1.5));
+      for (let i = 0; i <= steps; i++) {
+        const t = i / steps;
+        const px = x0 + (x1 - x0) * t;
+        const py = y0 + (y1 - y0) * t;
+        fillEllSym(px, py, thick * 0.5, thick * 0.5, col);
+      }
+    };
+    drawFn(core, setSym, fillRectSym, fillEllSym, lineSym);
+    const wrapped = apply1pxOutline(core, '#181425');
+    wrapped.name = `asc_back_${id}`;
+    out.push(wrapped);
+  };
+
+  // 1. basic: 双联装战术火箭推进背包
+  makeBack('basic', (_sp, _s, rect, ell, line) => {
+    line(18, 18, 28, 22, 4, '#64748B');
+    rect(11, 10, 19, 27, '#94A3B8');
+    rect(12, 11, 17, 25, '#E2E8F0');
+    rect(11, 15, 19, 18, '#F97316');
+    rect(13, 12, 16, 14, '#38BDF8');
+    rect(12, 26, 18, 30, '#475569');
+    ell(15, 34, 4, 5, '#F97316');
+    ell(15, 33, 2.2, 3.2, '#FEF08A');
+  });
+
+  // 2. angel: 六翼炽天使光羽大背饰
+  makeBack('angel', (_sp, _s, _r, ell, line) => {
+    // Upper grand wing
+    line(24, 24, 5, 6, 7, '#FDE047');
+    line(24, 24, 7, 8, 5, '#FFFBEB');
+    // Mid wing
+    line(25, 26, 3, 18, 6, '#FACC15');
+    line(25, 26, 6, 19, 4, '#FFFFFF');
+    // Lower wing
+    line(26, 28, 8, 31, 5, '#FDE047');
+    line(26, 28, 11, 30, 3, '#FEF9C3');
+    ell(12, 10, 4, 2.5, '#FFFFFF');
+    ell(9, 20, 4, 2, '#FFFBEB');
+  });
+
+  // 3. devil: 巨型蝠翼烈焰魔翼
+  makeBack('devil', (_sp, _s, _r, ell, line) => {
+    line(26, 25, 4, 7, 4, '#7F1D1D');
+    line(4, 7, 3, 24, 3, '#991B1B');
+    line(26, 26, 6, 22, 5, '#DC2626');
+    line(26, 28, 11, 32, 4, '#B91C1C');
+    // Webbing fill
+    for (let x = 6; x <= 25; x++) {
+      const topY = Math.round(9 + ((x - 6) / 19) * 14);
+      const botY = Math.round(23 + ((x - 6) / 19) * 7);
+      for (let y = topY; y <= botY; y++) {
+        ell(x, y, 0.8, 0.8, y > botY - 4 ? '#FF4D4F' : '#991B1B');
+      }
+    }
+    line(25, 24, 5, 8, 2.2, '#F97316');
+    line(25, 25, 8, 19, 1.8, '#FACC15');
+  });
+
+  // 4. wukong: 背后齐天大圣双战旗 + 脚下七彩筋斗云
+  makeBack('wukong', (_sp, _s, rect, ell, line) => {
+    // Diagonal golden flagpoles
+    line(26, 30, 7, 4, 2.4, '#F59E0B');
+    // Fluttering scarlet-gold war pennants
+    rect(4, 5, 16, 15, '#DC2626');
+    rect(6, 7, 14, 13, '#EF4444');
+    rect(5, 6, 15, 7, '#FDE047');
+    rect(5, 13, 15, 14, '#FDE047');
+    rect(9, 8, 11, 12, '#FEF08A');
+    // Second lower smaller pennant
+    line(25, 31, 4, 17, 2, '#D97706');
+    rect(3, 16, 13, 23, '#B91C1C');
+    rect(5, 18, 11, 21, '#FACC15');
+    // Fluffy golden Nimbus clouds at bottom
+    ell(14, 37, 8, 5, '#FEF08A');
+    ell(22, 39, 9, 5, '#FFFBEB');
+    ell(8, 38, 6, 4, '#FDE047');
+  });
+
+  // 5. chef: 背后发光双金勺 + 烈焰中华龙环
+  makeBack('chef', (_sp, _s, _r, ell, line) => {
+    // Fiery culinary ring
+    for (let a = 0; a < 36; a++) {
+      const rad = (a / 36) * Math.PI * 2;
+      ell(30 + Math.cos(rad) * 20, 22 + Math.sin(rad) * 16, 2.2, 2.2, a % 2 === 0 ? '#FB923C' : '#FDE047');
+    }
+    // Giant crossed golden ladles
+    line(26, 34, 8, 9, 3.2, '#D97706');
+    line(26, 34, 9, 10, 1.8, '#FDE047');
+    ell(7, 8, 5.5, 4.5, '#F59E0B');
+    ell(7, 7, 3.2, 2.5, '#FEF08A');
+  });
+
+  // 6. agent: 双联黑科技全息无人机光翼
+  makeBack('agent', (_sp, _s, rect, ell, line) => {
+    line(26, 22, 10, 14, 3, '#334155');
+    rect(4, 10, 14, 18, '#1E293B');
+    rect(6, 12, 12, 16, '#475569');
+    // Cyan holo blades
+    line(10, 10, 2, 4, 3.5, '#22D3EE');
+    line(10, 18, 2, 26, 3.5, '#06B6D4');
+    line(10, 14, 1, 14, 2.5, '#A5F3FC');
+    // Red target laser lens
+    ell(8, 14, 2.2, 2.2, '#FF4D4F');
+  });
+
+  // 7. pirate: 船长红披风 + 双门黑珍珠舰炮
+  makeBack('pirate', (_sp, _s, rect, ell, line) => {
+    // Royal crimson cape behind shoulders
+    for (let y = 14; y <= 40; y++) {
+      const spread = Math.round(8 + ((y - 14) / 26) * 11);
+      rect(29 - spread, y, 29, y, y >= 37 ? '#FACC15' : y % 4 === 0 ? '#991B1B' : '#DC2626');
+    }
+    // Twin brass-rimmed broadside cannons
+    rect(4, 18, 18, 26, '#334155');
+    rect(5, 19, 17, 23, '#64748B');
+    rect(4, 17, 7, 27, '#F59E0B');
+    rect(12, 18, 14, 26, '#FACC15');
+    ell(4, 22, 2.2, 3, '#F97316');
+    line(18, 22, 24, 22, 2.5, '#475569');
+  });
+
+  // 8. wizard: 三本悬浮旋转奥术魔导书 + 紫电法环
+  makeBack('wizard', (sp, _s, rect, ell) => {
+    for (let a = 0; a < 32; a++) {
+      const rad = (a / 32) * Math.PI * 2;
+      ell(30 + Math.cos(rad) * 21, 22 + Math.sin(rad) * 16, 1.8, 1.8, a % 2 === 0 ? '#C084FC' : '#38BDF8');
+    }
+    // Flanking floating open spellbooks (symmetrical left/right)
+    rect(4, 15, 15, 26, '#7E22CE');
+    rect(5, 16, 9, 25, '#FEF9C3');
+    rect(10, 16, 14, 25, '#E9D5FF');
+    rect(4, 15, 15, 16, '#FACC15');
+    // Top central grand spellbook
+    for (let y = 3; y <= 13; y++) {
+      for (let x = 23; x <= 36; x++) {
+        setPx(sp, x, y, hex(y === 3 || y === 13 ? '#FACC15' : x === 29 || x === 30 ? '#7E22CE' : '#FEF9C3'));
+      }
+    }
+  });
+
+  // 9. pharaoh: 黄金圣甲虫巨翼 + 太阳神辉
+  makeBack('pharaoh', (_sp, _s, _r, ell, line) => {
+    // 3 tiered Egyptian gold-turquoise feather rows
+    line(25, 22, 3, 10, 5.5, '#D97706');
+    line(25, 22, 4, 11, 3.2, '#FDE047');
+    line(25, 25, 4, 20, 5, '#06B6D4');
+    line(25, 25, 6, 20, 2.8, '#67E8F9');
+    line(25, 28, 8, 29, 4.5, '#EAB308');
+    line(25, 28, 10, 29, 2.4, '#FEF08A');
+    // Top solar scarab gem
+    ell(14, 14, 3, 2, '#22D3EE');
+  });
+
+  // 10. astro: 双喷口星际喷射翼 + 土星光环
+  makeBack('astro', (_sp, _s, rect, ell, line) => {
+    // Tilted Saturn orbital ring sweeping across back
+    for (let i = 0; i < 40; i++) {
+      const ang = (i / 40) * Math.PI * 2;
+      const rx = 30 + Math.cos(ang) * 26;
+      const ry = 24 + Math.sin(ang) * 8 + Math.cos(ang) * 6;
+      if (rx <= 30) ell(rx, ry, 1.8, 1.8, i % 3 === 0 ? '#A5F3FC' : '#C084FC');
+    }
+    // White-cobalt twin space wing boosters
+    line(25, 24, 6, 13, 6, '#E2E8F0');
+    line(25, 24, 8, 14, 3.5, '#38BDF8');
+    rect(8, 18, 14, 28, '#94A3B8');
+    ell(11, 32, 3.5, 4.5, '#22D3EE');
+    ell(11, 31, 2, 2.5, '#FFFFFF');
+  });
+
+  // 11. mecha: 自由高达型六片蓝红光束浮游翼
+  makeBack('mecha', (_sp, _s, _r, _e, line) => {
+    // 3 sharp angled Gundam Hi-MAT funnel blades per side
+    line(26, 23, 2, 4, 4.8, '#1D4ED8');
+    line(26, 23, 3, 5, 2.4, '#38BDF8');
+    line(26, 25, 2, 16, 4.5, '#0F172A');
+    line(26, 25, 3, 16, 2.5, '#F43F5E');
+    line(26, 27, 5, 29, 4.2, '#1E3A8A');
+    line(26, 27, 6, 29, 2.2, '#22D3EE');
+    // Glowing beam tips
+    line(6, 7, 2, 4, 2.2, '#FFFFFF');
+    line(6, 16, 2, 16, 2.2, '#FDA4AF');
+  });
+
+  // 12. caishen: 背后巨型「日进斗金」聚宝盆 + 飞舞金元宝环
+  makeBack('caishen', (_sp, _s, rect, ell) => {
+    // Giant ancient golden coin wheel rim
+    for (let a = 0; a < 36; a++) {
+      const rad = (a / 36) * Math.PI * 2;
+      ell(30 + Math.cos(rad) * 21, 22 + Math.sin(rad) * 17, 2.8, 2.8, '#EAB308');
+      ell(30 + Math.cos(rad) * 21, 22 + Math.sin(rad) * 17, 1.5, 1.5, '#FEF08A');
+    }
+    // Flanking floating golden ingots
+    rect(4, 14, 15, 21, '#F59E0B');
+    rect(6, 15, 13, 19, '#FDE047');
+    ell(9.5, 14, 3.5, 2.5, '#FFFBEB');
+    // Flanking red-gold lucky coins
+    ell(9, 31, 5, 5, '#DC2626');
+    ell(9, 31, 3.2, 3.2, '#FDE047');
+    rect(8, 30, 10, 32, '#991B1B');
+  });
+
+  // 13. kungfu: 金红太极八卦阵 + 双截棍气浪龙影
+  makeBack('kungfu', (sp, _s, _r, ell, line) => {
+    // Bold crimson-gold Bagua martial wheel
+    for (let a = 0; a < 40; a++) {
+      const rad = (a / 40) * Math.PI * 2;
+      const x = Math.round(30 + Math.cos(rad) * 20);
+      const y = Math.round(22 + Math.sin(rad) * 18);
+      setPx(sp, x, y, hex('#F59E0B'));
+      setPx(sp, x, y + 1, hex('#EF4444'));
+    }
+    // Swirling golden chi-dragon arcs flanking shoulders
+    line(24, 32, 6, 18, 5, '#F97316');
+    line(6, 18, 10, 6, 4.5, '#FACC15');
+    line(24, 32, 8, 18, 2.5, '#FEF08A');
+    ell(10, 6, 4, 3, '#FFFBEB');
+  });
+
+  // 14. dj: 悬浮赛博音响墙 + 霓虹均衡器光翼
+  makeBack('dj', (_sp, _s, rect, ell) => {
+    // Twin floating speaker towers
+    rect(4, 12, 16, 33, '#1E1B4B');
+    rect(5, 13, 15, 32, '#312E81');
+    // Subwoofer cones
+    ell(10, 19, 4.5, 4.5, '#0F172A');
+    ell(10, 19, 2.4, 2.4, '#22D3EE');
+    ell(10, 28, 4, 4, '#0F172A');
+    ell(10, 28, 2.2, 2.2, '#F472B6');
+    // Neon equalizer bars shooting up above speaker
+    rect(5, 5, 7, 11, '#22D3EE');
+    rect(9, 2, 11, 11, '#F472B6');
+    rect(13, 7, 15, 11, '#A855F7');
+  });
+
+  // 15. thor: 阿斯加德绯红战袍 + 双雷电光翼
+  makeBack('thor', (_sp, _s, rect, _e, line) => {
+    // Crimson Asgardian cape
+    for (let y = 14; y <= 40; y++) {
+      const spread = Math.round(9 + ((y - 14) / 26) * 10);
+      rect(29 - spread, y, 29, y, y % 5 === 0 ? '#991B1B' : '#DC2626');
+    }
+    // Twin crackling lightning wings shooting upward
+    line(24, 20, 12, 12, 4.2, '#38BDF8');
+    line(12, 12, 16, 8, 3.8, '#E0F2FE');
+    line(16, 8, 3, 3, 4.2, '#67E8F9');
+    line(24, 25, 7, 23, 3.8, '#38BDF8');
+    line(7, 23, 2, 17, 3.2, '#FFFFFF');
+  });
+
+  // 16. dino: 燃火霸王龙骨刺背鳍 + 巨型烈焰龙尾
+  makeBack('dino', (sp, _s, _r, ell, line) => {
+    // Twin flaming dorsal spines rising from shoulders
+    line(22, 24, 7, 7, 5.5, '#F97316');
+    line(22, 24, 8, 9, 3.0, '#FEF08A');
+    line(23, 28, 4, 18, 5, '#EF4444');
+    line(23, 28, 6, 19, 2.8, '#FDE047');
+    // Big fiery sweeping dragon tail to the right side (asymmetric flair!)
+    for (let i = 0; i <= 22; i++) {
+      const t = i / 22;
+      const tx = Math.round(32 + t * 24);
+      const ty = Math.round(35 - Math.sin(t * Math.PI * 0.85) * 10);
+      const r = Math.max(2, Math.round(5.5 * (1 - t * 0.6)));
+      for (let dy = -r; dy <= r; dy++) {
+        for (let dx = -r; dx <= r; dx++) {
+          if (dx * dx + dy * dy <= r * r) {
+            setPx(sp, tx + dx, ty + dy, hex(t > 0.72 ? '#FEF08A' : dy < 0 ? '#FB923C' : '#DC2626'));
+          }
+        }
+      }
+    }
+    ell(10, 34, 4, 3, '#EF4444');
+  });
+
+  // 17. neko_astro: 粉蓝星云猫耳光环 + 双星尾
+  makeBack('neko_astro', (_sp, _s, _r, ell, line) => {
+    // Giant pastel pink-cyan circular nebula halo
+    for (let a = 0; a < 40; a++) {
+      const rad = (a / 40) * Math.PI * 2;
+      ell(30 + Math.cos(rad) * 20, 23 + Math.sin(rad) * 16, 2.3, 2.3, a % 2 === 0 ? '#F472B6' : '#67E8F9');
+    }
+    // Giant glowing cat ears atop the halo!
+    line(18, 12, 10, 3, 4.5, '#F472B6');
+    line(10, 3, 12, 16, 4.0, '#F472B6');
+    line(16, 12, 11, 6, 2.5, '#FBCFE8');
+    // Twin starry cat tails curling at bottom
+    line(24, 34, 6, 36, 4, '#F472B6');
+    line(6, 36, 3, 28, 3.5, '#A5F3FC');
+    ell(3, 27, 3, 3, '#FEF08A');
+  });
+
+  // 18. reaper: 撕裂幽冥黑紫骨翼 + 悬浮魂火
+  makeBack('reaper', (_sp, _s, _r, ell, line) => {
+    // Skeletal bone frame wings
+    line(25, 22, 4, 6, 3.5, '#CBD5E1');
+    line(4, 6, 2, 18, 2.8, '#94A3B8');
+    // Tattered dark-violet spectral plumes hanging down
+    line(24, 24, 6, 15, 5, '#581C87');
+    line(22, 26, 4, 25, 4.5, '#7E22CE');
+    line(20, 29, 9, 35, 4, '#6B21A8');
+    line(16, 22, 6, 14, 2.2, '#C084FC');
+    // Floating cyan soul lantern wisp near wingtip
+    ell(7, 34, 3.5, 4.5, '#22D3EE');
+    ell(7, 33, 2, 2.5, '#ECFEFF');
+  });
+
+  // 19. abyss_dragon: 巨型黑金翠玉真龙双翼 + 盘龙尾
+  makeBack('abyss_dragon', (_sp, _s, _r, ell, line) => {
+    // Armored obsidian-gold dragon wing bones
+    line(26, 25, 3, 4, 4.5, '#1E293B');
+    line(26, 25, 4, 5, 2.2, '#FACC15');
+    // Emerald jade glowing wing membrane
+    for (let x = 5; x <= 25; x++) {
+      const topY = Math.round(7 + ((x - 5) / 20) * 16);
+      const botY = Math.round(25 + ((x - 5) / 20) * 8);
+      for (let y = topY; y <= botY; y++) {
+        ell(x, y, 0.9, 0.9, y > botY - 4 ? '#34D399' : '#065F46');
+      }
+    }
+    line(25, 26, 4, 18, 2.5, '#F59E0B');
+    line(25, 28, 9, 32, 2.5, '#10B981');
+    ell(12, 19, 3, 2, '#A7F3D0');
+  });
+
+  // 20. cosmos_god: 神圣星云银河大光翼 + 星宿环
+  makeBack('cosmos_god', (_sp, _s, _r, ell, line) => {
+    // Divine outer galaxy ring
+    for (let a = 0; a < 44; a++) {
+      const rad = (a / 44) * Math.PI * 2;
+      ell(30 + Math.cos(rad) * 24, 22 + Math.sin(rad) * 18, 2.2, 2.2, a % 3 === 0 ? '#FEF08A' : a % 3 === 1 ? '#38BDF8' : '#E879F9');
+    }
+    // 4 luminous cosmic-nebula wings
+    line(25, 22, 2, 5, 6, '#818CF8');
+    line(25, 22, 4, 7, 3.5, '#FEF08A');
+    line(25, 26, 2, 22, 5.5, '#C084FC');
+    line(25, 26, 5, 22, 3.0, '#FFFFFF');
+    line(25, 30, 8, 36, 4.5, '#38BDF8');
+    // Constellation star nodes
+    ell(8, 10, 2.2, 2.2, '#FFFFFF');
+    ell(7, 23, 2.2, 2.2, '#FEF08A');
+  });
+
+  // ==================== 4 Bespoke Tier-1 / Tier-3 Accent Sprites ====================
+
+  // A) asc_head_bandana (28x12): 热血红头带 + 飘带（原皮 / 功夫蛙 一阶！）
+  const bandCore = createBlank('asc_head_bandana', 28, 12);
+  for (let x = 5; x <= 22; x++) {
+    for (let y = 3; y <= 6; y++) {
+      setPx(bandCore, x, y, hex(y === 4 ? '#FF4D4F' : '#DC2626'));
+    }
+  }
+  // Golden center emblem + fluttering right ribbon tails
+  for (let x = 12; x <= 15; x++) setPx(bandCore, x, 4, hex('#FDE047'));
+  for (let i = 0; i < 6; i++) {
+    setPx(bandCore, 22 + i, 4 + Math.floor(i * 0.5), hex('#EF4444'));
+    setPx(bandCore, 22 + i, 5 + Math.floor(i * 0.5), hex('#DC2626'));
+    setPx(bandCore, 21 + i, 7 + Math.floor(i * 0.6), hex('#B91C1C'));
+  }
+  const bandOut = apply1pxOutline(bandCore, '#181425');
+  bandOut.name = 'asc_head_bandana';
+  out.push(bandOut);
+
+  // B) asc_head_pheasant (46x24): 齐天大圣紫金冠双雉鸡尾长翎（悟空 一阶！）
+  const pheasCore = createBlank('asc_head_pheasant', 46, 24);
+  for (let side of [-1, 1]) {
+    for (let i = 0; i <= 20; i++) {
+      const t = i / 20;
+      const px = Math.round(23 + side * (3 + t * 18));
+      const py = Math.round(18 - Math.sin(t * Math.PI * 0.85) * 14 - t * 2);
+      const col = i % 3 === 0 ? '#FDE047' : i % 3 === 1 ? '#F97316' : '#DC2626';
+      setPx(pheasCore, px, py, hex(col));
+      setPx(pheasCore, px, py + 1, hex(col));
+      if (t > 0.75) setPx(pheasCore, px, py - 1, hex('#FFFBEB'));
+    }
+  }
+  // Golden headband crown gem
+  for (let x = 19; x <= 26; x++) {
+    setPx(pheasCore, x, 18, hex('#FDE047'));
+    setPx(pheasCore, x, 19, hex('#D97706'));
+  }
+  setPx(pheasCore, 22, 17, hex('#FF4D4F'));
+  setPx(pheasCore, 23, 17, hex('#FF4D4F'));
+  const pheasOut = apply1pxOutline(pheasCore, '#181425');
+  pheasOut.name = 'asc_head_pheasant';
+  out.push(pheasOut);
+
+  // C) asc_aura_sigil (48x20): 1/2/3阶足底发光神纹法阵（白色高光，运行时按英雄主题色着色）
+  const sigil = createBlank('asc_aura_sigil', 48, 20);
+  for (let y = 0; y < 20; y++) {
+    for (let x = 0; x < 48; x++) {
+      const nx = (x - 23.5) / 21.5;
+      const ny = (y - 9.5) / 7.8;
+      const r = Math.hypot(nx, ny);
+      const ang = Math.atan2(ny, nx);
+      const isOuter = Math.abs(r - 0.92) < 0.09;
+      const isInner = Math.abs(r - 0.6) < 0.08;
+      const isRune = r > 0.62 && r < 0.88 && Math.abs(Math.sin(ang * 6)) > 0.86;
+      if (isOuter || isInner) setPx(sigil, x, y, [255, 255, 255, 235]);
+      else if (isRune) setPx(sigil, x, y, [255, 255, 255, 190]);
+      else if (r < 0.52) setPx(sigil, x, y, [255, 255, 255, 42]);
+    }
+  }
+  out.push(sigil);
+
+  // D) asc_god_wheel (54x54): 三阶「五重战神」背后悬浮六芒神格光轮（白色高光，运行时按主题色着色）
+  const wheel = createBlank('asc_god_wheel', 54, 54);
+  for (let y = 0; y < 54; y++) {
+    for (let x = 0; x < 54; x++) {
+      const dx = x - 26.5;
+      const dy = y - 26.5;
+      const r = Math.hypot(dx, dy);
+      const ang = Math.atan2(dy, dx);
+      if (Math.abs(r - 22.5) < 1.8) {
+        setPx(wheel, x, y, [255, 255, 255, 240]);
+      } else if (Math.abs(r - 16.5) < 1.2) {
+        setPx(wheel, x, y, [255, 255, 255, 165]);
+      } else if (r >= 16 && r <= 24 && Math.abs(Math.cos(ang * 3)) > 0.94) {
+        setPx(wheel, x, y, [255, 255, 255, 250]);
+      } else if (r >= 22 && r <= 26.2 && Math.abs(Math.cos(ang * 6)) > 0.93) {
+        setPx(wheel, x, y, [255, 255, 255, 230]);
+      }
+    }
+  }
+  out.push(wheel);
+
+  return out;
+}
+
 function main() {
   const root = process.cwd();
   const rawDir = path.join(root, 'raw-art');
@@ -5765,6 +6239,7 @@ function main() {
   allSprites.push(...buildPropsAndUi());
   allSprites.push(...buildEvolvingTierIcons());
   allSprites.push(...buildPixelUiIcons());
+  allSprites.push(...buildHeroAscensionVisuals());
   allSprites.push(...buildPixelBitmapFont());
   allSprites.push(...buildRoadTiles());
 
