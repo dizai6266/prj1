@@ -34,7 +34,8 @@ export type AdPlacement =
   | 'lobby_free_coins'
   | 'pre_run_airdrop'
   | 'near_miss_revive'
-  | 'triple_settle_coins';
+  | 'triple_settle_coins'
+  | 'hero_unlock';
 
 export type SfxKind =
   | 'shoot'

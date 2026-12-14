@@ -1,5 +1,10 @@
 import { z } from 'zod';
 
+export const MAX_CAMPAIGN_STAGE = 300;
+export const MAX_CAMPAIGN_CHAPTER = 30;
+export const STAGES_PER_CHAPTER = 10;
+export const CAMPAIGN_VOLUMES = 3;
+
 export const HeroIdSchema = z.enum([
   'basic',
   'angel',
@@ -11,9 +16,27 @@ export const HeroIdSchema = z.enum([
   'wizard',
   'pharaoh',
   'astro',
-  'mecha'
+  'mecha',
+  // v5.0 Gold-Buy Heroes (4)
+  'caishen',
+  'kungfu',
+  'dj',
+  'thor',
+  // v5.0 Rewarded-Ad Cumulative Unlock Heroes (3)
+  'dino',
+  'neko_astro',
+  'reaper',
+  // v5.0 Volume 2 (S200) & Volume 3 (S300) Milestone Purify Heroes (2)
+  'abyss_dragon',
+  'cosmos_god'
 ]);
 export type HeroId = z.infer<typeof HeroIdSchema>;
+
+export const HeroUnlockModeSchema = z.enum(['default', 'purify', 'gold', 'ad', 'milestone']);
+export type HeroUnlockMode = z.infer<typeof HeroUnlockModeSchema>;
+
+export const HeroFactionSchema = z.enum(['basic', 'arcane', 'kungfu', 'cyber', 'omni']);
+export type HeroFaction = z.infer<typeof HeroFactionSchema>;
 
 export const MonsterIdSchema = z.enum([
   'slime',
@@ -54,9 +77,26 @@ export const BossIdSchema = z.enum([
   'dark_wizard',
   'dark_pharaoh',
   'dark_astro',
-  'dark_mecha'
+  'dark_mecha',
+  // v5.0 Volume 2 (S200) & Volume 3 (S300) Apex Overlord Bosses
+  'dark_abyss_dragon',
+  'dark_cosmos_god'
 ]);
 export type BossId = z.infer<typeof BossIdSchema>;
+
+export const BossPhaseMechanicSchema = z.enum([
+  'none',
+  'escort_phalanx',
+  'cross_laser',
+  'meteor_rain',
+  'homing_swarm',
+  'gravity_vortex',
+  'weakness_shield'
+]);
+export type BossPhaseMechanic = z.infer<typeof BossPhaseMechanicSchema>;
+
+export const StageAffixSchema = z.enum(['none', 'frost_wind', 'grav_pulse', 'shadow_rift', 'frenzy_tide']);
+export type StageAffix = z.infer<typeof StageAffixSchema>;
 
 export const BossTierSchema = z.enum(['regular', 'dark_hero']);
 export type BossTier = z.infer<typeof BossTierSchema>;
@@ -111,6 +151,10 @@ export const HeroConfigSchema = z.object({
   roleTag: z.string().min(1),
   colorHex: z.string().regex(/^#[0-9A-Fa-f]{6}$/),
   unlockedByDefault: z.boolean(),
+  unlockMode: HeroUnlockModeSchema.default('purify'),
+  unlockStageReq: z.number().int().min(0).default(0),
+  unlockAdCount: z.number().int().min(0).default(0),
+  faction: HeroFactionSchema.default('basic'),
   unlockCost: z.number().int().min(0),
   baseUpgradeCost: z.number().int().positive(),
   upgradeCostGrowth: z.number().min(1.05).max(3.0),
@@ -159,7 +203,13 @@ export const BossConfigSchema = z.object({
   summonCount: z.number().int().min(1).max(8),
   summonInterval: z.number().min(1.5).max(15),
   attackInterval: z.number().min(0.6).max(10),
-  projSpeed: z.number().min(100).max(600)
+  projSpeed: z.number().min(100).max(600),
+  maxPhases: z.union([z.literal(1), z.literal(2), z.literal(3)]).default(2),
+  phase2HpPct: z.number().min(0.3).max(0.8).default(0.58),
+  phase3HpPct: z.number().min(0.12).max(0.45).default(0.28),
+  phase2Mechanic: BossPhaseMechanicSchema.default('escort_phalanx'),
+  phase3Mechanic: BossPhaseMechanicSchema.default('weakness_shield'),
+  phase3ColorHex: z.string().regex(/^#[0-9A-Fa-f]{6}$/).default('#F59E0B')
 });
 export type BossConfig = z.infer<typeof BossConfigSchema>;
 
@@ -266,6 +316,8 @@ export const StageConfigSchema = z.object({
   bossHp: z.number().positive(),
   summonHp: z.number().positive(),
   themeId: ThemeIdSchema,
+  volumeId: z.union([z.literal(1), z.literal(2), z.literal(3)]).default(1),
+  affix: StageAffixSchema.default('none'),
   events: z.array(TimelineEventSchema).min(1)
 });
 export type StageConfig = z.infer<typeof StageConfigSchema>;
@@ -273,56 +325,10 @@ export type StageConfig = z.infer<typeof StageConfigSchema>;
 export const ConfigBundleSchema = z.object({
   version: z.string(),
   economy: EconomyConfigSchema,
-  heroes: z.object({
-    basic: HeroConfigSchema,
-    angel: HeroConfigSchema,
-    devil: HeroConfigSchema,
-    wukong: HeroConfigSchema,
-    chef: HeroConfigSchema,
-    agent: HeroConfigSchema,
-    pirate: HeroConfigSchema,
-    wizard: HeroConfigSchema,
-    pharaoh: HeroConfigSchema,
-    astro: HeroConfigSchema,
-    mecha: HeroConfigSchema
-  }),
+  heroes: z.record(HeroIdSchema, HeroConfigSchema),
   heroOrder: z.array(HeroIdSchema).min(1),
-  monsters: z.object({
-    slime: MonsterConfigSchema,
-    shroom: MonsterConfigSchema,
-    crab: MonsterConfigSchema,
-    beetle: MonsterConfigSchema,
-    monkey_imp: MonsterConfigSchema,
-    chili_puffer: MonsterConfigSchema,
-    cyber_drone: MonsterConfigSchema,
-    pirate_bandit: MonsterConfigSchema,
-    frost_crystal: MonsterConfigSchema,
-    sand_mummy: MonsterConfigSchema,
-    golden_thief: MonsterConfigSchema,
-    void_cultist: MonsterConfigSchema
-  }),
-  bosses: z.object({
-    mutant_slime: BossConfigSchema,
-    mutant_shroom: BossConfigSchema,
-    mutant_armor: BossConfigSchema,
-    mutant_glutton: BossConfigSchema,
-    mutant_golem: BossConfigSchema,
-    mutant_lava: BossConfigSchema,
-    mutant_anchor: BossConfigSchema,
-    mutant_mummy: BossConfigSchema,
-    mutant_ape: BossConfigSchema,
-    mutant_starship: BossConfigSchema,
-    dark_angel: BossConfigSchema,
-    dark_devil: BossConfigSchema,
-    dark_wukong: BossConfigSchema,
-    dark_chef: BossConfigSchema,
-    dark_agent: BossConfigSchema,
-    dark_pirate: BossConfigSchema,
-    dark_wizard: BossConfigSchema,
-    dark_pharaoh: BossConfigSchema,
-    dark_astro: BossConfigSchema,
-    dark_mecha: BossConfigSchema
-  }),
+  monsters: z.record(MonsterIdSchema, MonsterConfigSchema),
+  bosses: z.record(BossIdSchema, BossConfigSchema),
   upgrades: z.object({
     atk: UpgradeConfigSchema,
     squad: UpgradeConfigSchema,
@@ -350,4 +356,8 @@ export const ConfigBundleSchema = z.object({
     })
   )
 });
-export type ConfigBundle = z.infer<typeof ConfigBundleSchema>;
+export type ConfigBundle = Omit<z.infer<typeof ConfigBundleSchema>, 'heroes' | 'monsters' | 'bosses'> & {
+  heroes: Record<HeroId, HeroConfig>;
+  monsters: Record<MonsterId, MonsterConfig>;
+  bosses: Record<BossId, BossConfig>;
+};

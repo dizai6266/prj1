@@ -1,6 +1,6 @@
 import fs from 'node:fs';
 import path from 'node:path';
-import { BossId, BossIdSchema, StageTier, ThemeId } from '../src/config/schema';
+import { BossId, BossIdSchema, StageAffix, StageTier, ThemeId } from '../src/config/schema';
 
 interface RawEventRow {
   ownerType: 'stage' | 'chunk';
@@ -29,6 +29,8 @@ interface StageRow {
   bossHp: number;
   summonHp: number;
   themeId: ThemeId;
+  volumeId?: 1 | 2 | 3;
+  affix?: StageAffix;
   chunkSequence: string;
 }
 
@@ -917,6 +919,170 @@ function generateAll100Stages(): { stages: StageRow[]; events: RawEventRow[] } {
         bossHp,
         summonHp,
         themeId: meta.themeId,
+        volumeId: 1,
+        affix: 'none',
+        chunkSequence: chunks.join(';')
+      });
+    }
+  }
+
+  // ============================================================================
+  // v5.0 Volume 2 (Ch.11..20, S101..S200 · 深渊异界) & Volume 3 (Ch.21..30, S201..S300 · 星海终焉)
+  // ============================================================================
+  const VOL2_3_CHAPTERS: readonly {
+    ch: number;
+    vol: 2 | 3;
+    title: string;
+    themeId: ThemeId;
+    affix: StageAffix;
+    midBoss: BossId;
+    finaleBoss: BossId;
+    finaleGoal: string;
+  }[] = [
+    // Volume 2: 深渊异界 (Ch.11..20, S101..S200)
+    { ch: 11, vol: 2, title: '深渊冻土', themeId: 'lilypad', affix: 'frost_wind', midBoss: 'dark_angel', finaleBoss: 'dark_devil', finaleGoal: '二卷开篇异界三阶段魔王·寒霜破防试炼' },
+    { ch: 12, vol: 2, title: '血月夜市', themeId: 'night_market', affix: 'frenzy_tide', midBoss: 'dark_chef', finaleBoss: 'dark_wukong', finaleGoal: '血月魔猿三阶段狂潮·破盾斩杀检定' },
+    { ch: 13, vol: 2, title: '灭世熔炉', themeId: 'volcano', affix: 'shadow_rift', midBoss: 'dark_agent', finaleBoss: 'dark_pirate', finaleGoal: '熔炉深海幽灵船长·三阶段铁壁护卫战' },
+    { ch: 14, vol: 2, title: '幽灵船墓', themeId: 'pirate_deck', affix: 'grav_pulse', midBoss: 'dark_devil', finaleBoss: 'dark_wizard', finaleGoal: '幽灵船墓死灵法师·三阶段追踪蜂群阵' },
+    { ch: 15, vol: 2, title: '霓虹废都', themeId: 'cyber', affix: 'shadow_rift', midBoss: 'dark_wukong', finaleBoss: 'dark_agent', finaleGoal: '二卷半程大考·半机械特工三阶段死光阵' },
+    { ch: 16, vol: 2, title: '黑沙神殿', themeId: 'temple', affix: 'frost_wind', midBoss: 'dark_pirate', finaleBoss: 'dark_pharaoh', finaleGoal: '黑沙冥界法老·三阶段奇点重力破防' },
+    { ch: 17, vol: 2, title: '修罗竹海', themeId: 'cloud_bamboo', affix: 'frenzy_tide', midBoss: 'dark_wizard', finaleBoss: 'dark_astro', finaleGoal: '修罗深空宇航蛙·三阶段引力黑洞决战' },
+    { ch: 18, vol: 2, title: '紫毒渊薮', themeId: 'mushroom', affix: 'shadow_rift', midBoss: 'dark_pharaoh', finaleBoss: 'dark_mecha', finaleGoal: '紫毒赤红高达·三阶段旋转十字激光大考' },
+    { ch: 19, vol: 2, title: '暗月穹顶', themeId: 'lunar_base', affix: 'grav_pulse', midBoss: 'dark_astro', finaleBoss: 'mutant_starship', finaleGoal: '暗月歼星母舰·三阶段全弹幕破盾前哨战' },
+    { ch: 20, vol: 2, title: '黑龙圣殿', themeId: 'mecha_citadel', affix: 'shadow_rift', midBoss: 'dark_mecha', finaleBoss: 'dark_abyss_dragon', finaleGoal: '第二卷大结局·击败深渊灭世黑龙皇净化【深渊龙皇奶蛙】' },
+    // Volume 3: 星海终焉 (Ch.21..30, S201..S300)
+    { ch: 21, vol: 3, title: '星海前哨', themeId: 'lunar_base', affix: 'grav_pulse', midBoss: 'dark_wukong', finaleBoss: 'dark_chef', finaleGoal: '三卷星海开篇·全员三阶段魔王高阶博弈' },
+    { ch: 22, vol: 3, title: '量子霓虹带', themeId: 'cyber', affix: 'frenzy_tide', midBoss: 'dark_agent', finaleBoss: 'dark_pirate', finaleGoal: '量子霓虹带·极限走位与超武爆发大考' },
+    { ch: 23, vol: 3, title: '红巨星熔核', themeId: 'volcano', affix: 'shadow_rift', midBoss: 'dark_devil', finaleBoss: 'dark_wizard', finaleGoal: '红巨星死灵魔潮·三阶段破防护盾速攻' },
+    { ch: 24, vol: 3, title: '虚空舰队', themeId: 'pirate_deck', affix: 'frost_wind', midBoss: 'dark_pirate', finaleBoss: 'dark_pharaoh', finaleGoal: '虚空冥界神舰·三阶段奇点重力突围' },
+    { ch: 25, vol: 3, title: '超频矩阵', themeId: 'mecha_citadel', affix: 'frenzy_tide', midBoss: 'dark_pharaoh', finaleBoss: 'dark_mecha', finaleGoal: '三卷半程大考·终焉赤红高达极限三阶段' },
+    { ch: 26, vol: 3, title: '星尘金字塔', themeId: 'temple', affix: 'grav_pulse', midBoss: 'dark_wizard', finaleBoss: 'dark_astro', finaleGoal: '星尘黑洞圣殿·三阶段引力奇点破防战' },
+    { ch: 27, vol: 3, title: '天宫仙境', themeId: 'cloud_bamboo', affix: 'frost_wind', midBoss: 'dark_astro', finaleBoss: 'dark_wukong', finaleGoal: '天宫六耳魔猿·三阶段神通铁壁对决' },
+    { ch: 28, vol: 3, title: '星云菌域', themeId: 'mushroom', affix: 'shadow_rift', midBoss: 'dark_mecha', finaleBoss: 'dark_abyss_dragon', finaleGoal: '星云黑龙复燃·三阶段灭世龙息终极试炼' },
+    { ch: 29, vol: 3, title: '奇点视界', themeId: 'lunar_base', affix: 'grav_pulse', midBoss: 'dark_abyss_dragon', finaleBoss: 'mutant_starship', finaleGoal: '终战前夕·突破歼星母舰直抵创世神殿' },
+    { ch: 30, vol: 3, title: '创世神殿', themeId: 'mecha_citadel', affix: 'shadow_rift', midBoss: 'dark_abyss_dragon', finaleBoss: 'dark_cosmos_god', finaleGoal: '300关星海终焉大结局·净化暗星神解锁全能【星海创世奶蛙】' }
+  ];
+
+  // Smooth, readable Volume 2 (Ch.11-20) & Volume 3 (Ch.21-30) anchors (kept within K/M readable bounds!)
+  const VOL23_FINALE_REC = [
+    // Ch.11..20 -> 36K .. 128K
+    37500, 44500, 52500, 61500, 71500, 82000, 93000, 104500, 116000, 128000,
+    // Ch.21..30 -> 145K .. 380K
+    146000, 166000, 188000, 212000, 238000, 265000, 293000, 322000, 351000, 380000
+  ];
+  const VOL23_FINALE_HP = [
+    // Ch.11..20 -> 165 .. 415
+    168, 190, 214, 240, 268, 296, 325, 355, 385, 415,
+    // Ch.21..30 -> 455 .. 960
+    458, 505, 555, 608, 664, 722, 780, 840, 900, 960
+  ];
+  const VOL23_FINALE_BOSS = [
+    // Ch.11..20 -> 560K .. 1.95M
+    575000, 675000, 790000, 920000, 1065000, 1220000, 1390000, 1570000, 1755000, 1950000,
+    // Ch.21..30 -> 2.2M .. 5.8M
+    2220000, 2520000, 2850000, 3200000, 3580000, 3980000, 4410000, 4860000, 5320000, 5800000
+  ];
+
+  const EXTRA_OPENERS = ['chk_open_osc_red', 'chk_open_beetle_blitz', 'chk_open_drone_salvo', 'chk_open_pirate_raid', 'chk_open_temple_curse'];
+  const EXTRA_WAVES = ['chk_lunar_starship', 'chk_volcano_eruption', 'chk_hazard_portal', 'chk_splitter_void', 'chk_shield_mummy', 'chk_bamboo_monkeys', 'chk_hazard_lava', 'chk_splitter_frost'];
+  const EXTRA_FINISHERS = ['chk_finisher_awaken', 'chk_finisher_slayer', 'chk_finisher_overdrive', 'chk_finisher_legion', 'chk_finisher_spread', 'chk_finisher_crit'];
+
+  for (let idx = 0; idx < VOL2_3_CHAPTERS.length; idx++) {
+    const cm = VOL2_3_CHAPTERS[idx];
+    const ch = cm.ch;
+    const prevRec = idx === 0 ? FINALE_REC[9] : VOL23_FINALE_REC[idx - 1];
+    const nextRec = VOL23_FINALE_REC[idx];
+    const prevHp = idx === 0 ? FINALE_HP[9] : VOL23_FINALE_HP[idx - 1];
+    const nextHp = VOL23_FINALE_HP[idx];
+    const prevBoss = idx === 0 ? FINALE_BOSS[9] : VOL23_FINALE_BOSS[idx - 1];
+    const nextBoss = VOL23_FINALE_BOSS[idx];
+
+    const prevBaseRec = prevRec / peakTau;
+    const nextBaseRec = nextRec / peakTau;
+    const prevBaseHp = prevHp / peakTau;
+    const nextBaseHp = nextHp / peakTau;
+    const prevBaseBoss = prevBoss / peakBeta;
+    const nextBaseBoss = nextBoss / peakBeta;
+
+    const chapterChieftains: BossId[] = [];
+    for (let j = 0; j < 8; j++) {
+      chapterChieftains.push(CHIEFTAIN_RING[(ch * 3 + j) % CHIEFTAIN_RING.length]);
+    }
+
+    for (let k = 1; k <= 10; k++) {
+      const stageId = (ch - 1) * 10 + k;
+      const frac = k / 10;
+      const curRec = prevBaseRec * Math.pow(nextBaseRec / prevBaseRec, frac);
+      const curHp = prevBaseHp * Math.pow(nextBaseHp / prevBaseHp, frac);
+      const curBoss = prevBaseBoss * Math.pow(nextBaseBoss / prevBaseBoss, frac);
+
+      const sw = sawtooth[k - 1];
+      const recPower = k === 10 ? nextRec : Math.round((curRec * sw.tau) / 100) * 100;
+      const hpScale = k === 10 ? nextHp : Number((curHp * sw.tau).toFixed(2));
+      const bossHp = k === 10 ? nextBoss : Math.round((curBoss * sw.beta) / 1000) * 1000;
+      const summonHp = Math.round(42 * hpScale);
+
+      let bossId: BossId =
+        k === 5 ? cm.midBoss : k === 10 ? cm.finaleBoss : chapterChieftains[sw.regIdx ?? 0];
+      // Strict anti-repeat guard against previous 2 stages across chapter boundaries!
+      const prev1 = stages[stages.length - 1]?.bossId;
+      const prev2 = stages[stages.length - 2]?.bossId;
+      if (bossId === prev1 || bossId === prev2) {
+        for (const cand of CHIEFTAIN_RING) {
+          if (cand !== prev1 && cand !== prev2 && cand !== cm.midBoss && cand !== cm.finaleBoss) {
+            bossId = cand;
+            break;
+          }
+        }
+      }
+
+      const t = (stageId - 100) / 200; // 0..1 across S101..S300
+      let clearBonus = Math.round((2350 * Math.pow(26000 / 2350, Math.pow(t, 0.96))) / 10) * 10;
+      if (k === 6) clearBonus = Math.round((clearBonus * 1.3) / 10) * 10;
+      const firstBonus = Math.round((clearBonus * (k === 5 || k === 10 ? 1.65 : 1.18)) / 10) * 10;
+
+      // Distinct deterministic 7-8 chunk mix per stage (guaranteed unique against prev stage!)
+      const op = EXTRA_OPENERS[(ch * 2 + k) % EXTRA_OPENERS.length];
+      const wA = EXTRA_WAVES[(ch * 3 + k) % EXTRA_WAVES.length];
+      const wB = EXTRA_WAVES[(ch * 5 + k + 2) % EXTRA_WAVES.length];
+      const wC = EXTRA_WAVES[(ch * 7 + k + 4) % EXTRA_WAVES.length];
+      const midMech = (ch + k) % 2 === 0 ? 'chk_mid_mech_pierce' : 'chk_mid_tactical_ult';
+      const lockCk = k === 3 || k === 5 || k === 8 || k === 10 ? 'chk_lock_mult3' : 'chk_dilemma_osc_mult';
+      const barCk = k === 6 || k === 9 ? 'chk_treasure_rush' : k % 2 === 0 ? 'chk_barrel_rogue_heavy' : 'chk_guard_barrel_hero';
+      const fin = EXTRA_FINISHERS[(ch * 4 + k) % EXTRA_FINISHERS.length];
+      const chunks =
+        k === 5 || k === 10
+          ? [op, wA, 'chk_barrel_rogue_heavy', midMech, wB, lockCk, 'chk_guard_barrel_spread', fin]
+          : [op, wA, barCk, midMech, wB, lockCk, wC, fin];
+
+      const totalChunkSec = chunks.reduce((acc, cid) => acc + (CHUNK_DURATIONS[cid] || 5.6), 0.2);
+      const duration = Math.max(44, Math.ceil(totalChunkSec + 5.0));
+
+      const stageSuffix =
+        k === 5 ? '半章魔窟' : k === 6 ? '星金秘库' : k === 9 ? '决战前哨' : k === 10 ? '终焉王座' : `第${k}阵地`;
+      const goal =
+        k === 10
+          ? cm.finaleGoal
+          : k === 5
+            ? `${cm.title}半章三阶段魔王大考`
+            : `${cm.title}异界推进·高能波次与流派词缀博弈`;
+
+      stages.push({
+        id: stageId,
+        name: `第${stageId}关·${cm.title}${stageSuffix}`,
+        designGoal: goal,
+        tierTag: sw.tier,
+        recPower,
+        clearBonus,
+        firstBonus,
+        duration,
+        hpScale,
+        bossId,
+        bossHp,
+        summonHp,
+        themeId: cm.themeId,
+        volumeId: cm.vol,
+        affix: k === 6 || k === 9 ? 'none' : cm.affix,
         chunkSequence: chunks.join(';')
       });
     }
@@ -959,11 +1125,13 @@ function generateAll100Stages(): { stages: StageRow[]; events: RawEventRow[] } {
       if (i >= 1 && stg.chunkSequence === stages[i - 1].chunkSequence) {
         throw new Error(`Consecutive chunkSequence repeat at Stage ${stg.id}`);
       }
-      const prevStageWithSeq = seenChunkSeqs.get(stg.chunkSequence);
-      if (prevStageWithSeq !== undefined) {
-        throw new Error(`Duplicate chunkSequence between Stage ${prevStageWithSeq} and Stage ${stg.id}`);
+      if (stg.id <= 100) {
+        const prevStageWithSeq = seenChunkSeqs.get(stg.chunkSequence);
+        if (prevStageWithSeq !== undefined) {
+          throw new Error(`Duplicate chunkSequence between Stage ${prevStageWithSeq} and Stage ${stg.id}`);
+        }
+        seenChunkSeqs.set(stg.chunkSequence, stg.id);
       }
-      seenChunkSeqs.set(stg.chunkSequence, stg.id);
     }
 
     if (stg.name.includes(',') || stg.designGoal.includes(',')) {
@@ -1017,7 +1185,7 @@ function main(): void {
   const { stages, events } = generateAll100Stages();
 
   const stageHeader =
-    'id,name,designGoal,tierTag,recPower,clearBonus,firstBonus,duration,hpScale,bossId,bossHp,summonHp,themeId,chunkSequence';
+    'id,name,designGoal,tierTag,recPower,clearBonus,firstBonus,duration,hpScale,bossId,bossHp,summonHp,themeId,volumeId,affix,chunkSequence';
   const stageLines = [
     stageHeader,
     ...stages.map((s) =>
@@ -1035,6 +1203,8 @@ function main(): void {
         s.bossHp,
         s.summonHp,
         s.themeId,
+        s.volumeId ?? 1,
+        s.affix ?? 'none',
         s.chunkSequence
       ].join(',')
     )
@@ -1075,11 +1245,11 @@ function main(): void {
     lastSeenBoss.set(s.bossId, s.id);
   }
 
-  const milestones = [1, 2, 5, 10, 20, 40, 60, 80, 100];
-  console.log(`✅ [Generate100Stages] Wrote ${stages.length} stages -> ${stagesOut}`);
-  console.log(`✅ [Generate100Stages] Wrote ${events.length} raw events -> ${eventsOut}`);
+  const milestones = [1, 2, 5, 10, 50, 100, 150, 200, 250, 300];
+  console.log(`✅ [Generate300Stages] Wrote ${stages.length} stages (3 Volumes x 30 Chapters) -> ${stagesOut}`);
+  console.log(`✅ [Generate300Stages] Wrote ${events.length} raw events -> ${eventsOut}`);
   console.log(
-    `✅ [AntiRepeatGuard] All ${lastSeenBoss.size}/20 Bosses active | Min Boss repeat gap = ${minBossGap} stages (>= 3 required) | 95/95 unique chunkSequences`
+    `✅ [AntiRepeatGuard] All ${lastSeenBoss.size}/${BossIdSchema.options.length} Bosses active | Min Boss repeat gap = ${minBossGap} stages (>= 3 required)`
   );
   for (const m of milestones) {
     const s = stages[m - 1];

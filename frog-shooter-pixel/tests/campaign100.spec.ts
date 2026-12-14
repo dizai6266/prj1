@@ -20,8 +20,10 @@ import { getComboPartnerHint, ROGUE_SKILL_DEFS, ROGUE_SKILL_ORDER } from '../src
 import {
   autoSelectStrongestLineup,
   buildStartingSquad,
+  buyGoldHero,
   calcCombatPower,
   calcDynamicAdBoxCoins,
+  canBuyGoldHero,
   claimFreeSupply,
   claimPatrolRewards,
   computeLineupSynergies,
@@ -29,10 +31,12 @@ import {
   createInitialSave,
   evalBountyResult,
   FREE_SUPPLY_FULL_CHARGES,
+  getAdHeroProgress,
   getBountyChapterTierKey,
   getBountyTierThreshold,
   getFreeSupplyPreview,
   getHeroCost,
+  recordAdHeroWatch,
   getTechSpriteKey,
   getUltimateBossHpCapPct,
   getUltimateLevel,
@@ -61,10 +65,10 @@ import { stepBotDecision } from '../src/sim/BotPolicies';
 describe('v4.0 100-Stage Campaign, Anti-Inflation Math, 20-Boss Variety & Max-Gate Pierce Guards', () => {
   it('validates all 100 stages, de-bloated numbers, enlarged regular bosses, and zero consecutive boss repeats', () => {
     const b = ConfigRegistry.bundle;
-    expect(b.stages.length).toBe(100);
-    expect(Object.keys(b.heroes).length).toBe(11);
+    expect(b.stages.length).toBe(300);
+    expect(Object.keys(b.heroes).length).toBe(20);
     expect(Object.keys(b.monsters).length).toBe(12);
-    expect(Object.keys(b.bosses).length).toBe(20);
+    expect(Object.keys(b.bosses).length).toBe(22);
 
     // Every regular Chieftain Boss must have enlarged collision/visual presence (radius >= 50)
     for (const boss of Object.values(b.bosses)) {
@@ -157,7 +161,7 @@ describe('v4.0 100-Stage Campaign, Anti-Inflation Math, 20-Boss Variety & Max-Ga
 
   it('prevents 3x4 Armory workbench deadlock across 350 crate drops from Chapter 1 to Chapter 10', () => {
     const save = createInitialSave();
-    expect(MAX_EQUIP_LEVEL).toBe(12);
+    expect(MAX_EQUIP_LEVEL).toBe(18);
 
     for (let i = 0; i < 350; i++) {
       const simulatedStage = Math.min(100, 1 + Math.floor((i / 350) * 100));
@@ -242,7 +246,7 @@ describe('v4.0 100-Stage Campaign, Anti-Inflation Math, 20-Boss Variety & Max-Ga
 
   it('enforces strict Wardrobe lock on unobtained Naiwas, zero duplicate icons, 12x Lv.12 anti-deadlock, and Gold Rush farming', () => {
     const save = createInitialSave();
-    expect(MAX_HERO_LEVEL).toBe(10);
+    expect(MAX_HERO_LEVEL).toBe(15);
 
     // 1. Unobtained special Naiwas must return 0 coin-buy cost (strictly locked until Boss Purification!)
     for (const hid of SPECIAL_HERO_IDS) {
@@ -270,11 +274,11 @@ describe('v4.0 100-Stage Campaign, Anti-Inflation Math, 20-Boss Variety & Max-Ga
       expect(manifest.frames[ic], `Missing bespoke icon ${ic} in combat_atlas.json`).toBeDefined();
     }
 
-    // 3. Even 12 cells stuffed with Lv.12 max items never deadlock spawnArmoryItem!
+    // 3. Even 12 cells stuffed with MAX_EQUIP_LEVEL items never deadlock spawnArmoryItem!
     for (let i = 0; i < 12; i++) {
-      save.armory.grid[i] = { uid: 500 + i, slot: 'blaster', level: 12 };
+      save.armory.grid[i] = { uid: 500 + i, slot: 'blaster', level: MAX_EQUIP_LEVEL };
     }
-    save.armory.equipped.blaster = { uid: 499, slot: 'blaster', level: 12 };
+    save.armory.equipped.blaster = { uid: 499, slot: 'blaster', level: MAX_EQUIP_LEVEL };
     const recycled = recycleRedundantGridItems(save.armory);
     expect(recycled.count).toBeGreaterThan(0);
     expect(spawnArmoryItem(save.armory, 12345, 10)).not.toBeNull();
@@ -404,11 +408,11 @@ describe('v4.0 100-Stage Campaign, Anti-Inflation Math, 20-Boss Variety & Max-Ga
     const legacyRaw = {
       ...createInitialSave(),
       coins: 500,
-      upgrades: { atk: 75, squad: 14, rate: 50 },
+      upgrades: { atk: 140, squad: 14, rate: 80 },
       heroes: {
         ...createInitialSave().heroes,
-        basic: { unlocked: true, level: 19 },
-        angel: { unlocked: true, level: 19 }
+        basic: { unlocked: true, level: 22 },
+        angel: { unlocked: true, level: 22 }
       }
     };
     const report = migrateSaveWithReport(legacyRaw, 1_700_000_000_000);
@@ -416,9 +420,9 @@ describe('v4.0 100-Stage Campaign, Anti-Inflation Math, 20-Boss Variety & Max-Ga
     expect(report.save.coins).toBe(500 + report.refundedCoins);
     expect(report.save.heroes.basic.level).toBe(MAX_HERO_LEVEL);
     expect(report.save.heroes.angel.level).toBe(MAX_HERO_LEVEL);
-    expect(report.save.upgrades.atk).toBe(60);
+    expect(report.save.upgrades.atk).toBe(120);
     expect(report.save.upgrades.squad).toBe(10);
-    expect(report.save.upgrades.rate).toBe(40);
+    expect(report.save.upgrades.rate).toBe(65);
     expect(report.clampedItems.length).toBeGreaterThanOrEqual(5);
 
     // 3. Armory tap-to-select & disassemble refunds exact coin value and frees the exact grid slot
@@ -956,5 +960,81 @@ describe('v4.0 100-Stage Campaign, Anti-Inflation Math, 20-Boss Variety & Max-Ga
     expect(world.bossPhaseBannerTimer).toBeGreaterThan(1.5);
     expect(world.bossPhaseBannerText.length).toBeGreaterThan(0);
     expect(world.monsters.filter((m) => m.active).length).toBeGreaterThan(activeMobsBefore);
+  });
+
+  it('enforces v5.0 300-stage 3-volume campaign, 20 heroes (gold/ad/milestone unlocks), omni synergy, and 3-phase Boss Weakness Shield Break', () => {
+    const b = ConfigRegistry.bundle;
+    // 1. 300 stages across 3 Volumes, 20 heroes, 22 bosses, strict anti-repeat across all 300 stages
+    expect(b.stages.length).toBe(300);
+    expect(b.heroOrder.length).toBe(20);
+    expect(Object.keys(b.bosses).length).toBe(22);
+    expect(b.stages[0].volumeId).toBe(1);
+    expect(b.stages[149].volumeId).toBe(2);
+    expect(b.stages[299].volumeId).toBe(3);
+    expect(b.stages[199].bossId).toBe('dark_abyss_dragon');
+    expect(b.stages[299].bossId).toBe('dark_cosmos_god');
+    for (let i = 2; i < b.stages.length; i++) {
+      expect(b.stages[i].bossId).not.toBe(b.stages[i - 1].bossId);
+      expect(b.stages[i].bossId).not.toBe(b.stages[i - 2].bossId);
+    }
+
+    // 2. Multi-channel hero unlocks: Gold direct-buy (stage gate + coin deduction) & Cumulative Rewarded-Ad unlock
+    const save = createInitialSave();
+    expect(canBuyGoldHero(save, 'caishen').reason).toBe('stage_locked');
+    save.unlockedStage = 5;
+    expect(canBuyGoldHero(save, 'caishen').reason).toBe('insufficient_coins');
+    save.coins = 5000;
+    expect(canBuyGoldHero(save, 'caishen').ok).toBe(true);
+    expect(buyGoldHero(save, 'caishen')).toBe(true);
+    expect(save.heroes.caishen.unlocked).toBe(true);
+    expect(save.coins).toBe(5000 - b.heroes.caishen.unlockCost);
+
+    // Cumulative Ad unlock for Dino Naiwa (3 watches -> permanently unlocked)
+    expect(getAdHeroProgress(save, 'dino')).toEqual({ watched: 0, required: 3, unlocked: false });
+    expect(recordAdHeroWatch(save, 'dino').unlockedNow).toBe(false);
+    expect(recordAdHeroWatch(save, 'dino').unlockedNow).toBe(false);
+    const finAd = recordAdHeroWatch(save, 'dino');
+    expect(finAd.unlockedNow).toBe(true);
+    expect(save.heroes.dino.unlocked).toBe(true);
+
+    // 3. Cosmos God Omni Wildcard Synergy adds +1 to arcane, martial, AND cyber simultaneously!
+    save.heroes.cosmos_god.unlocked = true;
+    save.heroes.angel.unlocked = true; // arcane
+    save.heroes.wukong.unlocked = true; // martial
+    save.heroes.mecha.unlocked = true; // cyber
+    save.deployedLineup = ['cosmos_god', 'angel', 'wukong', 'mecha'];
+    const syn = computeLineupSynergies(save);
+    expect(syn.activeBonds.filter((bd) => bd.tier >= 2).length).toBe(3);
+
+    // 4. Data-driven 3-Phase Boss State Machine & Phase-3 Weakness Shield Break -> 3.2s Stun Vulnerability!
+    save.unlockedStage = 200;
+    save.upgrades = { atk: 90, squad: 10, rate: 55 };
+    save.armory.equipped.blaster = { uid: 1, slot: 'blaster', level: 16 };
+    save.armory.equipped.ammo = { uid: 2, slot: 'ammo', level: 16 };
+    save.armory.equipped.charm = { uid: 3, slot: 'charm', level: 16 };
+    save.armory.equipped.ult = { uid: 4, slot: 'ult', level: 16 };
+    const w3 = new CombatWorld();
+    w3.resetRun(200, save, 2026500, false);
+    // Force spawn Stage 200 Grand Boss (dark_abyss_dragon, 3 phases, weakness_shield on Phase 3)
+    w3.time = w3.stage.duration;
+    w3.step(FIXED_DT);
+    expect(w3.boss.active).toBe(true);
+    expect(w3.boss.maxPhases).toBe(3);
+    // Trigger Phase 2
+    (w3 as unknown as { applyBossDamage: (d: number) => void }).applyBossDamage(w3.boss.maxHp * 2);
+    expect(w3.bossPhase).toBe(2);
+    w3.boss.phaseArmorTimer = 0;
+    // Trigger Phase 3 -> activates Weakness Break Shield!
+    (w3 as unknown as { applyBossDamage: (d: number) => void }).applyBossDamage(w3.boss.maxHp * 2);
+    expect(w3.bossPhase).toBe(3);
+    expect(w3.boss.weakShieldHp).toBeGreaterThan(0);
+    w3.boss.phaseArmorTimer = 0;
+    // Shatter the Weakness Break Shield -> triggers 3.2s stun vulnerability (+50% damage)!
+    (w3 as unknown as { applyBossDamage: (d: number, h?: string) => void }).applyBossDamage(
+      w3.boss.weakShieldMaxHp * 2,
+      'abyss_dragon'
+    );
+    expect(w3.boss.weakShieldHp).toBe(0);
+    expect(w3.boss.stunVulnerabilityTimer).toBeGreaterThan(2.5);
   });
 });

@@ -83,12 +83,21 @@ const SQUAD_SLOTS: readonly { x: number; y: number }[] = [
 ];
 
 const HERO_FORMATION_PRIORITY: Record<HeroId, number> = {
+  cosmos_god: 10,
+  abyss_dragon: 9,
   mecha: 8,
+  thor: 8,
+  reaper: 8,
   astro: 7,
   pharaoh: 7,
+  dj: 7,
+  neko_astro: 7,
   pirate: 6,
   agent: 6,
   wizard: 6,
+  caishen: 6,
+  kungfu: 6,
+  dino: 6,
   chef: 5,
   wukong: 5,
   devil: 4,
@@ -256,6 +265,12 @@ export interface BossState {
   demonTier: number;
   phaseArmorTimer: number;
   phaseLocksTriggered: number;
+  /** v5.0 Data-driven 1/2/3 phase Boss state machine & Phase-3 Weakness Break Shield */
+  maxPhases: 1 | 2 | 3;
+  weakShieldHp: number;
+  weakShieldMaxHp: number;
+  weakShieldTimer: number;
+  stunVulnerabilityTimer: number;
 }
 
 export interface BossProjSlot {
@@ -437,7 +452,12 @@ export class CombatWorld {
     bountyPhase: 1,
     demonTier: 1,
     phaseArmorTimer: 0,
-    phaseLocksTriggered: 0
+    phaseLocksTriggered: 0,
+    maxPhases: 2,
+    weakShieldHp: 0,
+    weakShieldMaxHp: 0,
+    weakShieldTimer: 0,
+    stunVulnerabilityTimer: 0
   };
 
   private nextEventIdx = 0;
@@ -744,9 +764,14 @@ export class CombatWorld {
     this.boss.bountyPhase = 1;
     this.boss.phaseArmorTimer = 0;
     this.boss.phaseLocksTriggered = 0;
+    this.boss.maxPhases = 2;
+    this.boss.weakShieldHp = 0;
+    this.boss.weakShieldMaxHp = 0;
+    this.boss.weakShieldTimer = 0;
+    this.boss.stunVulnerabilityTimer = 0;
     this.boss.demonTier = this.isBountyMode
-      ? Math.max(1, Math.min(10, this.stage.id - 9100))
-      : Math.max(1, Math.min(10, Math.ceil(Math.max(1, save.unlockedStage) / 10)));
+      ? Math.max(1, Math.min(30, this.stage.id - 9100))
+      : Math.max(1, Math.min(30, Math.ceil(Math.max(1, save.unlockedStage) / 10)));
 
     const starters = buildStartingSquad(save, hasAdAirdrop);
     for (const hid of starters) {
@@ -817,59 +842,123 @@ export class CombatWorld {
     }
   }
 
-  private applyBossDamage(rawAmount: number): number {
+  private triggerBossPhaseMechanic(
+    mechanic: 'none' | 'escort_phalanx' | 'cross_laser' | 'meteor_rain' | 'homing_swarm' | 'gravity_vortex' | 'weakness_shield',
+    phaseNum: 2 | 3
+  ): string {
+    const bCfg = ConfigRegistry.bundle.bosses[this.boss.bossId];
+    const heavyDmg = phaseNum === 3 ? 3 : 2;
+    const spd = Math.min(380, bCfg.projSpeed * (phaseNum === 3 ? 1.12 : 1.0));
+    switch (mechanic) {
+      case 'escort_phalanx':
+        this.spawnMonster('crab', 0, this.stage.summonHp * 1.35, -36, this.boss.y + 44);
+        this.spawnMonster('crab', 1, this.stage.summonHp * 1.35, 36, this.boss.y + 44);
+        return phaseNum === 3 ? '三阶段铁壁王卫 · 双盾压阵!' : '二阶段觉醒 · 铁壁护卫阵召唤!';
+      case 'cross_laser':
+        this.spawnEnemyHazard('laser_col', this.squadX, 400, 44, 0, heavyDmg, 0.85, 0.36);
+        this.spawnEnemyHazard('laser_row', ROAD_CENTER, Math.max(360, Math.min(PLAYFIELD_H - 120, this.squadY)), 38, 0, heavyDmg, 0.92, 0.34);
+        return phaseNum === 3 ? '三阶段死光扫射 · 十字激光解禁!' : '二阶段觉醒 · 十字激光封锁!';
+      case 'meteor_rain':
+        this.spawnEnemyHazard('meteor_ring', this.squadX, this.squadY, 0, 54, heavyDmg, 0.92, 0.28);
+        this.spawnEnemyHazard('meteor_ring', ROAD_LEFT + 72, 460, 0, 50, heavyDmg, 1.05, 0.28);
+        this.spawnEnemyHazard('meteor_ring', ROAD_RIGHT - 72, 540, 0, 50, heavyDmg, 1.15, 0.28);
+        return phaseNum === 3 ? '三阶段灭世陨星 · 寻找安全缝隙!' : '二阶段觉醒 · 陨石天降轰炸!';
+      case 'homing_swarm':
+        this.fireBossHomingSalvo(this.boss, phaseNum === 3 ? 4 : 3, spd * 0.72, 1);
+        this.spawnMonster(bCfg.summonType, 0, this.stage.summonHp * 1.1, -24, this.boss.y + 42);
+        this.spawnMonster(bCfg.summonType, 1, this.stage.summonHp * 1.1, 24, this.boss.y + 42);
+        return phaseNum === 3 ? '三阶段追魂蜂群 · 全屏导弹追踪!' : '二阶段觉醒 · 追踪蜂群齐射!';
+      case 'gravity_vortex':
+        this.fireBossSpiralCurtain(this.boss, phaseNum === 3 ? 14 : 10, spd * 0.78, 1);
+        this.spawnEnemyHazard('meteor_ring', ROAD_CENTER, 520, 0, 62, heavyDmg, 0.96, 0.3);
+        return phaseNum === 3 ? '三阶段奇点坍缩 · 星环黑洞降临!' : '二阶段觉醒 · 奇点引力风暴!';
+      case 'weakness_shield':
+        this.boss.weakShieldMaxHp = Math.max(200, Math.round(this.boss.maxHp * 0.12));
+        this.boss.weakShieldHp = this.boss.weakShieldMaxHp;
+        this.boss.weakShieldTimer = 6.5;
+        this.spawnMonster(bCfg.summonType, 0, this.stage.summonHp * 1.1, -28, this.boss.y + 42);
+        this.spawnMonster(bCfg.summonType, 1, this.stage.summonHp * 1.1, 28, this.boss.y + 42);
+        return '三阶段终焉破防盾 · 6秒内击碎虚弱魔王!';
+      default:
+        this.spawnMonster(bCfg.summonType, 0, this.stage.summonHp * 1.15, -24, this.boss.y + 42);
+        this.spawnMonster(bCfg.summonType, 1, this.stage.summonHp * 1.15, 24, this.boss.y + 42);
+        return phaseNum === 3 ? '三阶段终焉 · 全弹幕灭世!' : '二阶段觉醒 · 狂暴形态解放!';
+    }
+  }
+
+  private applyBossDamage(rawAmount: number, sourceHero?: HeroId): number {
     if (!this.boss.active || this.boss.hp <= 0 || rawAmount <= 0) return 0;
+    // Vulnerable Stun Bonus (+50% dmg right after breaking Phase-3 Weakness Shield!)
+    const stunMult = this.boss.stunVulnerabilityTimer > 0 ? 1.5 : 1.0;
+    // Reaper Execute Bonus (+45% dmg when Boss HP < 35%!)
+    const execMult = sourceHero === 'reaper' && this.boss.hp < this.boss.maxHp * 0.35 ? 1.45 : 1.0;
     // Commercial Boss Phase-Lock Super-Armor: takes 10% chip damage during enrage roar, and NEVER bypasses phase locks!
-    const effRaw = this.boss.phaseArmorTimer > 0 ? rawAmount * 0.1 : rawAmount;
+    let effRaw = (this.boss.phaseArmorTimer > 0 ? rawAmount * 0.1 : rawAmount) * stunMult * execMult;
+
+    // v5.0 Phase-3 Weakness Shield Absorption: breaking the shield triggers 3.2s Stun Vulnerability (+50% dmg)!
+    if (!this.isBountyMode && this.boss.weakShieldHp > 0 && this.boss.phaseArmorTimer <= 0) {
+      const shieldBreakMult = sourceHero === 'abyss_dragon' ? 1.6 : 1.0;
+      const shHit = Math.min(this.boss.weakShieldHp, effRaw * shieldBreakMult);
+      this.boss.weakShieldHp = Math.max(0, this.boss.weakShieldHp - shHit);
+      if (this.boss.weakShieldHp <= 0) {
+        this.boss.weakShieldTimer = 0;
+        this.boss.stunVulnerabilityTimer = 3.2;
+        this.boss.telegraphTimer = 0;
+        for (const bp of this.bossProjectiles) bp.active = false;
+        this.bossPhaseBannerTimer = 2.0;
+        this.bossPhaseBannerText = '破防虚弱! 3.2秒晕眩 · 全队伤害+50%!';
+        this.events.push('EXPLOSION', this.boss.x, this.boss.y, 165, true, 'abyss_dragon');
+        this.events.push('GATE_UPGRADED', this.boss.x, this.boss.y - 24, 50, true, 'abyss_dragon', '破防虚弱 +50%!');
+      } else {
+        // While shield holds, 35% damage still chips Boss HP cleanly
+        effRaw *= 0.35;
+      }
+    }
+
     let dealt = Math.max(0, Math.min(this.boss.hp, effRaw));
 
-    // Mandatory Phase-Lock Gate (prevents over-geared squads from skipping Phase 2/3 even during active super-armor!)
+    // Mandatory Data-Driven 1/2/3-Phase Lock Gate (prevents over-geared squads from skipping Phase 2 or Phase 3!)
     if (!this.isBountyMode) {
       const bCfg = ConfigRegistry.bundle.bosses[this.boss.bossId];
-      const isDark = bCfg.bossTier === 'dark_hero';
-      const ch = Math.max(1, Math.min(10, Math.ceil((this.stage.id >= 9000 ? this.save.unlockedStage : this.stage.id) / 10)));
-      const hasFirstLock = isDark || this.stage.id >= 2;
-      const hasSecondLock = isDark && ch >= 4;
+      const maxPhases = this.boss.maxPhases;
+      const hasFirstLock = maxPhases >= 2;
+      const hasSecondLock = maxPhases >= 3;
+      const p2Pct = bCfg.phase2HpPct || 0.58;
+      const p3Pct = bCfg.phase3HpPct || 0.28;
       if (this.boss.phaseArmorTimer > 0) {
-        // Active super-armor floor prevents chip damage from skipping the next phase threshold or killing mid-roar
-        const floorPct = this.boss.phaseLocksTriggered === 1 ? 0.45 : 0.18;
+        const floorPct = this.boss.phaseLocksTriggered === 1 ? Math.max(p3Pct + 0.06, 0.38) : 0.14;
         const floorHp = Math.max(1, Math.round(this.boss.maxHp * floorPct));
         if (this.boss.hp - dealt < floorHp) {
           dealt = Math.max(0, this.boss.hp - floorHp);
         }
       } else if (hasFirstLock && this.boss.phaseLocksTriggered === 0) {
-        const lockHp = Math.max(1, Math.round(this.boss.maxHp * 0.55));
+        const lockHp = Math.max(1, Math.round(this.boss.maxHp * p2Pct));
         if (this.boss.hp - dealt <= lockHp) {
           dealt = Math.max(0, this.boss.hp - lockHp);
           this.boss.phaseLocksTriggered = 1;
           this.boss.phaseArmorTimer = 1.15;
           this.boss.enraged = true;
           this.bossPhase = 2;
-          this.bossPhaseBannerTimer = 2.4;
-          this.bossPhaseBannerText = '二阶段觉醒 · 狂暴形态解放!';
           this.boss.attackTimer = 0.22;
-          // Clear old Phase-1 projectiles cleanly for the dramatic Phase-2 transformation beat!
           for (const bp of this.bossProjectiles) bp.active = false;
-          // Summon 2 flank elite escorts on Phase 2 awakening!
-          const bCfg2 = ConfigRegistry.bundle.bosses[this.boss.bossId];
-          this.spawnMonster(bCfg2.summonType, 0, this.stage.summonHp * 1.15, -24, this.boss.y + 42);
-          this.spawnMonster(bCfg2.summonType, 1, this.stage.summonHp * 1.15, 24, this.boss.y + 42);
+          this.bossPhaseBannerTimer = 2.4;
+          this.bossPhaseBannerText = this.triggerBossPhaseMechanic(bCfg.phase2Mechanic, 2);
           this.events.push('BOSS_ENRAGED', this.boss.x, this.boss.y, lockHp);
           this.events.push('AOE_RING', this.boss.x, this.boss.y, 155, true, 'devil');
         }
       } else if (hasSecondLock && this.boss.phaseLocksTriggered === 1) {
-        const lockHp2 = Math.max(1, Math.round(this.boss.maxHp * 0.25));
+        const lockHp2 = Math.max(1, Math.round(this.boss.maxHp * p3Pct));
         if (this.boss.hp - dealt <= lockHp2) {
           dealt = Math.max(0, this.boss.hp - lockHp2);
           this.boss.phaseLocksTriggered = 2;
           this.boss.phaseArmorTimer = 0.95;
           this.bossPhase = 3;
-          this.bossPhaseBannerTimer = 2.4;
-          this.bossPhaseBannerText = '三阶段终焉 · 全弹幕灭世!';
           this.boss.attackTimer = 0.18;
           for (const bp of this.bossProjectiles) bp.active = false;
+          this.bossPhaseBannerTimer = 2.6;
+          this.bossPhaseBannerText = this.triggerBossPhaseMechanic(bCfg.phase3Mechanic, 3);
           this.events.push('BOSS_ENRAGED', this.boss.x, this.boss.y, lockHp2);
-          this.events.push('AOE_RING', this.boss.x, this.boss.y, 175, true, 'mecha');
+          this.events.push('AOE_RING', this.boss.x, this.boss.y, 180, true, 'mecha');
         }
       }
     }
@@ -1374,6 +1463,17 @@ export class CombatWorld {
         case 'mecha':
           volleyEnergy = shotGateEnergy * 1.36;
           break;
+        case 'caishen':
+        case 'kungfu':
+        case 'dj':
+        case 'thor':
+        case 'dino':
+        case 'neko_astro':
+        case 'reaper':
+        case 'abyss_dragon':
+        case 'cosmos_god':
+          volleyEnergy = shotGateEnergy * 1.42;
+          break;
         default: {
           const count = 1 + this.spreadLevel;
           volleyEnergy = shotGateEnergy * Math.pow(count, 0.28);
@@ -1430,6 +1530,15 @@ export class CombatWorld {
           dps += ((hDmg * 1.85 * critFactor) / cfg.fireInterval) * rate;
           break;
         case 'mecha':
+        case 'caishen':
+        case 'kungfu':
+        case 'dj':
+        case 'thor':
+        case 'dino':
+        case 'neko_astro':
+        case 'reaper':
+        case 'abyss_dragon':
+        case 'cosmos_god':
           dps += ((hDmg * Math.max(1, cfg.pellets) * critFactor) / cfg.fireInterval) * rate;
           break;
         default: {
@@ -1988,33 +2097,45 @@ export class CombatWorld {
       this.bossEntryDps = this.estimateSingleTargetDps();
       const bCfg = ConfigRegistry.bundle.bosses[this.stage.bossId];
       const chapter = this.isBountyMode
-        ? Math.max(1, Math.min(10, this.stage.id - 9100))
+        ? Math.max(1, Math.min(30, this.stage.id - 9100))
         : Math.max(
             1,
-            Math.min(10, Math.ceil((this.stage.id >= 9000 ? this.save.unlockedStage : this.stage.id) / 10))
+            Math.min(30, Math.ceil((this.stage.id >= 9000 ? this.save.unlockedStage : this.stage.id) / 10))
           );
       const isDark = bCfg.bossTier === 'dark_hero';
-      // v4.9.1 3x Overlord Boss Buff (combined with 10-frog strict cap -> epic 15-28s bullet-hell Boss duels across all 100 stages!)
+      // v5.0 Calibrated Boss Tank Curve across all 300 stages (Vol.1 Ch.1-10 exact parity, Vol.2-3 crisp 15-28s 3-phase duels!)
       const bossTankBoost = this.isBountyMode
         ? 1.0
         : this.stage.id === 1
           ? 2.05
           : this.stage.id <= 4
             ? 2.85
-            : isDark
-              ? chapter <= 4
-                ? Math.min(4.0, 3.4 + (chapter - 1) * 0.18)
-                : Math.max(2.15, 3.45 - (chapter - 4) * 0.22)
-              : chapter <= 4
-                ? Math.min(3.3, 2.8 + (chapter - 1) * 0.14)
-                : Math.max(1.85, 2.9 - (chapter - 4) * 0.18);
+            : chapter > 10
+              ? isDark
+                ? 2.65
+                : 2.15
+              : isDark
+                ? chapter <= 4
+                  ? Math.min(4.0, 3.4 + (chapter - 1) * 0.18)
+                  : Math.max(2.15, 3.45 - (chapter - 4) * 0.22)
+                : chapter <= 4
+                  ? Math.min(3.3, 2.8 + (chapter - 1) * 0.14)
+                  : Math.max(1.85, 2.9 - (chapter - 4) * 0.18);
       const hp = this.isBountyMode
         ? 999_999_999
         : Math.max(100, Math.round(this.stage.bossHp * this.tuners.bossHpMult * bossTankBoost));
       const baseWeave = bCfg.bossTier === 'dark_hero' ? 96 : 82;
-      const stageBoost = Math.min(20, Math.floor((this.isBountyMode ? this.save.unlockedStage : this.stage.id) * 0.22));
-      const weaveSpd = Math.min(118, baseWeave + stageBoost);
+      const stageBoost = Math.min(26, Math.floor((this.isBountyMode ? this.save.unlockedStage : this.stage.id) * 0.22));
+      const weaveSpd = Math.min(126, baseWeave + stageBoost);
       const targetY = this.isBountyMode ? 148 : 155;
+      // Data-driven Boss Phase Count (1 on S1 tutorial, 2 on early/regular bosses, 3 on Dark Overlords & Vol.2-3 major bosses!)
+      const computedMaxPhases: 1 | 2 | 3 = this.isBountyMode
+        ? 3
+        : this.stage.id === 1
+          ? 1
+          : chapter >= 11 && (this.stage.id % 5 === 0 || isDark)
+            ? 3
+            : bCfg.maxPhases || (isDark && chapter >= 4 ? 3 : 2);
       this.bossEntered = false;
       this.bossMarchY = targetY;
       this.boss.active = true;
@@ -2042,6 +2163,11 @@ export class CombatWorld {
       this.boss.bountyPhase = 1;
       this.boss.phaseArmorTimer = 0;
       this.boss.phaseLocksTriggered = 0;
+      this.boss.maxPhases = computedMaxPhases;
+      this.boss.weakShieldHp = 0;
+      this.boss.weakShieldMaxHp = 0;
+      this.boss.weakShieldTimer = 0;
+      this.boss.stunVulnerabilityTimer = 0;
       this.boss.demonTier = chapter;
       this.events.push('BOSS_WARNING', ROAD_CENTER, targetY, hp);
     }
@@ -2274,6 +2400,44 @@ export class CombatWorld {
         b.radius = 6;
         b.homing = true;
       }
+    } else if (
+      frog.type === 'caishen' ||
+      frog.type === 'kungfu' ||
+      frog.type === 'dj' ||
+      frog.type === 'thor' ||
+      frog.type === 'dino' ||
+      frog.type === 'neko_astro' ||
+      frog.type === 'reaper' ||
+      frog.type === 'abyss_dragon' ||
+      frog.type === 'cosmos_god'
+    ) {
+      // v5.0 9 Brand-New Heroes: bespoke multi-pellet / boomerang / homing / thunder / execute weapons!
+      const count = Math.max(1, cfg.pellets);
+      const step = cfg.spreadAngle > 0 ? cfg.spreadAngle : 0.16;
+      const start = -((count - 1) * step) / 2;
+      const perPelletGate = (shotGateEnergy * 1.42) / count;
+      const spd = frog.type === 'kungfu' ? 670 : frog.type === 'thor' ? 620 : frog.type === 'reaper' ? 520 : 565;
+      for (let i = 0; i < count; i++) {
+        const b = this.allocBullet();
+        if (!b) break;
+        const ang = start + i * step;
+        const offsetX = count > 1 ? (i - (count - 1) * 0.5) * 9 : 0;
+        const isCrit = cc > 0 && this.rng.nextFloat() < cc;
+        b.kind = frog.type;
+        b.isSpread = false;
+        b.x = fx + offsetX;
+        b.y = fy;
+        b.vx = Math.sin(ang) * spd;
+        b.vy = -Math.cos(ang) * spd;
+        b.dmg = isCrit ? rawDmg * cfg.critMult : rawDmg;
+        b.gateEnergy = perPelletGate;
+        b.pierce = Math.min(12, cfg.pierce + extraPierce);
+        b.bouncesLeft = frog.type === 'neko_astro' ? bounces + 2 : frog.type === 'reaper' ? 0 : bounces;
+        b.isCrit = isCrit;
+        b.radius = frog.type === 'reaper' || frog.type === 'thor' || frog.type === 'abyss_dragon' || frog.type === 'cosmos_god' ? 10 : 7;
+        b.homing = frog.type === 'cosmos_god';
+        b.returning = false;
+      }
     } else {
       const count = 1 + this.spreadLevel;
       const step = 0.14;
@@ -2382,8 +2546,20 @@ export class CombatWorld {
       const blizBonus = hasComboEvo(this.pickedSkills, 'blizzard') ? 0.25 : 0;
       finalDmg *= 1 + Math.min(0.85, 0.15 * this.rogueFrostStacks + blizBonus);
     }
-    if (this.gearBonuses.frostDuration > 0 || this.rogueFrostStacks > 0 || kind === 'astro') {
-      target.chillTimer = Math.max(target.chillTimer, Math.max(kind === 'astro' ? 2.1 : 1.8, this.gearBonuses.frostDuration));
+    if (this.gearBonuses.frostDuration > 0 || this.rogueFrostStacks > 0 || kind === 'astro' || kind === 'dj') {
+      target.chillTimer = Math.max(target.chillTimer, Math.max(kind === 'astro' || kind === 'dj' ? 2.1 : 1.8, this.gearBonuses.frostDuration));
+    }
+    // Reaper Execute Bonus (+45% damage vs low-HP monsters < 35% HP!)
+    if (isMonster && kind === 'reaper') {
+      const mSlot = target as MonsterSlot;
+      if (mSlot.hp < mSlot.maxHp * 0.35) {
+        finalDmg *= 1.45;
+      }
+    }
+    // Caishen Ingot Coin Drop Bonus on hit!
+    if (kind === 'caishen' && this.rng.nextFloat() < 0.24) {
+      const cBonus = Math.max(1, Math.round(this.getStageCoinUnit() * 0.55));
+      this.runCoins += cBonus;
     }
     // 《奶国杀》大笑传染弹 (direct card OR egg_cyclone combo): 22% chance to trigger contagious belly-laugh stun!
     if (
@@ -2399,7 +2575,7 @@ export class CombatWorld {
       this.recordLiveDamage(Math.max(0, Math.min(target.hp, finalDmg)));
       target.hp -= finalDmg;
     } else {
-      this.applyBossDamage(finalDmg);
+      this.applyBossDamage(finalDmg, kind);
     }
     target.hitFlash = 0.085;
 
@@ -2420,16 +2596,29 @@ export class CombatWorld {
 
     const triggerThunder =
       kind === 'wizard' ||
+      kind === 'thor' ||
+      kind === 'dj' ||
+      kind === 'neko_astro' ||
+      kind === 'abyss_dragon' ||
+      kind === 'cosmos_god' ||
       hasComboEvo(this.pickedSkills, 'thunder_lance') ||
       (this.rogueThunderStacks > 0 && this.rng.nextFloat() < Math.min(0.78, 0.3 * this.rogueThunderStacks));
 
-    if (kind === 'devil' || kind === 'astro') {
+    if (
+      kind === 'devil' ||
+      kind === 'astro' ||
+      kind === 'dino' ||
+      kind === 'thor' ||
+      kind === 'dj' ||
+      kind === 'abyss_dragon' ||
+      kind === 'cosmos_god'
+    ) {
       const aCfg = ConfigRegistry.bundle.heroes[kind];
-      if (kind === 'devil') {
-        target.burnTimer = 2.2;
-        this.events.push('AOE_RING', target.x, target.y, aCfg.aoeRadius, false, 'devil');
+      if (kind === 'devil' || kind === 'dino' || kind === 'abyss_dragon') {
+        target.burnTimer = 2.4;
+        this.events.push('AOE_RING', target.x, target.y, aCfg.aoeRadius, false, kind);
       } else {
-        this.events.push('FROST_RING', target.x, target.y, aCfg.aoeRadius, false, 'astro');
+        this.events.push('FROST_RING', target.x, target.y, aCfg.aoeRadius, false, kind);
       }
       const aoeDmg = finalDmg * aCfg.aoeMult;
       const r2 = aCfg.aoeRadius * aCfg.aoeRadius;
@@ -2830,7 +3019,7 @@ export class CombatWorld {
       b.x += b.vx * dt;
       b.y += b.vy * dt;
 
-      if (b.kind === 'pharaoh') {
+      if (b.kind === 'pharaoh' || b.kind === 'reaper') {
         if (!b.returning && b.y <= 78) {
           b.returning = true;
           b.y = 78;
@@ -2912,7 +3101,7 @@ export class CombatWorld {
             if (m.trait === 'front_shield') {
               if (b.kind === 'wukong') {
                 hitDmg *= 1.6;
-              } else if (b.kind === 'pharaoh' && b.returning) {
+              } else if ((b.kind === 'pharaoh' || b.kind === 'reaper') && b.returning) {
                 hitDmg *= 1.25;
               } else if (b.kind === 'devil' || b.kind === 'chef' || b.kind === 'wizard') {
                 hitDmg *= 1.0;
@@ -3386,6 +3575,17 @@ export class CombatWorld {
       const bCfg = ConfigRegistry.bundle.bosses[bs.bossId];
       if (bs.hitFlash > 0) bs.hitFlash -= dt;
       if (bs.phaseArmorTimer > 0) bs.phaseArmorTimer = Math.max(0, bs.phaseArmorTimer - dt);
+      if (bs.weakShieldTimer > 0) {
+        bs.weakShieldTimer = Math.max(0, bs.weakShieldTimer - dt);
+        if (bs.weakShieldTimer <= 0 && bs.weakShieldHp > 0) {
+          bs.weakShieldHp = 0;
+          this.bossPhaseBannerTimer = 1.4;
+          this.bossPhaseBannerText = '破防盾超时消散 · 继续迎战!';
+        }
+      }
+      if (bs.stunVulnerabilityTimer > 0) {
+        bs.stunVulnerabilityTimer = Math.max(0, bs.stunVulnerabilityTimer - dt);
+      }
       if (bs.burnTimer > 0) {
         bs.burnTimer -= dt;
         const dot = burnDps * dt * effBossMult;
@@ -3466,7 +3666,7 @@ export class CombatWorld {
         // Epic 20-36s Bullet-Hell Arena Boss Pressure: slower downward march (9-15 px/s) so 3x tankier Bosses
         // deliver relentless full-screen attack waves without cheaply breaching the bottom wall!
         const marchBase = this.isBountyMode ? 0 : Math.min(14.5, Math.max(9.0, bs.speed * 0.24));
-        const marchSpd = bs.phaseArmorTimer > 0 ? 0 : marchBase * (bs.enraged ? 1.18 : 1.0) * bossChillMult;
+        const marchSpd = bs.phaseArmorTimer > 0 || bs.stunVulnerabilityTimer > 0 ? 0 : marchBase * (bs.enraged ? 1.18 : 1.0) * bossChillMult;
         this.bossMarchY += marchSpd * dt;
         if (bs.enraged) {
           bs.targetY = baseAnchorY + Math.sin(this.time * 1.9) * (this.isBountyMode ? 28 : 42);
@@ -3507,18 +3707,20 @@ export class CombatWorld {
             }
           }
 
-          if (bs.telegraphTimer > 0) {
-            bs.telegraphTimer -= dt;
-            if (bs.telegraphTimer <= 0) {
-              this.executeBossAttack(bs, bCfg.projSpeed * 1.15);
-            }
-          } else {
-            bs.attackTimer -= dt * atkMult;
-            if (bs.attackTimer <= 0) {
-              bs.attackTimer = bCfg.attackInterval;
-              bs.telegraphTimer = bCfg.telegraphSec;
-              bs.aimX = this.squadX;
-              bs.aimY = this.squadY;
+          if (bs.stunVulnerabilityTimer <= 0) {
+            if (bs.telegraphTimer > 0) {
+              bs.telegraphTimer -= dt;
+              if (bs.telegraphTimer <= 0) {
+                this.executeBossAttack(bs, bCfg.projSpeed * 1.15);
+              }
+            } else {
+              bs.attackTimer -= dt * atkMult;
+              if (bs.attackTimer <= 0) {
+                bs.attackTimer = bCfg.attackInterval;
+                bs.telegraphTimer = bCfg.telegraphSec;
+                bs.aimX = this.squadX;
+                bs.aimY = this.squadY;
+              }
             }
           }
         }
@@ -3650,10 +3852,10 @@ export class CombatWorld {
     bs.attackCycle++;
 
     const chapter = this.isBountyMode
-      ? Math.max(1, Math.min(10, this.stage.id - 9100))
+      ? Math.max(1, Math.min(30, this.stage.id - 9100))
       : Math.max(
           1,
-          Math.min(10, Math.ceil((this.stage.id >= 9000 ? this.save.unlockedStage : this.stage.id) / 10))
+          Math.min(30, Math.ceil((this.stage.id >= 9000 ? this.save.unlockedStage : this.stage.id) / 10))
         );
     const bountyScale = this.isBountyMode ? 1 + (bs.demonTier - 1) * 0.045 + (bs.bountyPhase - 1) * 0.085 : 1.0;
     const spd = projSpeed * Math.min(1.42, bountyScale);
@@ -4117,6 +4319,41 @@ export class CombatWorld {
           if (isHighTier) {
             this.fireBossFullScreenHazard(bs, 'meteor_ring', heavyDmg, 0.55);
           }
+        }
+        break;
+      }
+
+      case 'dark_abyss_dragon': {
+        // v5.0 第二卷200关大结局魔王·深渊灭世黑龙皇：双龙吐息扇幕 ↔ 熔岩陨星阵 ↔ 龙炎螺旋
+        const dCycle = stepIdx % 3;
+        if (dCycle === 0) {
+          const offsets = [-136, -92, -46, 0, 46, 92, 136];
+          for (const ox of offsets) {
+            this.fireBossProjectile(bs.x - 24, bs.y + 34, bs.aimX + ox, bs.aimY, spd * 1.02, 10, 0, 'heavy', heavyDmg);
+          }
+          this.fireBossHomingSalvo(bs, 3, spd * 0.78, heavyDmg);
+        } else if (dCycle === 1) {
+          this.fireBossFullScreenHazard(bs, 'meteor_ring', heavyDmg);
+          this.fireBossSpiralCurtain(bs, 14, spd * 0.84, normalDmg);
+        } else {
+          this.fireBossFullScreenHazard(bs, 'laser_col', heavyDmg);
+          this.fireBossHomingSalvo(bs, 2, spd * 0.76, heavyDmg);
+        }
+        break;
+      }
+
+      case 'dark_cosmos_god': {
+        // v5.0 第三卷300关终极神魔·终焉暗星创世神：星河20臂螺旋 ↔ 十字创世光柱 ↔ 全屏星辰坠落
+        const cCycle = stepIdx % 3;
+        if (cCycle === 0) {
+          this.fireBossSpiralCurtain(bs, 20, spd * 0.86, normalDmg);
+          this.fireBossHomingSalvo(bs, 3, spd * 0.8, heavyDmg);
+        } else if (cCycle === 1) {
+          this.fireBossFullScreenHazard(bs, 'laser_col', heavyDmg);
+          this.spawnEnemyHazard('laser_row', ROAD_CENTER, Math.max(360, Math.min(PLAYFIELD_H - 120, this.squadY)), 38, 0, heavyDmg, 0.92, 0.36);
+        } else {
+          this.fireBossFullScreenHazard(bs, 'meteor_ring', heavyDmg);
+          this.fireBossSpiralCurtain(bs, 16, spd * 0.82, normalDmg);
         }
         break;
       }

@@ -1,5 +1,11 @@
 import { ConfigRegistry } from '../../config/ConfigRegistry';
-import { HeroId, UpgradeConfig, UpgradeId } from '../../config/schema';
+import {
+  HeroId,
+  MAX_CAMPAIGN_CHAPTER,
+  MAX_CAMPAIGN_STAGE,
+  UpgradeConfig,
+  UpgradeId
+} from '../../config/schema';
 import {
   ARMORY_GRID_SIZE,
   ArmoryState,
@@ -247,7 +253,7 @@ export interface SaveMigrationReport {
   clampedItems: string[];
 }
 
-export type HeroFaction = 'basic' | 'arcane' | 'martial' | 'cyber';
+export type HeroFaction = 'basic' | 'arcane' | 'martial' | 'cyber' | 'omni';
 
 export interface PatrolState {
   lastClaimAtMs: number;
@@ -292,9 +298,11 @@ export interface SaveSnapshot {
   bountyClaimedTiers: number[];
   selectedUltimate: UltimateMemeId;
   ultimateLevels: Record<UltimateMemeId, number>;
+  /** v5.0: cumulative rewarded-ad watch progress per ad-unlockable hero */
+  heroAdProgress: Partial<Record<HeroId, number>>;
 }
 
-export const MAX_HERO_LEVEL = 10;
+export const MAX_HERO_LEVEL = 15;
 export const MAX_LINEUP_SLOTS = 4;
 export const PATROL_MAX_SECONDS = 8 * 3600;
 
@@ -309,11 +317,20 @@ export const HERO_FACTION_MAP: Record<HeroId, HeroFaction> = {
   pirate: 'martial',
   agent: 'cyber',
   astro: 'cyber',
-  mecha: 'cyber'
+  mecha: 'cyber',
+  caishen: 'martial',
+  kungfu: 'martial',
+  dj: 'cyber',
+  thor: 'arcane',
+  dino: 'martial',
+  neko_astro: 'cyber',
+  reaper: 'arcane',
+  abyss_dragon: 'arcane',
+  cosmos_god: 'omni'
 };
 
 export interface FactionBondView {
-  faction: Exclude<HeroFaction, 'basic'>;
+  faction: Exclude<HeroFaction, 'basic' | 'omni'>;
   name: string;
   count: number;
   tier: 0 | 2 | 3;
@@ -372,7 +389,16 @@ export const ALL_HERO_IDS: readonly HeroId[] = [
   'wizard',
   'pharaoh',
   'astro',
-  'mecha'
+  'mecha',
+  'caishen',
+  'kungfu',
+  'dj',
+  'thor',
+  'dino',
+  'neko_astro',
+  'reaper',
+  'abyss_dragon',
+  'cosmos_god'
 ];
 
 export const SPECIAL_HERO_IDS: readonly HeroId[] = [
@@ -385,7 +411,16 @@ export const SPECIAL_HERO_IDS: readonly HeroId[] = [
   'wizard',
   'pharaoh',
   'astro',
-  'mecha'
+  'mecha',
+  'caishen',
+  'kungfu',
+  'dj',
+  'thor',
+  'dino',
+  'neko_astro',
+  'reaper',
+  'abyss_dragon',
+  'cosmos_god'
 ];
 
 const HERO_BASE_MULTI_FACTOR: Record<HeroId, number> = {
@@ -399,7 +434,16 @@ const HERO_BASE_MULTI_FACTOR: Record<HeroId, number> = {
   wizard: 1.85,
   pharaoh: 2.0,
   astro: 1.95,
-  mecha: 2.15
+  mecha: 2.15,
+  caishen: 2.05,
+  kungfu: 2.1,
+  dj: 2.15,
+  thor: 2.25,
+  dino: 2.1,
+  neko_astro: 2.15,
+  reaper: 2.28,
+  abyss_dragon: 2.4,
+  cosmos_god: 2.55
 };
 
 export function createInitialSave(): SaveSnapshot {
@@ -432,7 +476,8 @@ export function createInitialSave(): SaveSnapshot {
     bountyBestDamage: 0,
     bountyClaimedTiers: [],
     selectedUltimate: 'laugh',
-    ultimateLevels: createInitialUltimateLevels()
+    ultimateLevels: createInitialUltimateLevels(),
+    heroAdProgress: {}
   };
 }
 
@@ -572,13 +617,23 @@ export function migrateSaveWithReport(raw: unknown, nowMs = 0): SaveMigrationRep
 
   const safeUnlockedStage =
     typeof srcRaw.unlockedStage === 'number' && Number.isFinite(srcRaw.unlockedStage)
-      ? Math.max(1, Math.min(100, Math.floor(srcRaw.unlockedStage)))
+      ? Math.max(1, Math.min(MAX_CAMPAIGN_STAGE, Math.floor(srcRaw.unlockedStage)))
       : base.unlockedStage;
   const rawSelectedStage =
     typeof srcRaw.selectedStage === 'number' && Number.isFinite(srcRaw.selectedStage)
-      ? Math.max(1, Math.min(100, Math.floor(srcRaw.selectedStage)))
+      ? Math.max(1, Math.min(MAX_CAMPAIGN_STAGE, Math.floor(srcRaw.selectedStage)))
       : base.selectedStage;
   const safeSelectedStage = Math.min(safeUnlockedStage, rawSelectedStage);
+
+  const heroAdProgress: Partial<Record<HeroId, number>> = {};
+  if (srcRaw.heroAdProgress && typeof srcRaw.heroAdProgress === 'object') {
+    for (const hid of ALL_HERO_IDS) {
+      const v = srcRaw.heroAdProgress[hid];
+      if (typeof v === 'number' && Number.isFinite(v) && v > 0) {
+        heroAdProgress[hid] = Math.floor(v);
+      }
+    }
+  }
 
   const safePatrolLastMs =
     typeof srcRaw.patrol?.lastClaimAtMs === 'number' &&
@@ -640,7 +695,8 @@ export function migrateSaveWithReport(raw: unknown, nowMs = 0): SaveMigrationRep
         : 0,
     bountyClaimedTiers: Array.from(claimedSet).sort((a, b) => a - b),
     selectedUltimate,
-    ultimateLevels
+    ultimateLevels,
+    heroAdProgress
   };
 
   if (!isUltimateMemeUnlocked(merged, merged.selectedUltimate)) {
@@ -734,7 +790,7 @@ export interface FreeSupplyPreview {
  * 同关卡 3 分钟内前 3 次全额发放；超过后进入温和递减（50% -> 25%），推进新关卡或冷却满 3 分钟立即回满 3 次。
  */
 export function getFreeSupplyPreview(save: Readonly<SaveSnapshot>, nowMs = 0): FreeSupplyPreview {
-  const stageNum = Math.max(1, Math.min(100, Math.floor(save.unlockedStage || 1)));
+  const stageNum = Math.max(1, Math.min(MAX_CAMPAIGN_STAGE, Math.floor(save.unlockedStage || 1)));
   const stg = ConfigRegistry.getStage(stageNum);
   const baseCoins = Math.max(60, Math.round(stg.clearBonus * 1.45));
 
@@ -765,7 +821,7 @@ export function calcDynamicAdBoxCoins(save: Readonly<SaveSnapshot>, nowMs = 0): 
 }
 
 export function claimFreeSupply(save: SaveSnapshot, nowMs = 0): FreeSupplyPreview {
-  const stageNum = Math.max(1, Math.min(100, Math.floor(save.unlockedStage || 1)));
+  const stageNum = Math.max(1, Math.min(MAX_CAMPAIGN_STAGE, Math.floor(save.unlockedStage || 1)));
   const preview = getFreeSupplyPreview(save, nowMs);
   const fs = save.freeSupply ?? { stageAnchor: stageNum, claimsAtStage: 0, lastClaimAtMs: 0 };
   const resetByStage = stageNum > (fs.stageAnchor || 1);
@@ -862,14 +918,18 @@ export function autoSelectStrongestLineup(save: SaveSnapshot): HeroId[] {
 
 export function computeLineupSynergies(save: Readonly<SaveSnapshot>): LineupSynergyBonuses {
   const lineup = sanitizeLineup(save);
-  const counts: Record<Exclude<HeroFaction, 'basic'>, number> = {
+  const counts: Record<Exclude<HeroFaction, 'basic' | 'omni'>, number> = {
     arcane: 0,
     martial: 0,
     cyber: 0
   };
   for (const hid of lineup) {
     const fac = HERO_FACTION_MAP[hid];
-    if (fac !== 'basic') {
+    if (fac === 'omni') {
+      counts.arcane++;
+      counts.martial++;
+      counts.cyber++;
+    } else if (fac !== 'basic') {
       counts[fac]++;
     }
   }
@@ -1127,8 +1187,8 @@ export function computePatrolRewards(
   const accumulatedSec = save.patrol?.accumulatedSec ?? 0;
   const rawElapsed = lastClaimAtMs > 0 ? Math.max(0, (nowMs - lastClaimAtMs) / 1000) : 0;
   const elapsedSec = Math.min(PATROL_MAX_SECONDS, Math.floor(rawElapsed + accumulatedSec));
-  const chapter = Math.max(1, Math.min(10, Math.ceil(Math.max(1, save.unlockedStage) / 10)));
-  const midStage = ConfigRegistry.getStage(Math.min(100, (chapter - 1) * 10 + 5));
+  const chapter = Math.max(1, Math.min(MAX_CAMPAIGN_CHAPTER, Math.ceil(Math.max(1, save.unlockedStage) / 10)));
+  const midStage = ConfigRegistry.getStage(Math.min(MAX_CAMPAIGN_STAGE, (chapter - 1) * 10 + 5));
   const coinsPerMin = Math.max(12, Math.round(midStage.clearBonus * 0.22));
   let coins = Math.floor((elapsedSec / 60) * coinsPerMin);
   if (elapsedSec >= 45 && coins < coinsPerMin) {
@@ -1167,13 +1227,13 @@ export function claimPatrolRewards(
 
 export function getBountyTierThreshold(unlockedStage: number, tierIdx: number): number {
   const clampedIdx = Math.max(0, Math.min(BOUNTY_RANK_TIERS.length - 1, Math.floor(tierIdx)));
-  const chapter = Math.max(1, Math.min(10, Math.ceil(Math.max(1, unlockedStage) / 10)));
-  const anchor = ConfigRegistry.getStage(Math.min(100, (chapter - 1) * 10 + 5));
+  const chapter = Math.max(1, Math.min(MAX_CAMPAIGN_CHAPTER, Math.ceil(Math.max(1, unlockedStage) / 10)));
+  const anchor = ConfigRegistry.getStage(Math.min(MAX_CAMPAIGN_STAGE, (chapter - 1) * 10 + 5));
   return Math.round(anchor.recPower * BOUNTY_RANK_TIERS[clampedIdx].powerMult);
 }
 
 export function getBountyChapterTierKey(chapter: number, tierIdx: number): number {
-  const ch = Math.max(1, Math.min(10, Math.floor(chapter || 1)));
+  const ch = Math.max(1, Math.min(MAX_CAMPAIGN_CHAPTER, Math.floor(chapter || 1)));
   return ch === 1 ? tierIdx : ch * 10 + tierIdx;
 }
 
@@ -1194,8 +1254,8 @@ export function evalBountyResult(
   isNewRecord: boolean;
 } {
   const dmg = Math.max(0, Math.round(totalDamage));
-  const chapter = Math.max(1, Math.min(10, Math.ceil(Math.max(1, save.unlockedStage) / 10)));
-  const anchor = ConfigRegistry.getStage(Math.min(100, (chapter - 1) * 10 + 5));
+  const chapter = Math.max(1, Math.min(MAX_CAMPAIGN_CHAPTER, Math.ceil(Math.max(1, save.unlockedStage) / 10)));
+  const anchor = ConfigRegistry.getStage(Math.min(MAX_CAMPAIGN_STAGE, (chapter - 1) * 10 + 5));
 
   let rankIdx = -1;
   for (let i = 0; i < BOUNTY_RANK_TIERS.length; i++) {
@@ -1268,4 +1328,83 @@ export function getTechSpriteKey(key: 'atk' | 'squad' | 'rate', lv: number, maxL
 
 export function getTechTierLabel(key: 'atk' | 'squad' | 'rate', lv: number, maxLv: number): string {
   return TECH_TIER_LABELS[key][getTechVisualTier(lv, maxLv) - 1];
+}
+
+// ============================================================================
+// v5.0 Multi-Channel Hero Unlock APIs (Gold Direct-Buy & Cumulative Rewarded-Ad)
+// ============================================================================
+
+export function canBuyGoldHero(
+  save: Readonly<SaveSnapshot>,
+  heroId: HeroId
+): {
+  ok: boolean;
+  reason?: 'already_unlocked' | 'not_gold_hero' | 'stage_locked' | 'insufficient_coins';
+  reqStage: number;
+  cost: number;
+} {
+  const cfg = ConfigRegistry.bundle.heroes[heroId];
+  if (!cfg || cfg.unlockMode !== 'gold') {
+    return { ok: false, reason: 'not_gold_hero', reqStage: 0, cost: 0 };
+  }
+  const reqStage = cfg.unlockStageReq || 0;
+  const cost = Math.max(0, cfg.unlockCost || 0);
+  if (save.heroes[heroId]?.unlocked) {
+    return { ok: false, reason: 'already_unlocked', reqStage, cost };
+  }
+  const clearedReq = reqStage <= 0 || save.unlockedStage > reqStage || Boolean(save.clearedStages?.[reqStage]);
+  if (!clearedReq) {
+    return { ok: false, reason: 'stage_locked', reqStage, cost };
+  }
+  if (save.coins < cost) {
+    return { ok: false, reason: 'insufficient_coins', reqStage, cost };
+  }
+  return { ok: true, reqStage, cost };
+}
+
+export function buyGoldHero(save: SaveSnapshot, heroId: HeroId): boolean {
+  const chk = canBuyGoldHero(save, heroId);
+  if (!chk.ok) return false;
+  save.coins -= chk.cost;
+  save.heroes[heroId] = { unlocked: true, level: Math.max(1, save.heroes[heroId]?.level || 1) };
+  if (save.deployedLineup.length < MAX_LINEUP_SLOTS && !save.deployedLineup.includes(heroId)) {
+    save.deployedLineup.push(heroId);
+  }
+  return true;
+}
+
+export function getAdHeroProgress(
+  save: Readonly<SaveSnapshot>,
+  heroId: HeroId
+): { watched: number; required: number; unlocked: boolean } {
+  const cfg = ConfigRegistry.bundle.heroes[heroId];
+  const required = Math.max(0, cfg?.unlockAdCount || 0);
+  const unlocked = Boolean(save.heroes[heroId]?.unlocked);
+  const watched = unlocked ? required : Math.max(0, Math.min(required, save.heroAdProgress?.[heroId] || 0));
+  return { watched, required, unlocked };
+}
+
+export function recordAdHeroWatch(
+  save: SaveSnapshot,
+  heroId: HeroId
+): { watched: number; required: number; unlockedNow: boolean } {
+  const cfg = ConfigRegistry.bundle.heroes[heroId];
+  if (!cfg || cfg.unlockMode !== 'ad' || cfg.unlockAdCount <= 0) {
+    return { watched: 0, required: 0, unlockedNow: false };
+  }
+  if (save.heroes[heroId]?.unlocked) {
+    return { watched: cfg.unlockAdCount, required: cfg.unlockAdCount, unlockedNow: false };
+  }
+  if (!save.heroAdProgress) save.heroAdProgress = {};
+  const next = Math.min(cfg.unlockAdCount, (save.heroAdProgress[heroId] || 0) + 1);
+  save.heroAdProgress[heroId] = next;
+  let unlockedNow = false;
+  if (next >= cfg.unlockAdCount) {
+    save.heroes[heroId] = { unlocked: true, level: Math.max(1, save.heroes[heroId]?.level || 1) };
+    if (save.deployedLineup.length < MAX_LINEUP_SLOTS && !save.deployedLineup.includes(heroId)) {
+      save.deployedLineup.push(heroId);
+    }
+    unlockedNow = true;
+  }
+  return { watched: next, required: cfg.unlockAdCount, unlockedNow };
 }

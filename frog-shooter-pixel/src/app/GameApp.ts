@@ -1,5 +1,13 @@
 import { ConfigRegistry, getBountyStageId, isBountyStageId } from '../config/ConfigRegistry';
-import { BossId, HeroId, MonsterTrait, StageTier, UpgradeId } from '../config/schema';
+import {
+  BossId,
+  HeroId,
+  MAX_CAMPAIGN_CHAPTER,
+  MAX_CAMPAIGN_STAGE,
+  MonsterTrait,
+  StageTier,
+  UpgradeId
+} from '../config/schema';
 import {
   ARMORY_GRID_COLS,
   ARMORY_GRID_ROWS,
@@ -44,8 +52,10 @@ import {
   ARMORY_SLOT_UNLOCK_CLEAR_STAGE,
   autoSelectStrongestLineup,
   BOUNTY_RANK_TIERS,
+  buyGoldHero,
   calcCombatPower,
   calcOverloadDamageMult,
+  canBuyGoldHero,
   claimFreeSupply,
   claimPatrolRewards,
   computeLineupSynergies,
@@ -53,6 +63,7 @@ import {
   evalBountyResult,
   evalUpgradeFormula,
   FREE_SUPPLY_FULL_CHARGES,
+  getAdHeroProgress,
   getBountyTierThreshold,
   getEliteSquadAtkBonus,
   getFreeSupplyPreview,
@@ -63,6 +74,7 @@ import {
   getTechTierLabel,
   getUltimateBossHpCapPct,
   getUltimateLevel,
+  recordAdHeroWatch,
   getUltimateLevelDmgMult,
   getUltimateUpgradeCost,
   getUnlockedArmorySlots,
@@ -253,7 +265,9 @@ const HERO_PURIFY_STAGE: Partial<Record<HeroId, number>> = {
   wizard: 50,
   pharaoh: 60,
   astro: 70,
-  mecha: 80
+  mecha: 80,
+  abyss_dragon: 200,
+  cosmos_god: 300
 };
 
 const STAGE_TIER_LABEL: Record<StageTier, string> = {
@@ -267,10 +281,10 @@ const STAGE_TIER_LABEL: Record<StageTier, string> = {
 const HERO_MAX_STAR = MAX_HERO_LEVEL;
 const WARDROBE_CARD_H = 104;
 const WARDROBE_CARD_STRIDE = 112;
-const WARDROBE_DECK_HEADER_H = 144;
+const WARDROBE_DECK_HEADER_H = 180;
 
 const FACTION_TAG_META: Record<
-  'basic' | 'arcane' | 'martial' | 'cyber',
+  'basic' | 'arcane' | 'martial' | 'cyber' | 'omni',
   { label: string; fullName: string; bondDesc: string; colorHex: string; iconKey: string }
 > = {
   basic: {
@@ -300,6 +314,13 @@ const FACTION_TAG_META: Record<
     bondDesc: '2只:攻速+14% 充门+22% 大招+18% · 3只:攻速+24% 充门+35% 大招+35%',
     colorHex: '#38BDF8',
     iconKey: 'ui_bolt'
+  },
+  omni: {
+    label: '全能',
+    fullName: '星海全能',
+    bondDesc: '万能神格 · 同时计入奥术/功夫/赛博三大羁绊各 +1!',
+    colorHex: '#FEF08A',
+    iconKey: 'ui_crown'
   }
 };
 
@@ -322,7 +343,7 @@ const HERO_CODEX_META: Record<HeroId, { rarity: string; skillLine1: string; skil
   wukong: {
     rarity: '史诗百变蛙',
     skillLine1: '金箍棒横扫月牙气刃穿透4敌 · 自带强力暴击',
-    skillLine2: '强力击退冲锋怪并高效破除前排能量盾'
+    skillLine2: '自带轻微顿挫与高效破除前排能量盾'
   },
   chef: {
     rarity: '史诗百变蛙',
@@ -358,21 +379,72 @@ const HERO_CODEX_META: Record<HeroId, { rarity: string; skillLine1: string; skil
     rarity: '神话百变蛙',
     skillLine1: '重装双发追踪导弹齐射 · 必中锁定绝不空弹',
     skillLine2: '极速连射并加速全队表情包大招充能'
+  },
+  caishen: {
+    rarity: '金币特招·传说',
+    skillLine1: '双发金元宝穿透聚财 · 命中额外爆出金币',
+    skillLine2: '高暴击倍率，刷图攒钱与凑功夫羁绊两不误'
+  },
+  kungfu: {
+    rarity: '金币特招·传说',
+    skillLine1: '超高速三连双截棍气波 · 全队顶尖出手频次',
+    skillLine2: '轻松灌爆射击门与近身潮水怪，爆发手感极爽'
+  },
+  dj: {
+    rarity: '金币特招·传说',
+    skillLine1: '三向扩散霓虹音浪脉冲 · 范围减速敌群',
+    skillLine2: '命中触发跨道电音电链，控场清杂兼顾赛博羁绊'
+  },
+  thor: {
+    rarity: '金币特招·神话',
+    skillLine1: '天降雷神之锤4穿透重击 · 炸开巨额雷暴圈',
+    skillLine2: '附带4连跳高频雷链，二卷深渊异界攻坚王牌'
+  },
+  dino: {
+    rarity: '福利特邀·史诗',
+    skillLine1: '三向炽焰暴龙吐息穿透3敌 · 满屏高额灼烧',
+    skillLine2: '看3次广告免费永久入队，零氪前期清潮神蛙'
+  },
+  neko_astro: {
+    rarity: '福利特邀·传说',
+    skillLine1: '双发高弹射星光猫爪 · 附带连锁星电跳弹',
+    skillLine2: '每9秒自动生成护盾，看5次广告免费永久入队'
+  },
+  reaper: {
+    rarity: '福利特邀·神话',
+    skillLine1: '巨型回旋死神镰刀5穿透往返双倍切割',
+    skillLine2: '对血量低于35%怪物与魔王触发+45%斩杀伤害'
+  },
+  abyss_dragon: {
+    rarity: '二卷终极·至尊',
+    skillLine1: '双龙交错穿透龙息 · 兼备爆燃/电链与周期圣盾',
+    skillLine2: '对三阶段Boss破防盾伤害×1.6，200关荣誉化身'
+  },
+  cosmos_god: {
+    rarity: '三卷创世·神格',
+    skillLine1: '三发追踪星辰神矛5穿透 · 全屏星爆+4连雷链',
+    skillLine2: '全能万能羁绊（三系全+1），300关终极荣耀'
   }
 };
 
 const CHAPTER_BIOME_NAMES: readonly string[] = [
-  '翡翠荷塘',
-  '灯笼夜市',
-  '赤焰火山',
-  '怒涛甲板',
-  '霓虹赛博城',
-  '黄金法老殿',
-  '云海翠竹栈',
-  '荧光孢子林',
-  '月背科研站',
-  '终焉钢铁堡'
+  // 第一卷·池塘远征 (Ch.1-10)
+  '翡翠荷塘', '灯笼夜市', '赤焰火山', '怒涛甲板', '霓虹赛博城',
+  '黄金法老殿', '云海翠竹栈', '荧光孢子林', '月背科研站', '终焉钢铁堡',
+  // 第二卷·深渊异界 (Ch.11-20)
+  '深渊冻土', '血月夜市', '灭世熔炉', '幽灵船墓', '霓虹废都',
+  '黑沙神殿', '修罗竹海', '紫毒渊薮', '暗月穹顶', '黑龙圣殿',
+  // 第三卷·星海终焉 (Ch.21-30)
+  '星海前哨', '量子霓虹带', '红巨星熔核', '虚空舰队', '超频矩阵',
+  '星尘金字塔', '天宫仙境', '星云菌域', '奇点视界', '创世神殿'
 ];
+
+const STAGE_AFFIX_LABEL: Record<string, { name: string; color: string }> = {
+  frost_wind: { name: '词缀·极寒逆风', color: '#67E8F9' },
+  grav_pulse: { name: '词缀·重力脉冲', color: '#C084FC' },
+  shadow_rift: { name: '词缀·暗影裂隙', color: '#F472B6' },
+  frenzy_tide: { name: '词缀·狂潮加速', color: '#FB923C' }
+};
 
 export class GameApp {
   private readonly world = new CombatWorld();
@@ -382,6 +454,7 @@ export class GameApp {
   private screenMode: UiScreenMode = 'lobby';
   private lobbyTab: LobbyTabId = 'battle';
   private wardrobeScrollY = 0;
+  private wardrobeFilter: 'all' | 'purify' | 'gold' | 'ad' = 'all';
   private isGoldRushRun = false;
   private isBountyRun = false;
   private hasAdAirdrop = false;
@@ -906,10 +979,20 @@ export class GameApp {
     };
   }
 
+  private getFilteredWardrobeHeroes(): HeroId[] {
+    const all = ConfigRegistry.bundle.heroOrder;
+    if (this.wardrobeFilter === 'all') return all;
+    return all.filter((hid) => {
+      const m = ConfigRegistry.bundle.heroes[hid]?.unlockMode ?? 'purify';
+      if (this.wardrobeFilter === 'purify') return m === 'default' || m === 'purify' || m === 'milestone';
+      return m === this.wardrobeFilter;
+    });
+  }
+
   private getWardrobeMaxScroll(): number {
     const lay = this.getLobbyLayout();
     const contentH = Math.max(160, lay.deckH - WARDROBE_DECK_HEADER_H - 8);
-    const heroCount = ConfigRegistry.bundle.heroOrder.length;
+    const heroCount = this.getFilteredWardrobeHeroes().length;
     const totalListH = heroCount * WARDROBE_CARD_STRIDE;
     return Math.max(0, totalListH - contentH + 12);
   }
@@ -1427,10 +1510,10 @@ export class GameApp {
   }
 
   private startGoldRushBattle(): void {
-    const ch = Math.max(1, Math.min(10, Math.ceil(this.save.unlockedStage / 10)));
+    const ch = Math.max(1, Math.min(MAX_CAMPAIGN_CHAPTER, Math.ceil(this.save.unlockedStage / 10)));
     const goldRushId = 9000 + ch;
     this.beginRunForStage(goldRushId, true, false);
-    this.showToast('进入暴富淘金窟！尽情割草刷金币与装备盲盒！');
+    this.showToast(`进入第 ${ch} 阶暴富淘金窟！尽情割草刷金币与装备盲盒！`);
   }
 
   private startBountyBattle(): void {
@@ -1811,7 +1894,7 @@ export class GameApp {
         this.save.clearedStages[stg.id] = true;
       }
       if (this.save.unlockedStage <= stg.id) {
-        this.save.unlockedStage = stg.id + 1;
+        this.save.unlockedStage = Math.min(MAX_CAMPAIGN_STAGE, stg.id + 1);
       }
 
       // 10 Dark Hero Bosses: Holy Purification Free Unlock OR Milestone Star-Up Reward!
@@ -5360,7 +5443,33 @@ export class GameApp {
       );
     }
 
-    // 2. Scrollable 11-Naiwa Codex Roster below the 132px Deck
+    // 1b. v5.0 4-Channel Hero Filter Pills (全部 / 净化 / 金币 / 广告) right below Synergy Bar
+    const filterY = deckTop + 132;
+    const filterSpecs: readonly { id: 'all' | 'purify' | 'gold' | 'ad'; label: string }[] = [
+      { id: 'all', label: `全部(${ConfigRegistry.bundle.heroOrder.length})` },
+      { id: 'purify', label: '净化收编' },
+      { id: 'gold', label: '金币直购' },
+      { id: 'ad', label: '广告白嫖' }
+    ];
+    const fw = 98;
+    const fg = 4;
+    const fx0 = 22;
+    for (let fi = 0; fi < filterSpecs.length; fi++) {
+      const fs = filterSpecs[fi];
+      const fx = fx0 + fi * (fw + fg);
+      const active = this.wardrobeFilter === fs.id;
+      const pF = this.registerButton(`wardrobe_filter_${fs.id}`, fx, filterY, fw, 32, () => {
+        if (this.wardrobeFilter !== fs.id) {
+          this.wardrobeFilter = fs.id;
+          this.wardrobeScrollY = 0;
+          this.platform.playSfx('click');
+        }
+      });
+      b.drawNineSlice(active ? 'ui_btn_gold' : 'ui_panel_dark', fx, filterY + (pF ? 1 : 0), fw, 32, 6, 1.5);
+      b.drawLabel(fs.label, fx + fw * 0.5, filterY + 16 + (pF ? 1 : 0), 13, active ? '#181425' : '#CBD5E1');
+    }
+
+    // 2. Scrollable 20-Naiwa Codex Roster below the 180px Deck
     const contentY = lay.deckY + WARDROBE_DECK_HEADER_H;
     const contentH = Math.max(160, lay.deckH - WARDROBE_DECK_HEADER_H - 8);
     const maxScroll = this.getWardrobeMaxScroll();
@@ -5368,7 +5477,7 @@ export class GameApp {
 
     b.setScissorLogical(14, contentY, 422, contentH);
 
-    const heroes = ConfigRegistry.bundle.heroOrder;
+    const heroes = this.getFilteredWardrobeHeroes();
     for (let i = 0; i < heroes.length; i++) {
       const hid = heroes[i];
       const cfg = ConfigRegistry.bundle.heroes[hid];
@@ -5432,7 +5541,10 @@ export class GameApp {
         b.drawLabel(`[${fMeta.label}·${cfg.roleTag}] ${shortSkill}`, 94, ry + 52, 13, '#94A3B8', 'left');
       }
 
-      // Line 3: DPS & Deployment status when unlocked vs Purification unlock stage when locked!
+      // Line 3: DPS & Deployment status when unlocked vs Multi-channel Unlock Requirement when locked!
+      const unlockMode = cfg.unlockMode || 'purify';
+      const goldChk = unlockMode === 'gold' ? canBuyGoldHero(this.save, hid) : null;
+      const adProg = unlockMode === 'ad' ? getAdHeroProgress(this.save, hid) : null;
       if (isUnlocked) {
         const dpsRatio = (getHeroDamageMult(this.save, hid) / cfg.fireInterval).toFixed(1);
         const deployNote = isCaptain ? '队长+20%' : inLineup ? '出战中' : '待命';
@@ -5442,6 +5554,29 @@ export class GameApp {
           ry + 80,
           13,
           isCaptain ? '#FDE047' : inLineup ? '#4ADE80' : '#94A3B8',
+          'left'
+        );
+      } else if (unlockMode === 'gold') {
+        const reqStg = cfg.unlockStageReq || 1;
+        this.drawIconLabel(
+          'ui_coin',
+          goldChk?.reason === 'stage_locked'
+            ? `通第${reqStg}关开放 · ${formatCompactNum(cfg.unlockCost)}币购`
+            : `金币直购 · ${formatCompactNum(cfg.unlockCost)}币永久入队`,
+          94,
+          ry + 80,
+          13,
+          '#FDE047',
+          'left'
+        );
+      } else if (unlockMode === 'ad' && adProg) {
+        this.drawIconLabel(
+          'ui_play',
+          `看广告免费领 · 进度 ${adProg.watched}/${adProg.required}`,
+          94,
+          ry + 80,
+          13,
+          '#67E8F9',
           'left'
         );
       } else {
@@ -5493,7 +5628,7 @@ export class GameApp {
         }
       }
 
-      // 110 x 56px Right Action Button (Strict LOCKED / ★10 MAX / Upgrade Star)
+      // 110 x 56px Right Action Button (Multi-Channel Unlock: Gold Buy / Ad Cumulative / Purify / ★15 Upgrade)
       const btnX = 314;
       const btnY = ry + 24;
       const btnW = 110;
@@ -5501,6 +5636,33 @@ export class GameApp {
       if (cardInteractive) {
         this.registerButton(`buy_hero_${hid}`, btnX, btnY, btnW, btnH, () => {
           if (!isUnlocked) {
+            if (unlockMode === 'gold') {
+              const chk = canBuyGoldHero(this.save, hid);
+              if (chk.ok && buyGoldHero(this.save, hid)) {
+                this.persistSave();
+                this.platform.playSfx('upgrade');
+                this.showToast(`金币招募成功！【${cfg.name}】永久加入编队！`);
+              } else if (chk.reason === 'stage_locked') {
+                this.showToast(`通关第 ${chk.reqStage} 关后即可用 ${formatCompactNum(chk.cost)} 金币直购【${cfg.name}】！`);
+              } else {
+                this.showToast(`金币不足（需 ${formatCompactNum(chk.cost)} 币招募【${cfg.name}】）`);
+              }
+              return;
+            }
+            if (unlockMode === 'ad') {
+              void this.platform.requestRewardedAd('hero_unlock').then((ok) => {
+                if (!ok) return;
+                const res = recordAdHeroWatch(this.save, hid);
+                this.persistSave();
+                this.platform.playSfx('upgrade');
+                if (res.unlockedNow) {
+                  this.showToast(`免费解锁成功！【${cfg.name}】永久加入编队！`);
+                } else {
+                  this.showToast(`【${cfg.name}】广告进度 +1（${res.watched}/${res.required}），进度永久保存！`);
+                }
+              });
+              return;
+            }
             if (this.save.unlockedStage >= pStage) {
               this.save.selectedStage = pStage;
               this.persistSave();
@@ -5526,12 +5688,29 @@ export class GameApp {
       }
 
       if (!isUnlocked) {
-        b.drawNineSlice('ui_btn_gray', btnX, btnY, btnW, btnH, 6, 2);
-        this.drawIconLabel('ui_lock', '未获取', btnX + btnW * 0.5, btnY + 18, 16, '#CBD5E1');
-        b.drawLabel(`第${pStage}关解锁`, btnX + btnW * 0.5, btnY + 40, 13, '#94A3B8');
+        if (unlockMode === 'gold') {
+          const canGold = goldChk?.ok === true;
+          b.drawNineSlice(canGold ? 'ui_btn_gold' : 'ui_btn_gray', btnX, btnY, btnW, btnH, 6, 2);
+          b.drawLabel(
+            goldChk?.reason === 'stage_locked' ? `通第${cfg.unlockStageReq}关` : '金币招募',
+            btnX + btnW * 0.5,
+            btnY + 18,
+            15,
+            canGold ? '#181425' : '#E2E8F0'
+          );
+          this.drawIconLabel('ui_coin', formatCompactNum(cfg.unlockCost), btnX + btnW * 0.5, btnY + 40, 14, canGold ? '#181425' : '#FDE047');
+        } else if (unlockMode === 'ad' && adProg) {
+          b.drawNineSlice('ui_btn_purple', btnX, btnY, btnW, btnH, 6, 2);
+          this.drawIconLabel('ui_play', '广告免费领', btnX + btnW * 0.5, btnY + 18, 13, '#FDE047');
+          b.drawLabel(`进度 ${adProg.watched}/${adProg.required}`, btnX + btnW * 0.5, btnY + 40, 14, '#FFFFFF');
+        } else {
+          b.drawNineSlice('ui_btn_gray', btnX, btnY, btnW, btnH, 6, 2);
+          this.drawIconLabel('ui_lock', '未获取', btnX + btnW * 0.5, btnY + 18, 16, '#CBD5E1');
+          b.drawLabel(`第${pStage}关解锁`, btnX + btnW * 0.5, btnY + 40, 13, '#94A3B8');
+        }
       } else if (isMaxStar) {
         b.drawNineSlice('ui_panel_cyan', btnX, btnY, btnW, btnH, 6, 2);
-        b.drawLabel('★10 已满星', btnX + btnW * 0.5, btnY + 28, 16, '#FDE047');
+        b.drawLabel(`★${HERO_MAX_STAR} 已满星`, btnX + btnW * 0.5, btnY + 28, 16, '#FDE047');
       } else {
         b.drawNineSlice(canBuy ? 'ui_btn_green' : 'ui_btn_gray', btnX, btnY, btnW, btnH, 6, 2);
         b.drawLabel('升星强化', btnX + btnW * 0.5, btnY + 18, 16, '#FFFFFF');
@@ -5879,25 +6058,52 @@ export class GameApp {
         fillB,
         1
       );
-      // Draw 55% (all Stage 2+ Bosses) and 25% (Ch.4-10 Dark Hero) Phase-Lock Notch markers on Boss HP bar!
-      const curCh = Math.ceil((w.stage.id >= 9000 ? this.save.unlockedStage : w.stage.id) / 10);
-      if (isDarkHero || w.stage.id >= 2) {
-        const n1x = Math.round(barX + 2 + (barW - 4) * 0.55);
+      // Draw data-driven Phase-Lock Notch markers & Phase Pips (1/2/3) on Boss HP bar!
+      const maxP = w.boss.maxPhases || 2;
+      for (let pi = 0; pi < maxP; pi++) {
+        const pipX = bx + 382 - (maxP - pi) * 14;
+        const pipY = by + 9;
+        const filled = pi < maxP - (w.bossPhase - 1);
+        b.drawRect(pipX, pipY, 10, 10, filled ? 1.0 : 0.25, filled ? (w.bossPhase === 3 ? 0.85 : 0.35) : 0.28, filled ? 0.25 : 0.36, 0.96);
+      }
+      if (maxP >= 2) {
+        const n1x = Math.round(barX + 2 + (barW - 4) * (bCfg.phase2HpPct || 0.58));
         b.drawRect(n1x - 1, barY + 1, 3, barH - 2, 1.0, 0.92, 0.3, 0.95);
       }
-      if (isDarkHero && curCh >= 4) {
-        const n2x = Math.round(barX + 2 + (barW - 4) * 0.25);
+      if (maxP >= 3) {
+        const n2x = Math.round(barX + 2 + (barW - 4) * (bCfg.phase3HpPct || 0.28));
         b.drawRect(n2x - 1, barY + 1, 3, barH - 2, 1.0, 0.92, 0.3, 0.95);
       }
       b.drawLabel(
-        w.boss.phaseArmorTimer > 0
-          ? '霸体狂暴觉醒中!'
-          : `${formatCompactNum(Math.ceil(w.boss.hp))} / ${formatCompactNum(w.boss.maxHp)}`,
+        w.boss.stunVulnerabilityTimer > 0
+          ? `破防虚弱! 全队伤害+50% (${w.boss.stunVulnerabilityTimer.toFixed(1)}s)`
+          : w.boss.phaseArmorTimer > 0
+            ? '霸体狂暴觉醒中!'
+            : `${formatCompactNum(Math.ceil(w.boss.hp))} / ${formatCompactNum(w.boss.maxHp)}`,
         225,
         barY + 9,
         14,
-        w.boss.phaseArmorTimer > 0 ? '#181425' : '#FFFFFF'
+        w.boss.phaseArmorTimer > 0 || w.boss.stunVulnerabilityTimer > 0 ? '#181425' : '#FFFFFF'
       );
+
+      // v5.0 Phase-3 Weakness Break Shield Golden Bar right below Boss HP bar!
+      if (w.boss.weakShieldHp > 0 && w.boss.weakShieldMaxHp > 0) {
+        const sY = by + 52;
+        const shPct = Math.max(0, Math.min(1, w.boss.weakShieldHp / w.boss.weakShieldMaxHp));
+        b.drawRect(barX, sY, barW, 18, 0.14, 0.08, 0.04, 0.95);
+        b.drawRect(barX + 2, sY + 2, (barW - 4) * shPct, 14, 1.0, 0.84, 0.18, 1);
+        b.drawLabel(
+          `终焉破防盾 ${w.boss.weakShieldTimer.toFixed(1)}s · 击碎即虚弱+50%伤害!`,
+          225,
+          sY + 9,
+          13,
+          '#181425'
+        );
+      }
+    } else if (w.stage.affix && w.stage.affix !== 'none' && STAGE_AFFIX_LABEL[w.stage.affix]) {
+      const af = STAGE_AFFIX_LABEL[w.stage.affix];
+      b.drawNineSlice('ui_panel_dark', 152, topSafeY + 64, 146, 26, 6, 1.5, 1, 1, 1, 0.78);
+      b.drawLabel(af.name, 225, topSafeY + 77, 13, af.color);
     }
 
     // 4. Fixed-Position Auto-Fading Pickup Coin Pill (rock-steady Y, zero jump & zero overlap with combat toast!)
@@ -6332,7 +6538,7 @@ export class GameApp {
     b.drawNineSlice('ui_btn_red', px + pw - 52, py + 8 + (pClose ? 2 : 0), 44, 44, 6, 1.5);
     b.drawLabel('✕', px + pw - 30, py + 30 + (pClose ? 2 : 0), 18, '#FFFFFF');
 
-    const ch = Math.max(1, Math.min(10, Math.ceil(this.save.unlockedStage / 10)));
+    const ch = Math.max(1, Math.min(MAX_CAMPAIGN_CHAPTER, Math.ceil(this.save.unlockedStage / 10)));
 
     // Card 1 (h = 148px): 暴富淘金窟
     const c1Y = py + 62;
@@ -6648,10 +6854,33 @@ export class GameApp {
     );
 
     // Unlock Status / Source (14px)
+    const dUnlockMode = cfg.unlockMode || 'purify';
+    const dGoldChk = dUnlockMode === 'gold' ? canBuyGoldHero(this.save, hid) : null;
+    const dAdProg = dUnlockMode === 'ad' ? getAdHeroProgress(this.save, hid) : null;
     if (hid === 'basic') {
       this.drawIconLabel('ui_star', `初始解锁 · Lv.${lv}/${HERO_MAX_STAR}`, 225, py + 308, 14, '#8FD18E');
     } else if (isUnlocked) {
-      this.drawIconLabel('ui_star', `已净化 · Lv.${lv}/${HERO_MAX_STAR}`, 225, py + 308, 14, '#4ADE80');
+      this.drawIconLabel('ui_star', `已解锁 · Lv.${lv}/${HERO_MAX_STAR}`, 225, py + 308, 14, '#4ADE80');
+    } else if (dUnlockMode === 'gold') {
+      this.drawIconLabel(
+        'ui_coin',
+        dGoldChk?.reason === 'stage_locked'
+          ? `通关第 ${cfg.unlockStageReq} 关开放 · ${formatCompactNum(cfg.unlockCost)} 金币直购`
+          : `金币直购解锁 · 需 ${formatCompactNum(cfg.unlockCost)} 金币`,
+        225,
+        py + 308,
+        14,
+        '#FDE047'
+      );
+    } else if (dUnlockMode === 'ad' && dAdProg) {
+      this.drawIconLabel(
+        'ui_play',
+        `看广告免费永久领 · 当前进度 ${dAdProg.watched}/${dAdProg.required}`,
+        225,
+        py + 308,
+        14,
+        '#67E8F9'
+      );
     } else {
       this.drawIconLabel('ui_lock', `未获取 · 通关第 ${unlockStage} 关净化解锁`, 225, py + 308, 14, '#F472B6');
     }
@@ -6777,6 +7006,53 @@ export class GameApp {
         b.drawLabel('升级强化', x3 + w3 * 0.5, btnY + 15 + (pUpg ? 1 : 0), 14, '#FFFFFF');
         this.drawIconLabel('ui_coin', formatCompactNum(cost), x3 + w3 * 0.5, btnY + 36 + (pUpg ? 1 : 0), 14, '#FFF9DB');
       }
+    } else if (dUnlockMode === 'gold') {
+      const canGold = dGoldChk?.ok === true;
+      const pGoldBuy = this.registerButton('btn_detail_gold_buy', px + 18, btnY, pw - 36, btnH, () => {
+        if (canGold && buyGoldHero(this.save, hid)) {
+          this.persistSave();
+          this.platform.playSfx('upgrade');
+          this.showToast(`金币招募成功！【${cfg.name}】永久加入编队！`);
+        } else if (dGoldChk?.reason === 'stage_locked') {
+          this.showToast(`通关第 ${cfg.unlockStageReq} 关后即可用 ${formatCompactNum(cfg.unlockCost)} 金币直购！`);
+        } else {
+          this.showToast(`金币不足（需 ${formatCompactNum(cfg.unlockCost)} 币）`);
+        }
+      });
+      b.drawNineSlice(canGold ? 'ui_btn_gold' : 'ui_btn_gray', px + 18, btnY + (pGoldBuy ? 1 : 0), pw - 36, btnH, 6, 2);
+      this.drawIconLabel(
+        'ui_coin',
+        dGoldChk?.reason === 'stage_locked'
+          ? `通第 ${cfg.unlockStageReq} 关开放 · ${formatCompactNum(cfg.unlockCost)} 币招募`
+          : `立即招募 · ${formatCompactNum(cfg.unlockCost)} 金币`,
+        225,
+        btnY + 25 + (pGoldBuy ? 1 : 0),
+        16,
+        canGold ? '#181425' : '#FDE047'
+      );
+    } else if (dUnlockMode === 'ad' && dAdProg) {
+      const pAdBuy = this.registerButton('btn_detail_ad_unlock', px + 18, btnY, pw - 36, btnH, () => {
+        void this.platform.requestRewardedAd('hero_unlock').then((ok) => {
+          if (!ok) return;
+          const res = recordAdHeroWatch(this.save, hid);
+          this.persistSave();
+          this.platform.playSfx('upgrade');
+          if (res.unlockedNow) {
+            this.showToast(`免费解锁成功！【${cfg.name}】永久加入编队！`);
+          } else {
+            this.showToast(`【${cfg.name}】广告进度 +1（${res.watched}/${res.required}）！`);
+          }
+        });
+      });
+      b.drawNineSlice('ui_btn_purple', px + 18, btnY + (pAdBuy ? 1 : 0), pw - 36, btnH, 6, 2);
+      this.drawIconLabel(
+        'ui_play',
+        `看广告免费领（进度 ${dAdProg.watched}/${dAdProg.required}）`,
+        225,
+        btnY + 25 + (pAdBuy ? 1 : 0),
+        16,
+        '#FDE047'
+      );
     } else {
       const pLock = this.registerButton('btn_detail_locked', px + 18, btnY, pw - 36, btnH, () => {
         if (this.save.unlockedStage >= unlockStage) {
@@ -6806,7 +7082,7 @@ export class GameApp {
     b.drawRect(0, 0, this.viewW, this.viewH, 0.03, 0.04, 0.09, 0.88);
 
     const pw = 416;
-    const ph = 540;
+    const ph = 584;
     const px = Math.round((this.viewW - pw) * 0.5);
     const py = Math.round((this.viewH - ph) * 0.5);
 
@@ -6817,7 +7093,7 @@ export class GameApp {
 
     b.drawNineSlice('ui_panel_dark', px, py, pw, ph, 6, 2);
     b.drawNineSlice('ui_panel_cyan', px + 14, py + 12, pw - 74, 44, 6, 2);
-    this.drawIconLabel('ui_map', '关卡速选 · 100关征程', px + 14 + (pw - 74) * 0.5, py + 34, 20, '#FFF9DB');
+    this.drawIconLabel('ui_map', '关卡速选 · 300关三卷征程', px + 14 + (pw - 74) * 0.5, py + 34, 19, '#FFF9DB');
 
     const pClose = this.registerButton('btn_stage_sel_close', px + pw - 54, py + 12, 44, 44, () => {
       this.showStageSelectModal = false;
@@ -6825,22 +7101,48 @@ export class GameApp {
     b.drawNineSlice('ui_btn_red', px + pw - 54, py + 12 + (pClose ? 2 : 0), 44, 44, 6, 1.5);
     b.drawLabel('✕', px + pw - 32, py + 34 + (pClose ? 2 : 0), 18, '#FFFFFF');
 
-    // Chapter Selector Grid (2 rows x 5 cols, Chapters 1-10)
+    // v5.0 3-Volume Selector Tabs (第一卷 1-100 | 第二卷 101-200 | 第三卷 201-300)
+    const curChClamped = Math.max(1, Math.min(MAX_CAMPAIGN_CHAPTER, this.stageSelectChapter));
+    const curVol = Math.ceil(curChClamped / 10); // 1, 2, 3
+    const volTabs = [
+      { vol: 1, label: '一卷·池塘 1-100' },
+      { vol: 2, label: '二卷·深渊 101-200' },
+      { vol: 3, label: '三卷·星海 201-300' }
+    ];
+    const vw = 124;
+    const vg = 6;
+    const vx0 = px + Math.round((pw - (vw * 3 + vg * 2)) * 0.5);
+    const vy0 = py + 62;
+    for (let vi = 0; vi < volTabs.length; vi++) {
+      const vt = volTabs[vi];
+      const vx = vx0 + vi * (vw + vg);
+      const isCurVol = vt.vol === curVol;
+      const volLocked = (vt.vol - 1) * 100 + 1 > this.save.unlockedStage;
+      const pVol = this.registerButton(`btn_sel_vol_${vt.vol}`, vx, vy0, vw, 34, () => {
+        this.stageSelectChapter = (vt.vol - 1) * 10 + 1;
+      });
+      b.drawNineSlice(isCurVol ? 'ui_btn_gold' : volLocked ? 'ui_btn_gray' : 'ui_panel_card', vx, vy0 + (pVol ? 1 : 0), vw, 34, 6, 1.5);
+      b.drawLabel(vt.label, vx + vw * 0.5, vy0 + 17 + (pVol ? 1 : 0), 13, isCurVol ? '#181425' : volLocked ? '#94A3B8' : '#FFF9DB');
+    }
+
+    // Chapter Selector Grid (2 rows x 5 cols, 10 chapters inside active Volume!)
     const chW = 74;
-    const chH = 44;
+    const chH = 42;
     const chGapX = 5;
     const chGapY = 6;
     const chStartX = px + Math.round((pw - (chW * 5 + chGapX * 4)) * 0.5);
-    const chStartY = py + 66;
+    const chStartY = py + 104;
+    const chOffset = (curVol - 1) * 10;
 
-    for (let ch = 1; ch <= 10; ch++) {
-      const col = (ch - 1) % 5;
-      const row = Math.floor((ch - 1) / 5);
+    for (let cIdx = 1; cIdx <= 10; cIdx++) {
+      const ch = chOffset + cIdx;
+      const col = (cIdx - 1) % 5;
+      const row = Math.floor((cIdx - 1) / 5);
       const cx = chStartX + col * (chW + chGapX);
       const cy = chStartY + row * (chH + chGapY);
       const chFirstStage = (ch - 1) * 10 + 1;
       const chLocked = chFirstStage > this.save.unlockedStage;
-      const isCurCh = ch === this.stageSelectChapter;
+      const isCurCh = ch === curChClamped;
 
       const pCh = this.registerButton(`btn_sel_ch_${ch}`, cx, cy, chW, chH, () => {
         this.stageSelectChapter = ch;
@@ -6849,18 +7151,18 @@ export class GameApp {
       b.drawNineSlice(chBg, cx, cy + (pCh ? 1 : 0), chW, chH, 6, 1.5);
       const chColor = isCurCh ? '#181425' : chLocked ? '#94A3B8' : '#FFF9DB';
       if (chLocked) {
-        this.drawIconLabel('ui_lock', `第${ch}章`, cx + chW * 0.5, cy + chH * 0.5 + (pCh ? 1 : 0), 14, chColor, 'center', 14);
+        this.drawIconLabel('ui_lock', `第${ch}章`, cx + chW * 0.5, cy + chH * 0.5 + (pCh ? 1 : 0), 13, chColor, 'center', 13);
       } else {
         b.drawLabel(`第${ch}章`, cx + chW * 0.5, cy + chH * 0.5 + (pCh ? 1 : 0), 14, chColor);
       }
     }
 
     // Chapter Subtitle Banner
-    const chIdx = Math.max(1, Math.min(10, this.stageSelectChapter));
+    const chIdx = curChClamped;
     const startStg = (chIdx - 1) * 10 + 1;
     const endStg = chIdx * 10;
     const biomeName = CHAPTER_BIOME_NAMES[chIdx - 1] ?? '未知禁地';
-    const subY = py + 170;
+    const subY = py + 204;
     b.drawNineSlice('ui_panel_card', px + 14, subY, pw - 28, 36, 6, 1.5);
     b.drawLabel(`第 ${chIdx} 章 · ${biomeName}（第 ${startStg}–${endStg} 关）`, 225, subY + 18, 15, '#67E8F9');
 
@@ -6870,7 +7172,7 @@ export class GameApp {
     const stGapX = 7;
     const stGapY = 10;
     const stStartX = px + Math.round((pw - (stW * 5 + stGapX * 4)) * 0.5);
-    const stStartY = py + 216;
+    const stStartY = py + 248;
 
     for (let i = 0; i < 10; i++) {
       const stage = startStg + i;
@@ -6923,7 +7225,7 @@ export class GameApp {
     }
 
     // Legend & Chapter Boss Preview Strip
-    const legY = py + 356;
+    const legY = py + 388;
     b.drawNineSlice('ui_panel_card', px + 14, legY, pw - 28, 86, 6, 1.5);
     this.drawIconLabel('ui_crown', '魔王关(逢5/10)', px + 90, legY + 24, 13, '#FDE047');
     this.drawIconLabel('ui_star', '已通关', 225, legY + 24, 13, '#4ADE80');
@@ -6938,7 +7240,7 @@ export class GameApp {
 
     // Bottom Quick Button: Jump to Latest Stage
     const latestStage = Math.max(1, this.save.unlockedStage);
-    const qY = py + 462;
+    const qY = py + 494;
     const pLatest = this.registerButton('btn_stage_jump_latest', px + 20, qY, pw - 40, 58, () => {
       this.save.selectedStage = latestStage;
       this.persistSave();

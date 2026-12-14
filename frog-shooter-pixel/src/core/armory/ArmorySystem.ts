@@ -4,7 +4,7 @@ export const EQUIP_SLOT_ORDER: readonly EquipSlotType[] = ['blaster', 'ammo', 'c
 export const ARMORY_GRID_COLS = 4;
 export const ARMORY_GRID_ROWS = 3;
 export const ARMORY_GRID_SIZE = ARMORY_GRID_COLS * ARMORY_GRID_ROWS; // 12 cells (3x4)
-export const MAX_EQUIP_LEVEL = 12;
+export const MAX_EQUIP_LEVEL = 18;
 
 export interface ArmoryItem {
   uid: number;
@@ -55,7 +55,13 @@ const RARITY_TABLE: readonly RarityVisual[] = [
   { tierName: '曜金', colorHex: '#F59E0B', r: 0.96, g: 0.62, b: 0.04 }, // Lv.9
   { tierName: '不朽', colorHex: '#F43F5E', r: 0.96, g: 0.25, b: 0.37 }, // Lv.10
   { tierName: '不朽', colorHex: '#F43F5E', r: 0.96, g: 0.25, b: 0.37 }, // Lv.11
-  { tierName: '不朽', colorHex: '#22D3EE', r: 0.13, g: 0.83, b: 0.93 }  // Lv.12 (Radiant Apex)
+  { tierName: '不朽', colorHex: '#22D3EE', r: 0.13, g: 0.83, b: 0.93 }, // Lv.12 (Radiant Apex)
+  { tierName: '虚空', colorHex: '#E879F9', r: 0.91, g: 0.47, b: 0.98 }, // Lv.13 (Vol.2 Void)
+  { tierName: '虚空', colorHex: '#E879F9', r: 0.91, g: 0.47, b: 0.98 }, // Lv.14
+  { tierName: '虚空', colorHex: '#FB7185', r: 0.98, g: 0.44, b: 0.52 }, // Lv.15
+  { tierName: '星海', colorHex: '#FDE047', r: 0.99, g: 0.88, b: 0.28 }, // Lv.16 (Vol.3 Starlight)
+  { tierName: '星海', colorHex: '#67E8F9', r: 0.40, g: 0.91, b: 0.98 }, // Lv.17
+  { tierName: '创世', colorHex: '#FEF08A', r: 1.00, g: 0.94, b: 0.54 }  // Lv.18 (Cosmic Apex)
 ];
 
 export const SLOT_META: Record<
@@ -202,14 +208,18 @@ export function getItemSummary(item: Readonly<ArmoryItem>): {
   };
 }
 
-const CHAPTER_CRAFT_CAP: readonly number[] = [140, 240, 360, 520, 720, 980, 1320, 1750, 2300, 3000];
+const CHAPTER_CRAFT_CAP: readonly number[] = [
+  140, 240, 360, 520, 720, 980, 1320, 1750, 2300, 3000, // Ch.1-10 (Vol.1)
+  3800, 4700, 5700, 6900, 8200, 9600, 11200, 13000, 15000, 17200, // Ch.11-20 (Vol.2)
+  19800, 22600, 25800, 29400, 33500, 38000, 43000, 48500, 54500, 61000 // Ch.21-30 (Vol.3)
+];
 
 /**
- * 兵工厂金币铸造盲盒定价：与当前已解锁章节的保底掉落等级对齐，
- * 杜绝后期 360 币买 Lv.9 神装的数值崩坏。
+ * 兵工厂金币铸造盲盒定价：与当前已解锁章节（1~30章）的保底掉落等级对齐，
+ * 杜绝后期低价白嫖高阶神装的数值崩坏。
  */
 export function getCraftCoinCost(armory: Readonly<ArmoryState>, unlockedStage = 1): number {
-  const ch = Math.max(1, Math.min(10, Math.ceil(Math.max(1, unlockedStage) / 10)));
+  const ch = Math.max(1, Math.min(30, Math.ceil(Math.max(1, unlockedStage) / 10)));
   const cap = CHAPTER_CRAFT_CAP[ch - 1];
   if (ch === 1) {
     return Math.min(cap, 45 + armory.craftCount * 10);
@@ -227,12 +237,14 @@ export function countEmptyGridCells(armory: Readonly<ArmoryState>): number {
 }
 
 /**
- * 章节保底掉落等级（防百关低阶废铁卡死 3x4 工作台）：
- * Ch.1-2 -> Lv.1, Ch.3 -> Lv.2, ..., Ch.10 (Stage 91-100) -> Lv.9
+ * 章节保底掉落等级（防 300 关低阶废铁卡死 3x4 工作台）：
+ * Ch.1-2 -> Lv.1, ..., Ch.10 -> Lv.9, Ch.11-20 -> Lv.10..13, Ch.21-30 -> Lv.14..16
  */
 export function getChapterMinDropLevel(unlockedStage: number): number {
-  const ch = Math.max(1, Math.min(10, Math.ceil(unlockedStage / 10)));
-  return Math.max(1, ch - 1);
+  const ch = Math.max(1, Math.min(30, Math.ceil(Math.max(1, unlockedStage) / 10)));
+  if (ch <= 10) return Math.max(1, ch - 1);
+  if (ch <= 20) return 9 + Math.ceil((ch - 10) * 0.4); // 10..13
+  return Math.min(MAX_EQUIP_LEVEL - 2, 13 + Math.ceil((ch - 20) * 0.3)); // 14..16
 }
 
 /**
@@ -327,7 +339,7 @@ function freeWorkbenchSlotOnFullGrid(
  * 确保任意章节、任意等级均无法通过「抽盒→拆解」倒挂刷币。
  */
 export function getDisassembleCoinValue(item: Readonly<ArmoryItem>, unlockedStage = 1): number {
-  const ch = Math.max(1, Math.min(10, Math.ceil(Math.max(1, unlockedStage) / 10)));
+  const ch = Math.max(1, Math.min(30, Math.ceil(Math.max(1, unlockedStage) / 10)));
   const floorLv = getChapterMinDropLevel(unlockedStage);
   const baseCap = CHAPTER_CRAFT_CAP[ch - 1];
   const baseRefund = ch === 1 ? 28 : Math.max(40, Math.round(baseCap * 0.35));

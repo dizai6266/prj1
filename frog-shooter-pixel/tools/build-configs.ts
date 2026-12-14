@@ -95,6 +95,10 @@ export function compileConfigsFromDir(configDir: string): ConfigBundle {
       roleTag: d.roleTag,
       colorHex: d.colorHex,
       unlockedByDefault: d.unlockedByDefault === 'true',
+      unlockMode: d.unlockMode || (d.unlockedByDefault === 'true' ? 'default' : 'purify'),
+      unlockStageReq: d.unlockStageReq !== undefined ? parseNum('heroes.csv', r.lineNum, 'unlockStageReq', d.unlockStageReq) : 0,
+      unlockAdCount: d.unlockAdCount !== undefined ? parseNum('heroes.csv', r.lineNum, 'unlockAdCount', d.unlockAdCount) : 0,
+      faction: d.faction || 'basic',
       unlockCost: parseNum('heroes.csv', r.lineNum, 'unlockCost', d.unlockCost),
       baseUpgradeCost: parseNum('heroes.csv', r.lineNum, 'baseUpgradeCost', d.baseUpgradeCost),
       upgradeCostGrowth: parseNum('heroes.csv', r.lineNum, 'upgradeCostGrowth', d.upgradeCostGrowth),
@@ -172,7 +176,13 @@ export function compileConfigsFromDir(configDir: string): ConfigBundle {
       summonCount: parseNum('bosses.csv', r.lineNum, 'summonCount', d.summonCount),
       summonInterval: parseNum('bosses.csv', r.lineNum, 'summonInterval', d.summonInterval),
       attackInterval: parseNum('bosses.csv', r.lineNum, 'attackInterval', d.attackInterval),
-      projSpeed: parseNum('bosses.csv', r.lineNum, 'projSpeed', d.projSpeed)
+      projSpeed: parseNum('bosses.csv', r.lineNum, 'projSpeed', d.projSpeed),
+      maxPhases: d.maxPhases !== undefined ? (parseNum('bosses.csv', r.lineNum, 'maxPhases', d.maxPhases) as 1 | 2 | 3) : 2,
+      phase2HpPct: d.phase2HpPct !== undefined ? parseNum('bosses.csv', r.lineNum, 'phase2HpPct', d.phase2HpPct) : 0.58,
+      phase3HpPct: d.phase3HpPct !== undefined ? parseNum('bosses.csv', r.lineNum, 'phase3HpPct', d.phase3HpPct) : 0.28,
+      phase2Mechanic: d.phase2Mechanic || 'escort_phalanx',
+      phase3Mechanic: d.phase3Mechanic || 'weakness_shield',
+      phase3ColorHex: d.phase3ColorHex || '#F59E0B'
     });
     if (!parsed.success) {
       throw new Error(`[ConfigError] bosses.csv:${r.lineNum} ${parsed.error.issues[0].message}`);
@@ -565,12 +575,14 @@ export function compileConfigsFromDir(configDir: string): ConfigBundle {
       bossHp: parseNum('stages.csv', r.lineNum, 'bossHp', d.bossHp),
       summonHp: parseNum('stages.csv', r.lineNum, 'summonHp', d.summonHp),
       themeId: themeRes.data,
+      volumeId: (d.volumeId ? Math.max(1, Math.min(3, Math.floor(Number(d.volumeId)))) : id <= 100 ? 1 : id <= 200 ? 2 : 3) as 1 | 2 | 3,
+      affix: (d.affix || 'none') as StageConfig['affix'],
       events
     });
   }
 
   const bundle: ConfigBundle = {
-    version: '4.0.0',
+    version: '5.0.0',
     economy,
     heroes,
     heroOrder,
@@ -582,7 +594,7 @@ export function compileConfigsFromDir(configDir: string): ConfigBundle {
     chunkTemplates
   };
 
-  return ConfigBundleSchema.parse(bundle);
+  return ConfigBundleSchema.parse(bundle) as ConfigBundle;
 }
 
 // Execute when run via CLI

@@ -10,11 +10,14 @@ import { CombatWorld, FIXED_DT } from '../core/combat/CombatWorld';
 import {
   ALL_HERO_IDS,
   autoSelectStrongestLineup,
+  buyGoldHero,
   calcCombatPower,
   calcDynamicAdBoxCoins,
+  canBuyGoldHero,
   createInitialSave,
   getHeroCost,
   getUpgradeCost,
+  MAX_HERO_LEVEL,
   SaveSnapshot,
   SPECIAL_HERO_IDS
 } from '../core/economy/MetaProgression';
@@ -100,7 +103,7 @@ printBatch('S1 新手零养成 (随缘乱走 Naive)', 1, freshSave, 'naive');
 printBatch('S1 新手零养成 (普通走位 Average)', 1, freshSave, 'average');
 printBatch('S1 新手零养成 (战术满级穿门 Smart)', 1, freshSave, 'smart');
 
-console.log('\n=== [Part 2] S1 → S100 百关全周期 60Hz 蒙特卡洛养成与 20-Boss 净化闭环仿真 ===');
+console.log('\n=== [Part 2] v5.0 S1 → S300 三百关三卷全周期 60Hz 蒙特卡洛养成与 22-Boss 净化闭环仿真 ===');
 const careerSave = createInitialSave();
 let totalAttempts = 0;
 let adWatches = 0;
@@ -142,7 +145,16 @@ function autoInvestProgression(save: SaveSnapshot, currentStage: number): void {
     }
 
     for (const hid of ALL_HERO_IDS) {
-      if (!save.heroes[hid].unlocked || save.heroes[hid].level >= 10) continue;
+      if (!save.heroes[hid].unlocked) {
+        if (canBuyGoldHero(save, hid).ok) {
+          buyGoldHero(save, hid);
+          autoSelectStrongestLineup(save);
+          bought = true;
+          continue;
+        }
+        continue;
+      }
+      if (save.heroes[hid].level >= MAX_HERO_LEVEL) continue;
       const c = getHeroCost(save, hid);
       if (c > 0 && c <= save.coins && c * 1.05 < minEffCost) {
         minEffCost = c * 1.05;
@@ -181,7 +193,7 @@ function autoInvestProgression(save: SaveSnapshot, currentStage: number): void {
 let clearedCount = 0;
 let maxTriesOnAnyStage = 0;
 
-for (let stg = 1; stg <= 100; stg++) {
+for (let stg = 1; stg <= 300; stg++) {
   careerSave.unlockedStage = Math.max(careerSave.unlockedStage, stg);
   let cleared = false;
   let triesOnStage = 0;
@@ -209,12 +221,17 @@ for (let stg = 1; stg <= 100; stg++) {
           if (!careerSave.heroes[bCfg.purifyHeroId].unlocked) {
             careerSave.heroes[bCfg.purifyHeroId].unlocked = true;
             careerSave.heroes[bCfg.purifyHeroId].level = 1;
-          } else if (stg === 100) {
+          } else if (stg === 100 || stg === 200 || stg === 300) {
             for (const hid of ALL_HERO_IDS) {
-              if (careerSave.heroes[hid].unlocked) careerSave.heroes[hid].level++;
+              if (careerSave.heroes[hid].unlocked) {
+                careerSave.heroes[hid].level = Math.min(MAX_HERO_LEVEL, careerSave.heroes[hid].level + 1);
+              }
             }
           } else {
-            careerSave.heroes[bCfg.purifyHeroId].level++;
+            careerSave.heroes[bCfg.purifyHeroId].level = Math.min(
+              MAX_HERO_LEVEL,
+              careerSave.heroes[bCfg.purifyHeroId].level + 1
+            );
           }
         }
       }
@@ -223,8 +240,8 @@ for (let stg = 1; stg <= 100; stg++) {
         adWatches++;
       }
     } else if (triesOnStage >= 2) {
-      // Player enters dedicated 💰 暴富淘金窟 (9000 + chapter) to farm coins & guaranteed Armory crates!
-      const ch = Math.max(1, Math.min(10, Math.ceil(stg / 10)));
+      // Player enters dedicated 30-tier Gold Rush (9001..9030) to farm coins & guaranteed Armory crates!
+      const ch = Math.max(1, Math.min(30, Math.ceil(stg / 10)));
       const grId = 9000 + ch;
       totalSimRuns++;
       const grRes = runSingleSim(world, grId, careerSave, 'smart', grId * 77 + triesOnStage * 19, false);
@@ -243,7 +260,7 @@ for (let stg = 1; stg <= 100; stg++) {
       clearedCount++;
       if (triesOnStage > maxTriesOnAnyStage) maxTriesOnAnyStage = triesOnStage;
       const stgCfg = ConfigRegistry.getStage(stg);
-      if (stg <= 10 || stg % 5 === 0 || triesOnStage >= 2) {
+      if (stg <= 10 || stg % 20 === 0 || stg === 100 || stg === 200 || stg === 300 || triesOnStage >= 4) {
         const gearLvs = [
           careerSave.armory.equipped.blaster?.level ?? 0,
           careerSave.armory.equipped.ammo?.level ?? 0,
@@ -251,7 +268,7 @@ for (let stg = 1; stg <= 100; stg++) {
           careerSave.armory.equipped.ult?.level ?? 0
         ].join('/');
         console.log(
-          `S${String(stg).padStart(3)} [${stgCfg.tierTag.padEnd(10)}] ${stgCfg.bossId.padEnd(15)} | ${String(
+          `S${String(stg).padStart(3)} [${stgCfg.tierTag.padEnd(10)}] ${stgCfg.bossId.padEnd(17)} | ${String(
             triesOnStage
           ).padStart(2)}局过 | BossTTK:${String(res.bossTtk + 's').padStart(6)} | 战力:${formatCompactNum(
             calcCombatPower(careerSave)
@@ -274,7 +291,7 @@ for (let stg = 1; stg <= 100; stg++) {
 const unlockedSpecialCount = SPECIAL_HERO_IDS.filter((h) => careerSave.heroes[h].unlocked).length;
 const elapsedMs = Math.round(performance.now() - t0);
 console.log(
-  `\n✅ 百关生涯总结: 通关 ${clearedCount}/100 关 | 单关最高尝试 ${maxTriesOnAnyStage} 局 | 净化百变奶蛙 ${unlockedSpecialCount}/10 款 | 毕业战力 ${formatCompactNum(
+  `\n✅ 三百关生涯总结: 通关 ${clearedCount}/300 关 | 单关最高尝试 ${maxTriesOnAnyStage} 局 | 已解锁特化奶蛙 ${unlockedSpecialCount}/${SPECIAL_HERO_IDS.length} 款 | 毕业战力 ${formatCompactNum(
     calcCombatPower(careerSave)
   )} (Atk:${careerSave.upgrades.atk} Sq:${careerSave.upgrades.squad} Rate:${careerSave.upgrades.rate})`
 );

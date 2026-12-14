@@ -258,21 +258,23 @@ function buildProceduralChunkStage(stageNum: number): StageConfig {
     bossHp: Math.round(anchor.bossHp * growth),
     summonHp: Math.round(62 * hpScale),
     themeId: ENDLESS_THEMES[(stageNum - 1) % ENDLESS_THEMES.length],
+    volumeId: 3,
+    affix: 'none',
     events
   };
 }
 
 export function getGoldRushStageId(unlockedStage: number): number {
-  const ch = Math.max(1, Math.min(10, Math.ceil(Math.max(1, unlockedStage) / 10)));
+  const ch = Math.max(1, Math.min(30, Math.ceil(Math.max(1, unlockedStage) / 10)));
   return 9000 + ch;
 }
 
 export function isGoldRushStageId(stageId: number): boolean {
-  return stageId >= 9001 && stageId <= 9020;
+  return stageId >= 9001 && stageId <= 9050;
 }
 
 export function buildGoldRushStage(chapter: number): StageConfig {
-  const ch = Math.max(1, Math.min(10, Math.floor(chapter || 1)));
+  const ch = Math.max(1, Math.min(30, Math.floor(chapter || 1)));
   const stageId = 9000 + ch;
   const baseIdx = Math.min(FROZEN_BUNDLE.stages.length - 1, Math.max(0, (ch - 1) * 10 + 4));
   const baseStage = FROZEN_BUNDLE.stages[baseIdx];
@@ -353,17 +355,19 @@ export function buildGoldRushStage(chapter: number): StageConfig {
     bossHp: Math.max(1200, Math.round((baseStage.bossHp * bossMult) / 100) * 100),
     summonHp: Math.max(18, Math.round(baseStage.summonHp * scaleMult)),
     themeId: 'temple',
+    volumeId: (ch <= 10 ? 1 : ch <= 20 ? 2 : 3) as 1 | 2 | 3,
+    affix: 'none',
     events
   };
 }
 
 export function getBountyStageId(unlockedStage: number): number {
-  const ch = Math.max(1, Math.min(10, Math.ceil(Math.max(1, unlockedStage) / 10)));
+  const ch = Math.max(1, Math.min(30, Math.ceil(Math.max(1, unlockedStage) / 10)));
   return 9100 + ch;
 }
 
 export function isBountyStageId(stageId: number): boolean {
-  return stageId >= 9101 && stageId <= 9120;
+  return stageId >= 9101 && stageId <= 9150;
 }
 
 const BOUNTY_DARK_BOSSES: readonly BossId[] = [
@@ -376,18 +380,20 @@ const BOUNTY_DARK_BOSSES: readonly BossId[] = [
   'dark_angel',
   'dark_wizard',
   'dark_astro',
-  'dark_mecha'
+  'dark_mecha',
+  'dark_abyss_dragon',
+  'dark_cosmos_god'
 ];
 
 export function buildBountyStage(chapter: number): StageConfig {
-  const ch = Math.max(1, Math.min(10, Math.floor(chapter || 1)));
+  const ch = Math.max(1, Math.min(30, Math.floor(chapter || 1)));
   const stageId = 9100 + ch;
   const baseIdx = Math.min(FROZEN_BUNDLE.stages.length - 1, Math.max(0, (ch - 1) * 10 + 4));
   const baseStage = FROZEN_BUNDLE.stages[baseIdx];
   const hpScale = Number((baseStage.hpScale * 0.72).toFixed(2));
   const mobHp = (mId: MonsterId, factor = 0.65) =>
     Math.max(1, Math.round(FROZEN_BUNDLE.monsters[mId].baseHp * hpScale * factor));
-  const bossId = BOUNTY_DARK_BOSSES[ch - 1];
+  const bossId = BOUNTY_DARK_BOSSES[(ch - 1) % BOUNTY_DARK_BOSSES.length];
   const themeId = ENDLESS_THEMES[ch - 1] ?? baseStage.themeId;
 
   const events: TimelineEvent[] = [
@@ -497,6 +503,8 @@ export function buildBountyStage(chapter: number): StageConfig {
     bossHp: 999_999_999,
     summonHp: Math.max(16, Math.round(baseStage.summonHp * 0.65)),
     themeId,
+    volumeId: (ch <= 10 ? 1 : ch <= 20 ? 2 : 3) as 1 | 2 | 3,
+    affix: 'none',
     events
   };
 }
@@ -509,7 +517,7 @@ export const ConfigRegistry = {
   isGoldRushStageId,
   getGoldRushStage(chapterOrUnlockedStage: number): StageConfig {
     if (isGoldRushStageId(chapterOrUnlockedStage)) {
-      return buildGoldRushStage(Math.min(10, Math.floor(chapterOrUnlockedStage) - 9000));
+      return buildGoldRushStage(Math.min(30, Math.floor(chapterOrUnlockedStage) - 9000));
     }
     const grId = getGoldRushStageId(chapterOrUnlockedStage);
     return buildGoldRushStage(grId - 9000);
@@ -518,18 +526,18 @@ export const ConfigRegistry = {
   isBountyStageId,
   getBountyStage(unlockedStage: number): StageConfig {
     if (isBountyStageId(unlockedStage)) {
-      return buildBountyStage(Math.min(10, Math.floor(unlockedStage) - 9100));
+      return buildBountyStage(Math.min(30, Math.floor(unlockedStage) - 9100));
     }
     const bId = getBountyStageId(unlockedStage);
     return buildBountyStage(bId - 9100);
   },
   getStage(stageNum: number): StageConfig {
     const idx = Math.max(1, Math.floor(stageNum));
-    if (idx >= 9001 && idx <= 9020) {
-      return buildGoldRushStage(Math.min(10, idx - 9000));
+    if (idx >= 9001 && idx <= 9050) {
+      return buildGoldRushStage(Math.min(30, idx - 9000));
     }
-    if (idx >= 9101 && idx <= 9120) {
-      return buildBountyStage(Math.min(10, idx - 9100));
+    if (idx >= 9101 && idx <= 9150) {
+      return buildBountyStage(Math.min(30, idx - 9100));
     }
     if (idx <= FROZEN_BUNDLE.stages.length) {
       return FROZEN_BUNDLE.stages[idx - 1];
