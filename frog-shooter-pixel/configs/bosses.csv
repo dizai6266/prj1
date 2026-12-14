@@ -21,3 +21,11 @@ dark_astro,深空奇点黑洞宇航蛙,dark_hero,astro,#C084FC,63,60,0.66,1.74,1
 dark_mecha,终焉暴走赤红高达蛙,dark_hero,mecha,#FF0055,64,66,0.68,1.78,1.62,0.42,void_cultist,4,3.0,1.12,354,4,0.75,0.50,0.24,cross_laser,weakness_shield,meteor_rain,#FDE047
 dark_abyss_dragon,深渊灭世黑龙皇蛙,dark_hero,abyss_dragon,#DC2626,66,68,0.68,1.80,1.64,0.40,void_cultist,4,2.9,1.10,360,4,0.76,0.50,0.24,meteor_rain,weakness_shield,cross_laser,#F59E0B
 dark_cosmos_god,终焉暗星创世神蛙,dark_hero,cosmos_god,#A855F7,68,72,0.70,1.84,1.68,0.38,void_cultist,4,2.8,1.06,368,4,0.76,0.52,0.24,gravity_vortex,weakness_shield,cross_laser,#FEF08A
+mutant_vamp_lord,深渊嗜血蝠蛙领主,regular,,#BE123C,58,38,0.60,1.46,1.52,0.45,vamp_frog,2,3.4,1.38,314,2,0.58,0.28,0.16,meteor_rain,homing_swarm,meteor_rain,#FB7185
+mutant_jester_king,疯癫马戏小丑蛙王,regular,,#C026D3,58,44,0.62,1.52,1.54,0.44,jester_frog,3,3.3,1.32,322,2,0.60,0.28,0.16,homing_swarm,cross_laser,homing_swarm,#E879F9
+mutant_ice_titan,极寒冰霜巨像蛙皇,regular,,#0EA5E9,60,34,0.62,1.46,1.54,0.45,ice_thrower,2,3.4,1.30,320,3,0.64,0.30,0.16,cross_laser,weakness_shield,cross_laser,#38BDF8
+mutant_hive_queen,千翼蚊蝇蜂后蛙王,regular,,#EAB308,58,46,0.62,1.54,1.56,0.43,mosquito_frog,4,3.1,1.26,332,3,0.64,0.30,0.16,escort_phalanx,homing_swarm,meteor_rain,#FDE047
+mutant_phantom_ninja,幽影双刃忍蛙尊者,regular,,#7C3AED,58,48,0.64,1.56,1.58,0.42,stealth_frog,3,3.2,1.24,338,3,0.65,0.30,0.16,meteor_rain,weakness_shield,homing_swarm,#A78BFA
+mutant_iron_dreadnought,重装双盾铁甲战舰,regular,,#64748B,62,32,0.64,1.48,1.58,0.44,twin_shield_cart,2,3.5,1.26,330,3,0.65,0.30,0.16,escort_phalanx,cross_laser,weakness_shield,#94A3B8
+mutant_chili_emperor,爆辣火锅熔核暴君,regular,,#EA580C,60,38,0.64,1.52,1.60,0.42,bomb_chili_frog,3,3.2,1.22,340,3,0.66,0.32,0.16,meteor_rain,weakness_shield,meteor_rain,#FB923C
+mutant_clockwork_owl,齿轮发条时间枭王,regular,,#14B8A6,62,46,0.66,1.60,1.62,0.40,healer_frog,2,3.3,1.16,348,4,0.74,0.48,0.22,cross_laser,weakness_shield,homing_swarm,#2DD4BF

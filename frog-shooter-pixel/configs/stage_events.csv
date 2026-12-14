@@ -147,3 +147,12 @@ chunk,chk_mid_tactical_ult,0.3,monsters,1,beetle,4,1.05,22,模块:高速突袭�
 chunk,chk_mid_tactical_ult,1.4,gate_pair,0,ult_charge:65,shield:2,-,-,模块:中期绝技满能充能vs全军圣盾护体
 chunk,chk_finisher_slayer,0.6,gate_pair,0,boss_slayer:25:1.15:10:60,ult_charge:75,-,-,模块:决战前射击魔王破甲vs绝技瞬间满能
 chunk,chk_finisher_awaken,0.6,gate_pair,0,hero_promote:50,frenzy:35:1.15:10:60,-,-,模块:决战前全军百变觉醒vs狂暴终伤博弈
+chunk,chk_vamp_healer,0.3,monsters,0,vamp_frog,2,1.08,28,模块:左道啃瓜吸血蛙集火检定
+chunk,chk_vamp_healer,0.6,monsters,1,healer_frog,2,1.10,30,模块:右道奶盾传道士护盾光环护航
+chunk,chk_vamp_healer,2.1,monsters,0,slime,4,0.95,22,模块:前排杂兵群逼迫先点杀吸血蛙
+chunk,chk_jester_mosquito,0.3,monsters,0,jester_frog,3,1.05,26,模块:左道滑步小丑蛙跨道闪避
+chunk,chk_jester_mosquito,0.6,monsters,1,mosquito_frog,5,0.95,20,模块:右道蚊蝇飞蛙群高速绕后突袭
+chunk,chk_chili_ice,0.3,monsters,0,bomb_chili_frog,3,1.06,26,模块:左道爆辣自爆桶蛙阵亡火环封路
+chunk,chk_chili_ice,0.6,monsters,1,ice_thrower,2,1.08,28,模块:右道冰沙投石蛙远程减速压制
+chunk,chk_shield_stealth,0.3,monsters,0,twin_shield_cart,2,1.12,30,模块:左道双联护盾车正盾装甲压境
+chunk,chk_shield_stealth,0.7,monsters,1,stealth_frog,3,1.05,24,模块:右道墨镜潜行蛙隐身半程奇袭

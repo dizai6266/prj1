@@ -11,3 +11,11 @@ frost_crystal,冰晶趴地蛙,54,98,14,4,none
 sand_mummy,绷带骨盾畸蛙,122,74,20,6,front_shield
 golden_thief,四足背金财迷蛙,92,108,19,16,treasure
 void_cultist,歪脖邪徒蛙,58,112,14,4,none
+vamp_frog,啃瓜吸血蛙,108,86,18,6,vampire
+jester_frog,滑步小丑蛙,74,116,16,5,jester
+healer_frog,奶盾传道士,112,78,19,7,aura_shield
+mosquito_frog,蚊蝇飞蛙群,38,162,13,3,flyer
+bomb_chili_frog,爆辣自爆桶蛙,82,102,17,5,bomber
+ice_thrower,冰沙投石蛙,88,82,17,5,frost_ranged
+twin_shield_cart,双联护盾车,156,64,22,8,heavy_shield
+stealth_frog,墨镜潜行蛙,68,136,15,5,stealth

@@ -25,27 +25,35 @@ import {
   calcDynamicAdBoxCoins,
   canBuyGoldHero,
   canUpgradeHero,
+  claimAllVillainCodexEntries,
   claimFlyer100GrandReward,
   claimFreeSupply,
   claimNaiwaMilestone,
   claimPatrolRewards,
+  claimVillainCodexEntry,
   computeLineupSynergies,
   computePatrolRewards,
   createInitialSave,
   evalBountyResult,
   FREE_SUPPLY_FULL_CHARGES,
   getAdHeroProgress,
+  getBaseDamage,
   getBountyChapterTierKey,
   getBountyTierThreshold,
   getClaimableMilestoneCount,
+  getClaimableVillainCodexCount,
   getFreeSupplyPreview,
   getGlobalFlyersSent,
   getHeroAscensionTier,
   getHeroCost,
   getHeroDamageMultAtLevel,
   getUpgradeCost,
+  getVillainCodexAtkMult,
+  getVillainKillCount,
+  isVillainCodexClaimed,
   recordAdHeroWatch,
   recordGlobalFlyerWatch,
+  recordVillainKill,
   syncCumulativeAdHeroUnlocks,
   getTechSpriteKey,
   getUltimateBossHpCapPct,
@@ -79,8 +87,8 @@ describe('v4.0 100-Stage Campaign, Anti-Inflation Math, 20-Boss Variety & Max-Ga
     const b = ConfigRegistry.bundle;
     expect(b.stages.length).toBe(300);
     expect(Object.keys(b.heroes).length).toBe(20);
-    expect(Object.keys(b.monsters).length).toBe(12);
-    expect(Object.keys(b.bosses).length).toBe(22);
+    expect(Object.keys(b.monsters).length).toBe(20);
+    expect(Object.keys(b.bosses).length).toBe(30);
 
     // Every regular Chieftain Boss must have enlarged collision/visual presence (radius >= 50)
     for (const boss of Object.values(b.bosses)) {
@@ -209,7 +217,7 @@ describe('v4.0 100-Stage Campaign, Anti-Inflation Math, 20-Boss Variety & Max-Ga
       frames: Record<string, { w: number; h: number }>;
     };
     const pngBytes = fs.statSync(atlasPngPath).size;
-    expect(pngBytes).toBeLessThan(260 * 1024);
+    expect(pngBytes).toBeLessThan(360 * 1024);
 
     expect(manifest.frames['gate_max']).toBeDefined();
     for (const hid of Object.keys(ConfigRegistry.bundle.heroes)) {
@@ -1004,10 +1012,10 @@ describe('v4.0 100-Stage Campaign, Anti-Inflation Math, 20-Boss Variety & Max-Ga
 
   it('enforces v5.0 300-stage 3-volume campaign, 20 heroes (gold/ad/milestone unlocks), omni synergy, and 3-phase Boss Weakness Shield Break', () => {
     const b = ConfigRegistry.bundle;
-    // 1. 300 stages across 3 Volumes, 20 heroes, 22 bosses, strict anti-repeat across all 300 stages
+    // 1. 300 stages across 3 Volumes, 20 heroes, 30 bosses, strict anti-repeat across all 300 stages
     expect(b.stages.length).toBe(300);
     expect(b.heroOrder.length).toBe(20);
-    expect(Object.keys(b.bosses).length).toBe(22);
+    expect(Object.keys(b.bosses).length).toBe(30);
     expect(b.stages[0].volumeId).toBe(1);
     expect(b.stages[149].volumeId).toBe(2);
     expect(b.stages[299].volumeId).toBe(3);
@@ -1262,5 +1270,179 @@ describe('v4.0 100-Stage Campaign, Anti-Inflation Math, 20-Boss Variety & Max-Ga
     for (const keyBoss of ['dark_wukong', 'dark_mecha', 'dark_abyss_dragon', 'dark_cosmos_god']) {
       expect(appSrc).toContain(`${keyBoss}:`);
     }
+  });
+
+  it('enforces v5.5.0 20 monsters + 30 bosses expansion, crisp 16-bit atlas coverage, Villain Codex (+0.5% ATK per entry), and 8 new mob mechanics', () => {
+    const b = ConfigRegistry.bundle;
+    const newMobs = [
+      'vamp_frog',
+      'jester_frog',
+      'healer_frog',
+      'mosquito_frog',
+      'bomb_chili_frog',
+      'ice_thrower',
+      'twin_shield_cart',
+      'stealth_frog'
+    ] as const;
+    const newBosses = [
+      'mutant_vamp_lord',
+      'mutant_jester_king',
+      'mutant_ice_titan',
+      'mutant_hive_queen',
+      'mutant_phantom_ninja',
+      'mutant_iron_dreadnought',
+      'mutant_chili_emperor',
+      'mutant_clockwork_owl'
+    ] as const;
+
+    // 1. Content Roster: 20 Monsters + 30 Bosses = 50 Villain Codex entries
+    expect(Object.keys(b.monsters).length).toBe(20);
+    expect(Object.keys(b.bosses).length).toBe(30);
+    for (const mid of newMobs) expect(b.monsters[mid]).toBeDefined();
+    for (const bid of newBosses) expect(b.bosses[bid]).toBeDefined();
+
+    // 2. All 16 new sprites packed into combat_atlas.json with crisp Boss dimensions (>= 92px)
+    const atlas = JSON.parse(fs.readFileSync(path.resolve(process.cwd(), 'public/assets/combat_atlas.json'), 'utf-8')) as {
+      frames: Record<string, { w: number; h: number }>;
+    };
+    for (const mid of newMobs) {
+      expect(atlas.frames[`mob_${mid}_0`], `Missing mob_${mid}_0`).toBeDefined();
+      expect(atlas.frames[`mob_${mid}_1`], `Missing mob_${mid}_1`).toBeDefined();
+    }
+    for (const bid of newBosses) {
+      const fr = atlas.frames[`boss_${bid}_0`];
+      expect(fr, `Missing boss_${bid}_0`).toBeDefined();
+      expect(Math.max(fr.w, fr.h)).toBeGreaterThanOrEqual(92);
+    }
+
+    // 3. Villain Codex Persistence, Claim Rewards, Permanent +0.5% ATK Mult (max +25%), and Retroactive Migration
+    const save = createInitialSave();
+    expect(getVillainCodexAtkMult(save)).toBeCloseTo(1.0, 4);
+    expect(getClaimableVillainCodexCount(save)).toBe(0);
+    const baseDmgBefore = getBaseDamage(save);
+
+    expect(recordVillainKill(save, 'mob', 'vamp_frog')).toBe(true);
+    expect(recordVillainKill(save, 'mob', 'vamp_frog')).toBe(false);
+    expect(getVillainKillCount(save, 'mob', 'vamp_frog')).toBe(2);
+    expect(recordVillainKill(save, 'boss', 'mutant_clockwork_owl')).toBe(true);
+    expect(getClaimableVillainCodexCount(save)).toBe(2);
+
+    const coinsBefore = save.coins;
+    const c1 = claimVillainCodexEntry(save, 'mob', 'vamp_frog');
+    expect(c1.ok).toBe(true);
+    expect(c1.coins).toBe(120);
+    expect(isVillainCodexClaimed(save, 'mob', 'vamp_frog')).toBe(true);
+    expect(getVillainCodexAtkMult(save)).toBeCloseTo(1.005, 4);
+    expect(getBaseDamage(save)).toBeGreaterThan(baseDmgBefore);
+
+    const bulk = claimAllVillainCodexEntries(save);
+    expect(bulk.count).toBe(1);
+    expect(bulk.coins).toBe(350);
+    expect(save.coins).toBe(coinsBefore + 120 + 350);
+    expect(getClaimableVillainCodexCount(save)).toBe(0);
+    expect(getVillainCodexAtkMult(save)).toBeCloseTo(1.01, 4);
+
+    // Cap check at 50 entries = +25% permanent global ATK!
+    for (const mid of Object.keys(b.monsters)) recordVillainKill(save, 'mob', mid);
+    for (const bid of Object.keys(b.bosses)) recordVillainKill(save, 'boss', bid);
+    claimAllVillainCodexEntries(save);
+    expect(save.claimedCodexEntries.length).toBe(50);
+    expect(getVillainCodexAtkMult(save)).toBeCloseTo(1.25, 4);
+
+    // Retroactive seeding when migrating legacy save with cleared stages
+    const legacyRaw = { ...createInitialSave(), clearedStages: { 1: true, 2: true, 14: true }, codexKills: {}, claimedCodexEntries: [] };
+    const { save: migrated } = migrateSaveWithReport(legacyRaw);
+    expect(getVillainKillCount(migrated, 'boss', b.stages[0].bossId)).toBeGreaterThanOrEqual(1);
+    expect(getVillainKillCount(migrated, 'boss', b.stages[13].bossId)).toBeGreaterThanOrEqual(1);
+    expect(getClaimableVillainCodexCount(migrated)).toBeGreaterThanOrEqual(3);
+
+    // 4. New Monster Mechanics in 60Hz CombatWorld: heavy_shield armor + kungfu shred, bomber death hazard, MONSTER_KILLED id emission
+    const w = new CombatWorld();
+    w.resetRun(20, save, 2026550, false);
+
+    // 4a. heavy_shield reduces normal frontal bullet damage (55% DR) while martial (kungfu) shreds it at 1.85x!
+    const shieldMob = w.monsters[0];
+    shieldMob.active = true;
+    shieldMob.id = 7701;
+    shieldMob.type = 'twin_shield_cart';
+    shieldMob.trait = 'heavy_shield';
+    shieldMob.x = 225;
+    shieldMob.y = 220;
+    shieldMob.hp = 10000;
+    shieldMob.maxHp = 10000;
+    shieldMob.radius = 24;
+    const spawnAndHit = (heroKind: 'basic' | 'kungfu'): number => {
+      shieldMob.hp = 10000;
+      const b0 = w.bullets[0];
+      b0.active = true;
+      b0.kind = heroKind;
+      b0.x = 225;
+      b0.y = 226;
+      b0.vx = 0;
+      b0.vy = -500;
+      b0.dmg = 100;
+      b0.radius = 8;
+      b0.pierce = 1;
+      b0.hitCount = 0;
+      b0.returning = false;
+      b0.isCrit = false;
+      // Mute squad fire during isolated bullet test
+      for (const f of w.frogs) f.fireTimer = 99;
+      w.step(FIXED_DT);
+      b0.active = false;
+      return 10000 - shieldMob.hp;
+    };
+    const dmgBasic = spawnAndHit('basic');
+    const dmgKungfu = spawnAndHit('kungfu');
+    expect(dmgBasic).toBeGreaterThan(0);
+    expect(dmgBasic).toBeLessThan(65);
+    expect(dmgKungfu).toBeGreaterThan(dmgBasic * 2.5);
+    shieldMob.active = false;
+
+    // 4b. bomber death emits MONSTER_KILLED with monsterId in ev.text & spawns fiery death hazard!
+    const bombMob = w.monsters[1];
+    bombMob.active = true;
+    bombMob.id = 7702;
+    bombMob.type = 'bomb_chili_frog';
+    bombMob.trait = 'bomber';
+    bombMob.x = 225;
+    bombMob.y = 280;
+    bombMob.hp = 10;
+    bombMob.maxHp = 200;
+    bombMob.radius = 20;
+    bombMob.coins = 10;
+    w.events.clear();
+    const hazardsBefore = w.enemyHazards.filter((hz) => hz.active).length;
+    const kb = w.bullets[1];
+    kb.active = true;
+    kb.kind = 'basic';
+    kb.x = 225;
+    kb.y = 286;
+    kb.vx = 0;
+    kb.vy = -500;
+    kb.dmg = 500;
+    kb.radius = 8;
+    kb.pierce = 1;
+    kb.hitCount = 0;
+    kb.returning = false;
+    kb.isCrit = false;
+    for (const f of w.frogs) f.fireTimer = 99;
+    w.step(FIXED_DT);
+    let killEvText = '';
+    for (let ei = 0; ei < w.events.length; ei++) {
+      const ev = w.events.at(ei);
+      if (ev.kind === 'MONSTER_KILLED') {
+        killEvText = ev.text;
+        break;
+      }
+    }
+    expect(killEvText).toBe('bomb_chili_frog');
+    expect(w.enemyHazards.filter((hz) => hz.active).length).toBeGreaterThan(hazardsBefore);
+
+    // 5. UI Purity & Villain Codex wiring guard in GameApp.ts
+    const appSrc = fs.readFileSync(path.resolve(process.cwd(), 'src/app/GameApp.ts'), 'utf-8');
+    expect(appSrc).toContain('renderVillainCodexSection');
+    expect(appSrc).toContain('renderVillainDetailModal');
+    expect(appSrc).toContain('btn_codex_mode_villains');
   });
 });

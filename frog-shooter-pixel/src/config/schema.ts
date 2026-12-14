@@ -53,11 +53,33 @@ export const MonsterIdSchema = z.enum([
   'frost_crystal',
   'sand_mummy',
   'golden_thief',
-  'void_cultist'
+  'void_cultist',
+  // v5.5.0 8 Brand-New High-Mechanics Monsters (12 -> 20)
+  'vamp_frog',
+  'jester_frog',
+  'healer_frog',
+  'mosquito_frog',
+  'bomb_chili_frog',
+  'ice_thrower',
+  'twin_shield_cart',
+  'stealth_frog'
 ]);
 export type MonsterId = z.infer<typeof MonsterIdSchema>;
 
-export const MonsterTraitSchema = z.enum(['none', 'splitter', 'front_shield', 'treasure']);
+export const MonsterTraitSchema = z.enum([
+  'none',
+  'splitter',
+  'front_shield',
+  'treasure',
+  'vampire',
+  'jester',
+  'aura_shield',
+  'flyer',
+  'bomber',
+  'frost_ranged',
+  'heavy_shield',
+  'stealth'
+]);
 export type MonsterTrait = z.infer<typeof MonsterTraitSchema>;
 
 export const BossIdSchema = z.enum([
@@ -83,7 +105,16 @@ export const BossIdSchema = z.enum([
   'dark_mecha',
   // v5.0 Volume 2 (S200) & Volume 3 (S300) Apex Overlord Bosses
   'dark_abyss_dragon',
-  'dark_cosmos_god'
+  'dark_cosmos_god',
+  // v5.5.0 8 Brand-New Regular Overlord Bosses (22 -> 30)
+  'mutant_vamp_lord',
+  'mutant_jester_king',
+  'mutant_ice_titan',
+  'mutant_hive_queen',
+  'mutant_phantom_ninja',
+  'mutant_iron_dreadnought',
+  'mutant_chili_emperor',
+  'mutant_clockwork_owl'
 ]);
 export type BossId = z.infer<typeof BossIdSchema>;
 

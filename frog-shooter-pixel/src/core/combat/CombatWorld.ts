@@ -162,7 +162,9 @@ export function getBossFactionAffinity(bossId: BossId, stageId: number): BossFac
     bossId === 'dark_astro' ||
     bossId === 'mutant_armor' ||
     bossId === 'mutant_starship' ||
-    bossId === 'mutant_golem'
+    bossId === 'mutant_golem' ||
+    bossId === 'mutant_ice_titan' ||
+    bossId === 'mutant_iron_dreadnought'
   ) {
     weak = 'kungfu';
     resist = 'cyber';
@@ -172,7 +174,10 @@ export function getBossFactionAffinity(bossId: BossId, stageId: number): BossFac
     bossId === 'dark_angel' ||
     bossId === 'dark_devil' ||
     bossId === 'mutant_mummy' ||
-    bossId === 'mutant_shroom'
+    bossId === 'mutant_shroom' ||
+    bossId === 'mutant_jester_king' ||
+    bossId === 'mutant_phantom_ninja' ||
+    bossId === 'mutant_clockwork_owl'
   ) {
     weak = 'cyber';
     resist = 'arcane';
@@ -3721,15 +3726,30 @@ export class CombatWorld {
             if (m.trait !== 'none') {
               hitDmg *= this.getEffectiveBossDmgMult();
             }
-            if (m.trait === 'front_shield') {
-              if (b.kind === 'wukong') {
-                hitDmg *= 1.6;
+            if (m.trait === 'front_shield' || m.trait === 'heavy_shield') {
+              const bFaction = ConfigRegistry.bundle.heroes[b.kind]?.faction;
+              if (b.kind === 'wukong' || (m.trait === 'heavy_shield' && bFaction === 'kungfu')) {
+                hitDmg *= m.trait === 'heavy_shield' ? 1.85 : 1.6;
               } else if ((b.kind === 'pharaoh' || b.kind === 'reaper') && b.returning) {
                 hitDmg *= 1.25;
-              } else if (b.kind === 'devil' || b.kind === 'chef' || b.kind === 'wizard') {
+              } else if (b.kind === 'devil' || b.kind === 'chef' || b.kind === 'wizard' || b.pierce >= 3) {
                 hitDmg *= 1.0;
               } else if (b.vy < 0 && !b.returning) {
-                hitDmg *= 0.55;
+                hitDmg *= m.trait === 'heavy_shield' ? 0.45 : 0.55;
+              }
+            }
+            // v5.5.0 aura_shield (奶盾传道士): nearby monsters within 125px gain 30% damage reduction until preacher is sniped!
+            if (m.trait !== 'aura_shield') {
+              for (let hi = 0; hi < this.monsters.length; hi++) {
+                const h = this.monsters[hi];
+                if (h.active && h.hp > 0 && h.trait === 'aura_shield') {
+                  const hdx = h.x - m.x;
+                  const hdy = h.y - m.y;
+                  if (hdx * hdx + hdy * hdy <= 125 * 125) {
+                    hitDmg *= 0.7;
+                    break;
+                  }
+                }
               }
             }
 
@@ -4059,7 +4079,22 @@ export class CombatWorld {
         if (m.x < ROAD_LEFT + 16) m.x = ROAD_LEFT + 16;
         else if (m.x > ROAD_RIGHT - 16) m.x = ROAD_RIGHT - 16;
       } else {
-        m.y += m.speed * moveMult * dt;
+        const stealthBoost = m.trait === 'stealth' && m.y >= 265 ? 1.28 : 1.0;
+        m.y += m.speed * stealthBoost * moveMult * dt;
+        // v5.5.0 jester_frog: snappy periodic lateral sidestep every ~1.9s to dodge linear shots!
+        if (m.trait === 'jester' && this.memeUltFreezeTimer <= 0 && m.y > 70 && m.y < 520) {
+          m.attackTimer -= dt * moveMult;
+          if (m.attackTimer <= 0) {
+            m.attackTimer = 1.85;
+            const shift = m.x > ROAD_CENTER ? -72 : 72;
+            m.x = Math.max(ROAD_LEFT + 22, Math.min(ROAD_RIGHT - 22, m.x + shift));
+          }
+        }
+        // v5.5.0 mosquito_frog: agile sinusoidal weaving past front tanks!
+        if (m.trait === 'flyer' && this.memeUltFreezeTimer <= 0) {
+          const weave = Math.cos(this.time * 8.5 + m.id) * 95 * dt;
+          m.x = Math.max(ROAD_LEFT + 18, Math.min(ROAD_RIGHT - 18, m.x + weave));
+        }
         if (m.trait === 'treasure' || m.lateralVx !== 0) {
           const latMult = this.memeUltFreezeTimer > 0 ? (this.activeUltimateId === 'glance' ? 0.12 : 0.35) : 1.0;
           m.x += m.lateralVx * latMult * dt;
@@ -4076,7 +4111,8 @@ export class CombatWorld {
       // Archetype A & B: Ranged Homing Casters & Spread Shooters (Stage 2+ so Stage 1 stays clean onboarding!)
       if (!m.isSplitChild && effStage >= 2 && m.y >= 72 && m.y <= 430 && this.memeUltFreezeTimer <= 0) {
         const isHomingCaster = m.type === 'void_cultist' || m.type === 'frost_crystal';
-        const isSpreadShooter = m.type === 'shroom' || m.type === 'pirate_bandit' || m.type === 'cyber_drone';
+        const isSpreadShooter =
+          m.type === 'shroom' || m.type === 'pirate_bandit' || m.type === 'cyber_drone' || m.trait === 'frost_ranged';
         if (isHomingCaster || isSpreadShooter) {
           m.attackTimer -= dt * moveMult;
           if (m.attackTimer <= 0) {
@@ -4179,7 +4215,25 @@ export class CombatWorld {
           this.fireBossProjectile(m.x, m.y, m.x + 90, m.y + 30, sp, 6, 0, 'spore', 1, 0, 0, true);
         }
 
-        this.events.push('MONSTER_KILLED', m.x, m.y, m.coins);
+        // v5.5.0 bomb_chili_frog: erupts into a telegraphed fiery warning blast ring on death!
+        if (m.trait === 'bomber' && m.y > 100 && m.y < PLAYFIELD_H - 80) {
+          this.spawnEnemyHazard('meteor_ring', m.x, m.y, 0, 56, 1, 0.48, 0.22);
+        }
+
+        // v5.5.0 vamp_frog: nearby living vampire frogs siphon +12% maxHp when an ally monster dies within 155px!
+        for (let vi = 0; vi < this.monsters.length; vi++) {
+          const v = this.monsters[vi];
+          if (v.active && v.hp > 0 && v.trait === 'vampire' && v.id !== m.id) {
+            const vdx = v.x - m.x;
+            const vdy = v.y - m.y;
+            if (vdx * vdx + vdy * vdy <= 155 * 155) {
+              v.hp = Math.min(v.maxHp, v.hp + v.maxHp * 0.12);
+              v.hitFlash = 0.12;
+            }
+          }
+        }
+
+        this.events.push('MONSTER_KILLED', m.x, m.y, m.coins, false, 'basic', m.type);
         continue;
       }
       if (Math.abs(m.y - this.squadY) < m.radius + 20 && Math.abs(m.x - this.squadX) < m.radius + 38) {

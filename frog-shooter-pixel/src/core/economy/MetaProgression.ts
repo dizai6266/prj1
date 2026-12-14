@@ -306,6 +306,10 @@ export interface SaveSnapshot {
   claimedFlyer100Reward: boolean;
   /** v5.1: claimed 10-tier Naiwa Merit Milestones (奶学功勋) */
   claimedMilestones: string[];
+  /** v5.5: Villain Codex kill counts keyed by `mob:<id>` or `boss:<id>` */
+  codexKills: Record<string, number>;
+  /** v5.5: Claimed Villain Codex entry keys (each grants coins + permanent +0.5% Global ATK!) */
+  claimedCodexEntries: string[];
 }
 
 export const FLYER_CUMULATIVE_TIERS = [10, 30, 60, 100] as const;
@@ -577,7 +581,9 @@ export function createInitialSave(): SaveSnapshot {
     heroAdProgress: {},
     totalFlyersSent: 0,
     claimedFlyer100Reward: false,
-    claimedMilestones: []
+    claimedMilestones: [],
+    codexKills: {},
+    claimedCodexEntries: []
   };
 }
 
@@ -774,6 +780,33 @@ export function migrateSaveWithReport(raw: unknown, nowMs = 0): SaveMigrationRep
     ? Array.from(new Set(srcRaw.claimedMilestones.filter((m): m is string => typeof m === 'string' && m.length > 0)))
     : [];
 
+  const codexKills: Record<string, number> = {};
+  if (srcRaw.codexKills && typeof srcRaw.codexKills === 'object') {
+    for (const [k, v] of Object.entries(srcRaw.codexKills)) {
+      if (typeof v === 'number' && Number.isFinite(v) && v > 0) {
+        codexKills[k] = Math.floor(v);
+      }
+    }
+  }
+  // Retroactively seed defeated Bosses & classic mobs from clearedStages so returning players get instant Codex credit!
+  for (const stgKey of Object.keys(clearedStages)) {
+    const stgNum = Number(stgKey);
+    if (!Number.isFinite(stgNum) || stgNum < 1) continue;
+    const stgCfg = ConfigRegistry.bundle.stages[stgNum - 1];
+    if (stgCfg?.bossId) {
+      const bKey = `boss:${stgCfg.bossId}`;
+      if (!codexKills[bKey]) codexKills[bKey] = 1;
+      const bDef = ConfigRegistry.bundle.bosses[stgCfg.bossId];
+      if (bDef?.summonType) {
+        const mKey = `mob:${bDef.summonType}`;
+        if (!codexKills[mKey]) codexKills[mKey] = 1;
+      }
+    }
+  }
+  const claimedCodexEntries = Array.isArray(srcRaw.claimedCodexEntries)
+    ? Array.from(new Set(srcRaw.claimedCodexEntries.filter((k): k is string => typeof k === 'string' && k.length > 0)))
+    : [];
+
   // 5. Add refundedCoins directly to save.coins
   const merged: SaveSnapshot = {
     coins: baseCoins + refundedCoins,
@@ -825,7 +858,9 @@ export function migrateSaveWithReport(raw: unknown, nowMs = 0): SaveMigrationRep
     heroAdProgress,
     totalFlyersSent,
     claimedFlyer100Reward,
-    claimedMilestones
+    claimedMilestones,
+    codexKills,
+    claimedCodexEntries
   };
 
   if (!isUltimateMemeUnlocked(merged, merged.selectedUltimate)) {
@@ -1021,7 +1056,7 @@ export function upgradeHeroLevel(
 }
 
 export function getBaseDamage(save: Readonly<SaveSnapshot>): number {
-  return evalUpgradeFormula(ConfigRegistry.bundle.upgrades.atk, save.upgrades.atk || 1);
+  return evalUpgradeFormula(ConfigRegistry.bundle.upgrades.atk, save.upgrades.atk || 1) * getVillainCodexAtkMult(save);
 }
 
 export function getMetaFireRateMult(save: Readonly<SaveSnapshot>): number {
@@ -1882,4 +1917,92 @@ export function claimNaiwaMilestone(
     }
   }
   return { ok: true, def };
+}
+
+// ============================================================================
+// v5.5.0 Villain Codex (反派图鉴: 20 Mobs + 30 Bosses = 50 Entries -> +0.5% ATK each, max +25%!)
+// ============================================================================
+
+export const VILLAIN_CODEX_ATK_PER_ENTRY = 0.005;
+
+export function getVillainCodexKey(kind: 'mob' | 'boss', id: string): string {
+  return `${kind}:${id}`;
+}
+
+export function getVillainCodexAtkMult(save: Readonly<SaveSnapshot>): number {
+  const claimed = save.claimedCodexEntries?.length ?? 0;
+  return 1 + Math.min(50, Math.max(0, claimed)) * VILLAIN_CODEX_ATK_PER_ENTRY;
+}
+
+export function recordVillainKill(save: SaveSnapshot, kind: 'mob' | 'boss', id: string): boolean {
+  if (!id) return false;
+  if (!save.codexKills) save.codexKills = {};
+  const key = getVillainCodexKey(kind, id);
+  const wasNew = !save.codexKills[key];
+  save.codexKills[key] = (save.codexKills[key] || 0) + 1;
+  return wasNew;
+}
+
+export function getVillainKillCount(save: Readonly<SaveSnapshot>, kind: 'mob' | 'boss', id: string): number {
+  return save.codexKills?.[getVillainCodexKey(kind, id)] || 0;
+}
+
+export function isVillainCodexClaimed(save: Readonly<SaveSnapshot>, kind: 'mob' | 'boss', id: string): boolean {
+  const key = getVillainCodexKey(kind, id);
+  return Boolean(save.claimedCodexEntries?.includes(key));
+}
+
+export function getVillainCodexRewardCoins(kind: 'mob' | 'boss', id: string): number {
+  if (kind === 'mob') return 120;
+  const bCfg = ConfigRegistry.bundle.bosses[id as keyof typeof ConfigRegistry.bundle.bosses];
+  return bCfg?.bossTier === 'dark_hero' ? 500 : 350;
+}
+
+export function getClaimableVillainCodexCount(save: Readonly<SaveSnapshot>): number {
+  const claimed = new Set(save.claimedCodexEntries ?? []);
+  let n = 0;
+  for (const mid of Object.keys(ConfigRegistry.bundle.monsters)) {
+    const key = getVillainCodexKey('mob', mid);
+    if ((save.codexKills?.[key] || 0) > 0 && !claimed.has(key)) n++;
+  }
+  for (const bid of Object.keys(ConfigRegistry.bundle.bosses)) {
+    const key = getVillainCodexKey('boss', bid);
+    if ((save.codexKills?.[key] || 0) > 0 && !claimed.has(key)) n++;
+  }
+  return n;
+}
+
+export function claimVillainCodexEntry(
+  save: SaveSnapshot,
+  kind: 'mob' | 'boss',
+  id: string
+): { ok: boolean; coins: number } {
+  const key = getVillainCodexKey(kind, id);
+  if ((save.codexKills?.[key] || 0) <= 0) return { ok: false, coins: 0 };
+  if (!save.claimedCodexEntries) save.claimedCodexEntries = [];
+  if (save.claimedCodexEntries.includes(key)) return { ok: false, coins: 0 };
+  const coins = getVillainCodexRewardCoins(kind, id);
+  save.claimedCodexEntries.push(key);
+  save.coins += coins;
+  return { ok: true, coins };
+}
+
+export function claimAllVillainCodexEntries(save: SaveSnapshot): { count: number; coins: number } {
+  let count = 0;
+  let coins = 0;
+  for (const mid of Object.keys(ConfigRegistry.bundle.monsters)) {
+    const r = claimVillainCodexEntry(save, 'mob', mid);
+    if (r.ok) {
+      count++;
+      coins += r.coins;
+    }
+  }
+  for (const bid of Object.keys(ConfigRegistry.bundle.bosses)) {
+    const r = claimVillainCodexEntry(save, 'boss', bid);
+    if (r.ok) {
+      count++;
+      coins += r.coins;
+    }
+  }
+  return { count, coins };
 }

@@ -2433,6 +2433,40 @@ function buildAllNaiwaVillains(rawDir: string): RawSprite[] {
   // (10) boss_mutant_golem <- boss_ancient_colossus.png (86x98, outline #22D3EE, Cyan-Runed Crystal Stone Colossus Naiwa)
   list.push(...processVillainVariantPng(pAncientColossus, 'boss_mutant_golem', 86, 98, undefined, '#22D3EE'));
 
+  // 2b. v5.5.0 8 Brand-New High-Mechanics Monsters (12 -> 20) & 8 Brand-New Regular Bosses (22 -> 30)!
+  const v55MobSpecs: { file: string; key: string; w: number; h: number }[] = [
+    { file: 'mob_vamp_frog.png', key: 'mob_vamp_frog', w: 40, h: 42 },
+    { file: 'mob_jester_frog.png', key: 'mob_jester_frog', w: 40, h: 42 },
+    { file: 'mob_healer_frog.png', key: 'mob_healer_frog', w: 40, h: 42 },
+    { file: 'mob_mosquito_frog.png', key: 'mob_mosquito_frog', w: 38, h: 38 },
+    { file: 'mob_bomb_chili_frog.png', key: 'mob_bomb_chili_frog', w: 40, h: 42 },
+    { file: 'mob_ice_thrower.png', key: 'mob_ice_thrower', w: 40, h: 42 },
+    { file: 'mob_twin_shield_cart.png', key: 'mob_twin_shield_cart', w: 46, h: 44 },
+    { file: 'mob_stealth_frog.png', key: 'mob_stealth_frog', w: 38, h: 40 }
+  ];
+  for (const ms of v55MobSpecs) {
+    const p = path.join(rawDir, ms.file);
+    if (fs.existsSync(p)) {
+      list.push(...processVillainVariantPng(p, ms.key, ms.w, ms.h));
+    }
+  }
+  const v55BossSpecs: { file: string; key: string; w: number; h: number; rim: string }[] = [
+    { file: 'boss_mutant_vamp_lord.png', key: 'boss_mutant_vamp_lord', w: 104, h: 102, rim: '#BE123C' },
+    { file: 'boss_mutant_jester_king.png', key: 'boss_mutant_jester_king', w: 102, h: 104, rim: '#C026D3' },
+    { file: 'boss_mutant_ice_titan.png', key: 'boss_mutant_ice_titan', w: 104, h: 104, rim: '#0EA5E9' },
+    { file: 'boss_mutant_hive_queen.png', key: 'boss_mutant_hive_queen', w: 104, h: 102, rim: '#EAB308' },
+    { file: 'boss_mutant_phantom_ninja.png', key: 'boss_mutant_phantom_ninja', w: 102, h: 104, rim: '#7C3AED' },
+    { file: 'boss_mutant_iron_dreadnought.png', key: 'boss_mutant_iron_dreadnought', w: 106, h: 102, rim: '#64748B' },
+    { file: 'boss_mutant_chili_emperor.png', key: 'boss_mutant_chili_emperor', w: 104, h: 104, rim: '#EA580C' },
+    { file: 'boss_mutant_clockwork_owl.png', key: 'boss_mutant_clockwork_owl', w: 106, h: 104, rim: '#14B8A6' }
+  ];
+  for (const bs of v55BossSpecs) {
+    const p = path.join(rawDir, bs.file);
+    if (fs.existsSync(p)) {
+      list.push(...processVillainVariantPng(p, bs.key, bs.w, bs.h, undefined, bs.rim));
+    }
+  }
+
   // 3. All 10 Radically Differentiated Dark Corrupted Hero Bosses (100~108px, 1:1 silhouette with hero_*.png!)
   const darkHeroSpecs: { file: string; key: string; w: number; h: number }[] = [
     { file: 'hero_angel.png', key: 'boss_dark_angel', w: 100, h: 104 },

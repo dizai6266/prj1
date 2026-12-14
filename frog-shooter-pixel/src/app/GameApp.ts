@@ -5,6 +5,7 @@ import {
   HeroId,
   MAX_CAMPAIGN_CHAPTER,
   MAX_CAMPAIGN_STAGE,
+  MonsterId,
   MonsterTrait,
   StageTier,
   UpgradeId
@@ -59,10 +60,12 @@ import {
   calcOverloadDamageMult,
   canBuyGoldHero,
   canUpgradeHero,
+  claimAllVillainCodexEntries,
   claimFlyer100GrandReward,
   claimFreeSupply,
   claimNaiwaMilestone,
   claimPatrolRewards,
+  claimVillainCodexEntry,
   computeLineupSynergies,
   computePatrolRewards,
   evalBountyResult,
@@ -72,6 +75,7 @@ import {
   getAdHeroProgress,
   getBountyTierThreshold,
   getClaimableMilestoneCount,
+  getClaimableVillainCodexCount,
   getEliteSquadAtkBonus,
   getFreeSupplyPreview,
   getGlobalFlyersSent,
@@ -85,8 +89,12 @@ import {
   getTechTierLabel,
   getUltimateBossHpCapPct,
   getUltimateLevel,
+  getVillainCodexAtkMult,
+  getVillainCodexRewardCoins,
+  getVillainKillCount,
   recordAdHeroWatch,
   recordGlobalFlyerWatch,
+  recordVillainKill,
   syncCumulativeAdHeroUnlocks,
   getUltimateLevelDmgMult,
   getUltimateUpgradeCost,
@@ -99,6 +107,7 @@ import {
   isMilestoneReached,
   isTechUpgradeUnlocked,
   isUltimateMemeUnlocked,
+  isVillainCodexClaimed,
   MAX_HERO_LEVEL,
   MAX_LINEUP_SLOTS,
   MAX_ULTIMATE_LEVEL,
@@ -116,7 +125,8 @@ import {
   ULTIMATE_MEME_ORDER,
   UltimateMemeId,
   upgradeHeroLevel,
-  upgradeUltimateMeme
+  upgradeUltimateMeme,
+  VILLAIN_CODEX_ATK_PER_ENTRY
 } from '../core/economy/MetaProgression';
 import { formatCompactNum } from '../core/math/FormatCompact';
 import { AdPlacement, BgmTrack, IPlatformAdapter, PointerSample } from '../platform/IPlatformAdapter';
@@ -294,6 +304,94 @@ const STAGE_TIER_LABEL: Record<StageTier, string> = {
   hard: '高难',
   super_hard: '魔王',
   relief: '爽关'
+};
+
+const MONSTER_TRAIT_CODEX: Record<
+  MonsterTrait,
+  { tag: string; colorHex: string; mech: string; counter: string }
+> = {
+  none: {
+    tag: '集群突进',
+    colorHex: '#CBD5E1',
+    mech: '沿赛道直线逼近，成群结队压迫防线。',
+    counter: '范围爆伤或穿透弹道可高效清场。'
+  },
+  front_shield: {
+    tag: '前盾减伤',
+    colorHex: '#38BDF8',
+    mech: '正面举盾抵挡大量伤害，耐打抗推进。',
+    counter: '悟空、武僧、厨神等破盾/灼烧英雄克制。'
+  },
+  splitter: {
+    tag: '亡语分裂',
+    colorHex: '#A78BFA',
+    mech: '被击破后立刻分裂为多只小怪继续冲锋。',
+    counter: '留出范围爆炸或链电英雄瞬间清扫残体。'
+  },
+  treasure: {
+    tag: '宝箱暴币',
+    colorHex: '#FDE047',
+    mech: '逃跑速度较快，但击破后爆出巨额金币。',
+    counter: '优先横向走位集火拦截，切勿放跑！'
+  },
+  vampire: {
+    tag: '吸魂回血',
+    colorHex: '#F43F5E',
+    mech: '周围155码内每有友军阵亡，立即恢复12%生命值。',
+    counter: '高爆发点杀优先清理，防止在怪海里无限回血。'
+  },
+  jester: {
+    tag: '折线闪避',
+    colorHex: '#E879F9',
+    mech: '每1.85秒高速横向变道，专门躲避直线弹道。',
+    counter: '散射扇形弹、追踪导弹或冰冻减速完美克制。'
+  },
+  aura_shield: {
+    tag: '圣盾光环',
+    colorHex: '#34D399',
+    mech: '展开翡翠庇护环，为125码内所有反派提供30%减伤。',
+    counter: '第一优先级集火秒杀，打断光环后杂兵脆如纸！'
+  },
+  flyer: {
+    tag: '高速蛇行',
+    colorHex: '#FB923C',
+    mech: '低空振翅高速蛇形突进，极易突破侧翼。',
+    counter: '提早横向拉位迎击，搭配电弧或减速控场。'
+  },
+  bomber: {
+    tag: '亡语爆雷',
+    colorHex: '#F97316',
+    mech: '阵亡瞬间在原地留下一圈滚烫红油爆雷陷阱。',
+    counter: '保持中远距离点爆，切忌贴脸击杀硬吃余焰。'
+  },
+  frost_ranged: {
+    tag: '极寒冰锥',
+    colorHex: '#67E8F9',
+    mech: '远程连发三叉冰锥弹幕，压制奶蛙走位空间。',
+    counter: '观察弹幕缝隙微调站位，或开大招清空弹幕。'
+  },
+  heavy_shield: {
+    tag: '双联重盾',
+    colorHex: '#60A5FA',
+    mech: '正面重装甲高达55%减伤，堪称移动壁垒。',
+    counter: '功夫系破盾英雄（悟空/武僧/厨神）可造成1.85倍破甲伤！'
+  },
+  stealth: {
+    tag: '隐身突袭',
+    colorHex: '#C084FC',
+    mech: '上半屏半透明潜行接近，越过中线后骤然现形加速冲刺！',
+    counter: '紧盯淡紫色虚影提前压血，现形前将其击溃。'
+  }
+};
+
+const BOSS_PHASE_MECH_CN: Record<string, string> = {
+  none: '常规狂暴移速与弹幕加速',
+  escort_phalanx: '召唤大批反派护卫方阵填满赛道',
+  cross_laser: '蓄力发射贯通赛道的交叉激光射线',
+  meteor_rain: '召唤全屏陨石红圈持续轰炸',
+  homing_swarm: '齐射高密度追踪弹幕封锁走位',
+  gravity_vortex: '展开引力漩涡扰乱走位并强袭',
+  weakness_shield: '展开终焉破防盾，击碎后虚弱+50%伤'
 };
 
 const HERO_MAX_STAR = MAX_HERO_LEVEL;
@@ -600,7 +698,9 @@ export class GameApp {
   private lobbyTab: LobbyTabId = 'battle';
   private wardrobeScrollY = 0;
   private wardrobeScrollVel = 0;
+  private codexMode: 'heroes' | 'villains' = 'heroes';
   private wardrobeFilter: 'all' | 'purify' | 'gold' | 'ad' = 'all';
+  private villainFilter: 'all' | 'mobs' | 'bosses' = 'all';
   private isGoldRushRun = false;
   private isBountyRun = false;
   private hasAdAirdrop = false;
@@ -618,6 +718,7 @@ export class GameApp {
   private showUltModal = false;
   private showMilestoneModal = false;
   private detailHeroId: HeroId | null = null;
+  private detailVillain: { kind: 'mob' | 'boss'; id: string } | null = null;
   private showStageSelectModal = false;
   private stageSelectChapter = 1;
   private isBattlePaused = false;
@@ -970,6 +1071,7 @@ export class GameApp {
       this.showMilestoneModal ||
       this.ascensionFx.active ||
       this.detailHeroId !== null ||
+      this.detailVillain !== null ||
       this.showStageSelectModal
     );
   }
@@ -1073,6 +1175,7 @@ export class GameApp {
     this.ascensionFx.active = false;
     this.showSettingsModal = false;
     this.detailHeroId = null;
+    this.detailVillain = null;
     this.showStageSelectModal = false;
   }
 
@@ -1194,9 +1297,44 @@ export class GameApp {
     });
   }
 
+  private getFilteredVillainEntries(): { kind: 'mob' | 'boss'; id: string }[] {
+    const out: { kind: 'mob' | 'boss'; id: string }[] = [];
+    if (this.villainFilter === 'all' || this.villainFilter === 'mobs') {
+      for (const mid of Object.keys(ConfigRegistry.bundle.monsters)) {
+        out.push({ kind: 'mob', id: mid });
+      }
+    }
+    if (this.villainFilter === 'all' || this.villainFilter === 'bosses') {
+      for (const bid of Object.keys(ConfigRegistry.bundle.bosses)) {
+        out.push({ kind: 'boss', id: bid });
+      }
+    }
+    return out;
+  }
+
+  private getVillainFirstStage(kind: 'mob' | 'boss', id: string): number {
+    const stages = ConfigRegistry.bundle.stages;
+    if (kind === 'boss') {
+      for (const st of stages) {
+        if (st.bossId === id) return st.id;
+      }
+      return 1;
+    }
+    for (const st of stages) {
+      if (st.events.some((ev) => ev.type === 'monsters' && ev.monsterId === id)) {
+        return st.id;
+      }
+    }
+    return 1;
+  }
+
   private getWardrobeMaxScroll(): number {
     const lay = this.getLobbyLayout();
     const contentH = Math.max(160, lay.deckH - WARDROBE_DECK_HEADER_H - 8);
+    if (this.codexMode === 'villains') {
+      const count = this.getFilteredVillainEntries().length;
+      return Math.max(0, count * WARDROBE_CARD_STRIDE - contentH + 12);
+    }
     const heroCount = this.getFilteredWardrobeHeroes().length + (this.wardrobeFilter === 'ad' ? 1 : 0);
     const totalListH = heroCount * WARDROBE_CARD_STRIDE;
     return Math.max(0, totalListH - contentH + 12);
@@ -1835,6 +1973,16 @@ export class GameApp {
           if (ev.kind === 'MONSTER_KILLED') {
             this.platform.vibrate('light');
             this.spawnPuff(ev.x, ev.y + oy, 1.6);
+            if (ev.text) {
+              const wasNewMob = recordVillainKill(this.save, 'mob', ev.text);
+              if (wasNewMob) {
+                const mName = ConfigRegistry.bundle.monsters[ev.text as MonsterId]?.name;
+                if (mName) {
+                  this.showToast(`图鉴新收录【${mName}】！回图鉴领赏+0.5%攻`);
+                }
+                this.persistSave();
+              }
+            }
           }
           for (const dp of this.dropPool) {
             if (!dp.active) {
@@ -2031,6 +2179,10 @@ export class GameApp {
         case 'BOSS_DEFEATED': {
           const bId = (ev.text || this.world.boss.bossId) as BossId;
           const bCfg = ConfigRegistry.bundle.bosses[bId] ?? ConfigRegistry.bundle.bosses.mutant_slime;
+          const wasNewBoss = recordVillainKill(this.save, 'boss', bId);
+          if (wasNewBoss) {
+            this.persistSave();
+          }
           const isDark = ev.flag || bCfg.bossTier === 'dark_hero';
           const span = isDark
             ? Math.max(134, Math.round(bCfg.radius * 2.22))
@@ -3376,6 +3528,8 @@ export class GameApp {
       this.renderMilestoneModal();
     } else if (this.screenMode === 'lobby' && this.detailHeroId !== null) {
       this.renderHeroDetailModal();
+    } else if (this.screenMode === 'lobby' && this.detailVillain !== null) {
+      this.renderVillainDetailModal();
     } else if (this.screenMode === 'lobby' && this.showStageSelectModal) {
       this.renderStageSelectModal();
     }
@@ -3639,6 +3793,11 @@ export class GameApp {
         const hitRecoilY = hitRatio > 0 ? -hitRatio * 3.4 : 0;
         const sq = hitRatio > 0 ? 1.0 + hitRatio * 0.16 : 1.0 + Math.sin(this.animTime * 9 + m.id) * 0.04;
         const chilled = m.chillTimer > 0;
+        const isStealthCloaked = trait === 'stealth' && m.y < 265;
+        if (trait === 'aura_shield') {
+          const auraPulse = 0.94 + Math.sin(this.animTime * 6 + m.id) * 0.08;
+          b.drawSprite('vfx_shield_ring', mx, my + 4, 240 * auraPulse, 240 * auraPulse, 0.5, 0.5, this.animTime * 1.1, 0.22, 0.92, 0.62, 0.24);
+        }
         b.drawSprite(
           spKey,
           mx + hitJitterX,
@@ -3648,10 +3807,10 @@ export class GameApp {
           0.5,
           0.55,
           Math.sin(this.animTime * 8 + m.id) * (isMutatedElite ? 0.05 : 0.075),
-          chilled ? 0.55 : 1,
-          chilled ? 0.92 : 1,
+          chilled ? 0.55 : isStealthCloaked ? 0.72 : 1,
+          chilled ? 0.92 : isStealthCloaked ? 0.58 : 1,
           trait === 'treasure' && !chilled ? 0.72 : 1,
-          1,
+          isStealthCloaked ? 0.38 : 1,
           0
         );
         if (hitRatio > 0.12) {
@@ -3673,11 +3832,36 @@ export class GameApp {
         }
       }
 
-      if (trait === 'front_shield') {
-        const shY = my + m.radius * 0.6;
-        const shW = Math.max(30, m.radius * 2.35);
-        b.drawSprite(frontShieldSp, mx, shY, shW, 14, 0.5, 0.5, 0, 0.35, 0.95, 1.0, 0.94);
-        this.pushPropGlow('vfx_glow_orb', mx, shY, shW * 1.12, 17, 0, 0.2, 0.9, 1.0, 0.52);
+      if (trait === 'front_shield' || trait === 'heavy_shield') {
+        const isHeavy = trait === 'heavy_shield';
+        const shY = my + m.radius * (isHeavy ? 0.64 : 0.6);
+        const shW = Math.max(isHeavy ? 38 : 30, m.radius * (isHeavy ? 2.65 : 2.35));
+        b.drawSprite(
+          frontShieldSp,
+          mx,
+          shY,
+          shW,
+          isHeavy ? 17 : 14,
+          0.5,
+          0.5,
+          0,
+          isHeavy ? 0.65 : 0.35,
+          isHeavy ? 0.85 : 0.95,
+          1.0,
+          0.96
+        );
+        this.pushPropGlow(
+          'vfx_glow_orb',
+          mx,
+          shY,
+          shW * 1.16,
+          isHeavy ? 20 : 17,
+          0,
+          isHeavy ? 0.45 : 0.2,
+          isHeavy ? 0.78 : 0.9,
+          1.0,
+          isHeavy ? 0.62 : 0.52
+        );
       }
 
       if (m.laughTimer > 0) {
@@ -5047,6 +5231,7 @@ export class GameApp {
     if (!this.save.claimedFlyer100Reward && getGlobalFlyersSent(this.save) >= FLYER_GRAND_GOAL) {
       wardrobeAffordable++;
     }
+    wardrobeAffordable += getClaimableVillainCodexCount(this.save);
 
     let techAffordable = 0;
     for (const uid of ConfigRegistry.bundle.upgradeOrder) {
@@ -6064,26 +6249,89 @@ export class GameApp {
     const b = this.batcher;
     b.drawNineSlice('ui_panel_dark', 10, lay.deckY, 430, lay.deckH, 6, 2);
 
-    // 1. Sleek 144px 4-Slot Deployed Lineup & Faction Synergy Header Deck (zero label/sprite collision!)
+    // 1. Sleek 144px Header Deck with Top-Left 2-Mode Switch: [奶蛙图鉴] / [反派图鉴] (zero extra vertical height!)
     const lineup = sanitizeLineup(this.save);
     const synergies = computeLineupSynergies(this.save);
     const deckTop = lay.deckY + 6;
     const deckBoxH = 144;
     b.drawNineSlice('ui_panel_card', 16, deckTop, 418, deckBoxH, 6, 2);
 
-    // Header Row (h = 30px): Left Codex title + [换大招] (84x30px) + Right [一键最强] (94x30px)
+    const claimableVillains = getClaimableVillainCodexCount(this.save);
+
+    const pModeHero = this.registerButton('btn_codex_mode_heroes', 22, deckTop + 4, 104, 30, () => {
+      if (this.codexMode !== 'heroes') {
+        this.codexMode = 'heroes';
+        this.wardrobeScrollY = 0;
+        this.wardrobeScrollVel = 0;
+        this.platform.playSfx('tab_switch');
+      }
+    });
+    b.drawNineSlice(
+      this.codexMode === 'heroes' ? 'ui_btn_gold' : 'ui_panel_dark',
+      22,
+      deckTop + 4 + (pModeHero ? 1 : 0),
+      104,
+      30,
+      6,
+      1.5
+    );
     this.drawIconLabel(
       'ui_book',
-      '奶蛙图鉴 · 出战阵容',
-      22,
-      deckTop + 18,
-      15,
-      '#FDE047',
-      'left',
-      17,
+      '奶蛙图鉴',
+      74,
+      deckTop + 19 + (pModeHero ? 1 : 0),
+      13,
+      this.codexMode === 'heroes' ? '#181425' : '#CBD5E1',
+      'center',
+      14,
       1,
-      218
+      94
     );
+
+    const pModeVillain = this.registerButton('btn_codex_mode_villains', 130, deckTop + 4, 110, 30, () => {
+      if (this.codexMode !== 'villains') {
+        this.codexMode = 'villains';
+        this.wardrobeScrollY = 0;
+        this.wardrobeScrollVel = 0;
+        this.platform.playSfx('tab_switch');
+      }
+    });
+    b.drawNineSlice(
+      this.codexMode === 'villains' ? 'ui_btn_purple' : 'ui_panel_dark',
+      130,
+      deckTop + 4 + (pModeVillain ? 1 : 0),
+      110,
+      30,
+      6,
+      1.5
+    );
+    this.drawIconLabel(
+      'ui_skull',
+      '反派图鉴',
+      185,
+      deckTop + 19 + (pModeVillain ? 1 : 0),
+      13,
+      this.codexMode === 'villains' ? '#FDE047' : '#CBD5E1',
+      'center',
+      14,
+      1,
+      96
+    );
+    if (claimableVillains > 0) {
+      b.drawNineSlice('ui_btn_red', 222, deckTop, 22, 18, 4, 1);
+      b.drawLabel(
+        claimableVillains > 9 ? '9+' : `${claimableVillains}`,
+        233,
+        deckTop + 9,
+        13,
+        '#FFFFFF'
+      );
+    }
+
+    if (this.codexMode === 'villains') {
+      this.renderVillainCodexSection(lay, deckTop, deckBoxH, claimableVillains);
+      return;
+    }
 
     const pSwapUlt = this.registerButton('btn_wardrobe_ult_picker', 246, deckTop + 4, 84, 30, () => {
       this.closeAllLobbyModals();
@@ -6681,6 +6929,311 @@ export class GameApp {
     b.clearScissor();
 
     // Subtle crisp vertical scrollbar thumb along right edge so players can see scroll range cleanly
+    if (maxScroll > 2) {
+      const trackX = 435;
+      const trackY = contentY + 4;
+      const trackH = Math.max(24, contentH - 8);
+      const totalH = contentH + maxScroll;
+      const thumbH = Math.max(28, Math.round((contentH / totalH) * trackH));
+      const thumbY = trackY + Math.round((this.wardrobeScrollY / maxScroll) * (trackH - thumbH));
+      b.drawRect(trackX, trackY, 4, trackH, 0.15, 0.2, 0.3, 0.45);
+      b.drawRect(trackX, thumbY, 4, thumbH, 0.4, 0.88, 0.98, 0.88);
+    }
+  }
+
+  private renderVillainCodexSection(
+    lay: LobbyLayoutMetrics,
+    deckTop: number,
+    deckBoxH: number,
+    claimableCount: number
+  ): void {
+    const b = this.batcher;
+    const allMobs = Object.keys(ConfigRegistry.bundle.monsters);
+    const allBosses = Object.keys(ConfigRegistry.bundle.bosses);
+    const totalMobs = allMobs.length;
+    const totalBosses = allBosses.length;
+    const totalEntries = totalMobs + totalBosses;
+
+    let discoveredMobs = 0;
+    for (const mid of allMobs) {
+      if (getVillainKillCount(this.save, 'mob', mid) > 0) discoveredMobs++;
+    }
+    let discoveredBosses = 0;
+    for (const bid of allBosses) {
+      if (getVillainKillCount(this.save, 'boss', bid) > 0) discoveredBosses++;
+    }
+    const discoveredTotal = discoveredMobs + discoveredBosses;
+    const claimedTotal = Math.min(totalEntries, this.save.claimedCodexEntries?.length ?? 0);
+    const atkBonusPct = (getVillainCodexAtkMult(this.save) - 1) * 100;
+
+    // Top-right button: [一键领赏(N)] when claimable > 0, else collection status pill
+    if (claimableCount > 0) {
+      const pClaimAll = this.registerButton('btn_villain_claim_all', 246, deckTop + 4, 182, 30, () => {
+        const res = claimAllVillainCodexEntries(this.save);
+        if (res.count > 0) {
+          this.persistSave();
+          this.platform.playSfx('upgrade');
+          this.platform.vibrate('confirm');
+          const addPct = (res.count * VILLAIN_CODEX_ATK_PER_ENTRY * 100).toFixed(1);
+          this.showToast(`一键领赏 ${res.count} 项！+${formatCompactNum(res.coins)}币 · 永久攻击+${addPct}%`);
+        }
+      });
+      b.drawNineSlice('ui_btn_gold', 246, deckTop + 4 + (pClaimAll ? 1 : 0), 182, 30, 6, 1.5);
+      this.drawIconLabel(
+        'ui_chest',
+        `一键领赏(${claimableCount})`,
+        337,
+        deckTop + 19 + (pClaimAll ? 1 : 0),
+        13,
+        '#181425',
+        'center',
+        15,
+        1,
+        172
+      );
+    } else {
+      b.drawNineSlice('ui_panel_dark', 246, deckTop + 4, 182, 30, 6, 1.5);
+      this.drawIconLabel(
+        'ui_star',
+        `已收录 ${claimedTotal}/${totalEntries}`,
+        337,
+        deckTop + 19,
+        13,
+        '#67E8F9',
+        'center',
+        14,
+        1,
+        172
+      );
+    }
+
+    // Summary Box inside 144px Deck (y = deckTop + 38..deckTop + 139)
+    b.drawNineSlice('ui_panel_dark', 22, deckTop + 38, 406, 100, 6, 1.5);
+    b.drawLabel(
+      `反派百科 · 已遇 ${discoveredTotal}/${totalEntries}（小怪 ${discoveredMobs}/${totalMobs} · 首领 ${discoveredBosses}/${totalBosses}）`,
+      225,
+      deckTop + 53,
+      13,
+      '#E2E8F0',
+      'center',
+      1,
+      3,
+      394
+    );
+
+    // Collection Progress Bar
+    const barX = 30;
+    const barY = deckTop + 67;
+    const barW = 390;
+    const barH = 18;
+    const ratio = totalEntries > 0 ? Math.max(0, Math.min(1, claimedTotal / totalEntries)) : 0;
+    b.drawRect(barX, barY, barW, barH, 0.06, 0.08, 0.14, 0.96);
+    b.drawRect(barX + 2, barY + 2, Math.round((barW - 4) * ratio), barH - 4, 0.22, 0.78, 0.96, 1);
+    b.drawLabel(
+      `图鉴收录进度 ${claimedTotal}/${totalEntries}（${Math.round(ratio * 100)}%）`,
+      225,
+      barY + 9,
+      13,
+      '#FFF9DB'
+    );
+
+    // Permanent ATK Bonus Banner
+    this.drawIconLabel(
+      'ui_sword',
+      `永久全军攻击加成：+${atkBonusPct.toFixed(1)}%（满50图鉴 +25.0%）`,
+      225,
+      deckTop + 104,
+      14,
+      '#FDE047',
+      'center',
+      15,
+      1,
+      394
+    );
+    b.drawLabel(
+      '首杀反派解锁词条，领赏即享金币与永久全军攻击加成！',
+      225,
+      deckTop + 126,
+      13,
+      '#94A3B8',
+      'center',
+      1,
+      3,
+      394
+    );
+
+    // 3 Filter Pills right below Deck (exact same filterY as Hero Codex!)
+    const filterY = deckTop + deckBoxH + 4;
+    const vFilters: readonly { id: 'all' | 'mobs' | 'bosses'; label: string }[] = [
+      { id: 'all', label: `全部(${totalEntries})` },
+      { id: 'mobs', label: `小怪(${totalMobs})` },
+      { id: 'bosses', label: `首领(${totalBosses})` }
+    ];
+    const fw = 132;
+    const fg = 5;
+    const fx0 = 22;
+    for (let fi = 0; fi < vFilters.length; fi++) {
+      const fs = vFilters[fi];
+      const fx = fx0 + fi * (fw + fg);
+      const active = this.villainFilter === fs.id;
+      const pF = this.registerButton(`villain_filter_${fs.id}`, fx, filterY, fw, 32, () => {
+        if (this.villainFilter !== fs.id) {
+          this.villainFilter = fs.id;
+          this.wardrobeScrollY = 0;
+          this.wardrobeScrollVel = 0;
+          this.platform.playSfx('click');
+        }
+      });
+      b.drawNineSlice(active ? 'ui_btn_gold' : 'ui_panel_dark', fx, filterY + (pF ? 1 : 0), fw, 32, 6, 1.5);
+      b.drawLabel(fs.label, fx + fw * 0.5, filterY + 16 + (pF ? 1 : 0), 13, active ? '#181425' : '#CBD5E1', 'center', 1, 3, fw - 10);
+    }
+
+    // Scrollable Villain Roster
+    const contentY = lay.deckY + WARDROBE_DECK_HEADER_H;
+    const contentH = Math.max(160, lay.deckH - WARDROBE_DECK_HEADER_H - 8);
+    const maxScroll = this.getWardrobeMaxScroll();
+    if (this.wardrobeScrollY > maxScroll) this.wardrobeScrollY = maxScroll;
+
+    b.setScissorLogical(14, contentY, 422, contentH);
+
+    const entries = this.getFilteredVillainEntries();
+    const frameBit = Math.floor(this.animTime * 4) % 2;
+
+    for (let i = 0; i < entries.length; i++) {
+      const ent = entries[i];
+      const ry = contentY + i * WARDROBE_CARD_STRIDE - this.wardrobeScrollY;
+      if (ry + WARDROBE_CARD_H < contentY - 12 || ry > contentY + contentH + 12) continue;
+
+      const kills = getVillainKillCount(this.save, ent.kind, ent.id);
+      const discovered = kills > 0;
+      const claimed = isVillainCodexClaimed(this.save, ent.kind, ent.id);
+      const claimable = discovered && !claimed;
+      const rewardCoins = getVillainCodexRewardCoins(ent.kind, ent.id);
+
+      const isBoss = ent.kind === 'boss';
+      const mCfg = !isBoss ? ConfigRegistry.bundle.monsters[ent.id as MonsterId] : null;
+      const bCfg = isBoss ? ConfigRegistry.bundle.bosses[ent.id as BossId] : null;
+      const name = isBoss ? bCfg?.name ?? ent.id : mCfg?.name ?? ent.id;
+      const isDarkHero = isBoss && bCfg?.bossTier === 'dark_hero';
+
+      b.drawNineSlice(claimable ? 'ui_panel_cyan' : 'ui_panel_card', 16, ry, 418, WARDROBE_CARD_H, 6, 2);
+
+      const cardInteractive = ry >= contentY - 8 && ry + WARDROBE_CARD_H <= contentY + contentH + 16;
+      if (cardInteractive) {
+        this.registerButton(`detail_villain_${ent.kind}_${ent.id}`, 20, ry + 6, 290, WARDROBE_CARD_H - 12, () => {
+          this.closeAllLobbyModals();
+          this.detailVillain = { kind: ent.kind, id: ent.id };
+        });
+      }
+
+      // 64x64 Scissor-clipped Villain Sprite Box
+      b.drawNineSlice('ui_panel_dark', 24, ry + 12, 64, 64, 6, 1.5);
+      const pTop = Math.max(contentY, ry + 14);
+      const pBot = Math.min(contentY + contentH, ry + 74);
+      if (pBot > pTop) {
+        b.setScissorLogical(26, pTop, 60, pBot - pTop);
+        const spKey = isBoss
+          ? this.resolveBossSprite(ent.id as BossId, frameBit)
+          : b.getFrame(`mob_${ent.id}_${frameBit}`)
+            ? `mob_${ent.id}_${frameBit}`
+            : b.getFrame(`mob_${ent.id}_0`)
+              ? `mob_${ent.id}_0`
+              : 'mob_slime_0';
+        const fr = b.getFrame(spKey);
+        if (fr) {
+          const maxDim = Math.max(1, fr.w, fr.h);
+          const sc = Math.min(1.25, 52 / maxDim);
+          const bob = Math.abs(Math.sin(this.animTime * 3.4 + i)) * 2;
+          if (discovered) {
+            b.drawSprite(spKey, 56, Math.round(ry + 45 - bob), fr.w * sc, fr.h * sc, 0.5, 0.5, 0, 1, 1, 1, 1);
+          } else {
+            b.drawSprite(spKey, 56, Math.round(ry + 45 - bob), fr.w * sc, fr.h * sc, 0.5, 0.5, 0, 0.16, 0.18, 0.25, 0.94);
+            this.drawPixelIcon('ui_lock', 74, ry + 62, 16);
+          }
+        }
+        b.setScissorLogical(14, contentY, 422, contentH);
+      }
+
+      b.drawRect(24, ry + 79, 64, 18, 0.06, 0.14, 0.24, 0.92);
+      b.drawLabel(discovered ? '点看详情' : '未遭遇', 56, ry + 88, 13, discovered ? '#67E8F9' : '#94A3B8');
+
+      // Line 1 (y = ry + 19): Villain Name + Tier Tag
+      const nameColor = !discovered
+        ? '#94A3B8'
+        : isDarkHero
+          ? '#FDE047'
+          : isBoss
+            ? '#FFA8A8'
+            : '#FFF9DB';
+      b.drawLabel(name, 94, ry + 19, 15, nameColor, 'left', 1, 3, 232);
+      const badgeText = isDarkHero ? '黑化魔王' : isBoss ? '星域首领' : '反派小怪';
+      const badgeColor = isDarkHero ? '#E879F9' : isBoss ? '#FB923C' : '#67E8F9';
+      b.drawLabel(badgeText, 422, ry + 19, 13, badgeColor, 'right', 1, 3, 86);
+
+      // Line 2 (y = ry + 51): Trait / Phase Mechanism summary
+      if (isBoss && bCfg) {
+        const phases = bCfg.maxPhases || 2;
+        const m2 = BOSS_PHASE_MECH_CN[bCfg.phase2Mechanic || 'escort_phalanx'] || '强化弹幕';
+        const m2Short = m2.length > 10 ? `${m2.slice(0, 10)}…` : m2;
+        b.drawLabel(`[${phases}阶段] ${m2Short}`, 94, ry + 51, 13, '#67E8F9', 'left', 1, 3, 214);
+      } else if (mCfg) {
+        const tInfo = MONSTER_TRAIT_CODEX[mCfg.trait] ?? MONSTER_TRAIT_CODEX.none;
+        const mechShort = tInfo.mech.length > 11 ? `${tInfo.mech.slice(0, 11)}…` : tInfo.mech;
+        b.drawLabel(`[${tInfo.tag}] ${mechShort}`, 94, ry + 51, 13, tInfo.colorHex, 'left', 1, 3, 214);
+      }
+
+      // Line 3 (y = ry + 81): Kill count & Affinity / First Stage
+      const firstStg = this.getVillainFirstStage(ent.kind, ent.id);
+      if (discovered) {
+        const aff = isBoss ? getBossFactionAffinity(ent.id as BossId, 30) : null;
+        const subLine = aff
+          ? `已击破 ${kills} 次 · 弱${aff.weakLabel}+30%`
+          : `已击破 ${kills} 次 · 首现第${firstStg}关`;
+        b.drawLabel(subLine, 94, ry + 81, 13, '#4ADE80', 'left', 1, 3, 214);
+      } else {
+        b.drawLabel(`首现第 ${firstStg} 关 · 击败解锁`, 94, ry + 81, 13, '#94A3B8', 'left', 1, 3, 214);
+      }
+
+      // Right Action Button (x = 316, y = ry + 39, w = 108, h = 52)
+      const btnX = 316;
+      const btnY = ry + 39;
+      const btnW = 108;
+      const btnH = 52;
+      if (cardInteractive) {
+        this.registerButton(`claim_villain_${ent.kind}_${ent.id}`, btnX, btnY, btnW, btnH, () => {
+          if (claimable) {
+            const res = claimVillainCodexEntry(this.save, ent.kind, ent.id);
+            if (res.ok) {
+              this.persistSave();
+              this.platform.playSfx('upgrade');
+              this.platform.vibrate('confirm');
+              this.showToast(`收录【${name}】成功！+${formatCompactNum(res.coins)}币 · 永久攻击+0.5%`);
+            }
+          } else {
+            this.closeAllLobbyModals();
+            this.detailVillain = { kind: ent.kind, id: ent.id };
+          }
+        });
+      }
+
+      if (claimable) {
+        b.drawNineSlice('ui_btn_gold', btnX, btnY, btnW, btnH, 6, 2);
+        b.drawLabel('首遇领赏', btnX + btnW * 0.5, btnY + 17, 14, '#181425', 'center', 1, 3, btnW - 10);
+        this.drawIconLabel('ui_coin', `+${rewardCoins}`, btnX + btnW * 0.5, btnY + 37, 13, '#181425', 'center', 14, 1, btnW - 10);
+      } else if (claimed) {
+        b.drawNineSlice('ui_panel_cyan', btnX, btnY, btnW, btnH, 6, 1.5);
+        b.drawLabel('✓ 已收录', btnX + btnW * 0.5, btnY + 17, 14, '#4ADE80', 'center', 1, 3, btnW - 10);
+        b.drawLabel('攻+0.5%', btnX + btnW * 0.5, btnY + 37, 13, '#FDE047', 'center', 1, 3, btnW - 10);
+      } else {
+        b.drawNineSlice('ui_btn_gray', btnX, btnY, btnW, btnH, 6, 2);
+        b.drawLabel('未遭遇', btnX + btnW * 0.5, btnY + 17, 14, '#CBD5E1', 'center', 1, 3, btnW - 10);
+        this.drawIconLabel('ui_coin', `+${rewardCoins}`, btnX + btnW * 0.5, btnY + 37, 13, '#FDE047', 'center', 14, 1, btnW - 10);
+      }
+    }
+
+    this.flushPropGlows();
+    b.clearScissor();
+
     if (maxScroll > 2) {
       const trackX = 435;
       const trackY = contentY + 4;
@@ -8289,6 +8842,262 @@ export class GameApp {
         btnY + 25 + (pLock ? 1 : 0),
         16,
         '#CBD5E1'
+      );
+    }
+  }
+
+  private renderVillainDetailModal(): void {
+    const dv = this.detailVillain;
+    if (!dv) return;
+    const b = this.batcher;
+    const isBoss = dv.kind === 'boss';
+    const mCfg = !isBoss ? ConfigRegistry.bundle.monsters[dv.id as MonsterId] : null;
+    const bCfg = isBoss ? ConfigRegistry.bundle.bosses[dv.id as BossId] : null;
+    if (!mCfg && !bCfg) {
+      this.detailVillain = null;
+      return;
+    }
+
+    const name = isBoss ? bCfg!.name : mCfg!.name;
+    const kills = getVillainKillCount(this.save, dv.kind, dv.id);
+    const discovered = kills > 0;
+    const claimed = isVillainCodexClaimed(this.save, dv.kind, dv.id);
+    const claimable = discovered && !claimed;
+    const rewardCoins = getVillainCodexRewardCoins(dv.kind, dv.id);
+    const firstStage = this.getVillainFirstStage(dv.kind, dv.id);
+    const isDarkHero = isBoss && bCfg!.bossTier === 'dark_hero';
+
+    b.drawRect(0, 0, this.viewW, this.viewH, 0.03, 0.04, 0.09, 0.88);
+
+    const pw = 416;
+    const ph = 598;
+    const px = Math.round((this.viewW - pw) * 0.5);
+    const py = Math.round((this.viewH - ph) * 0.5);
+
+    this.registerButton('btn_villain_detail_backdrop', 0, 0, this.viewW, this.viewH, () => {
+      this.detailVillain = null;
+    });
+    this.registerButton('btn_villain_detail_panel', px, py, pw, ph, () => {});
+
+    b.drawNineSlice('ui_panel_dark', px, py, pw, ph, 6, 2);
+    b.drawNineSlice(isBoss ? 'ui_btn_purple' : 'ui_panel_cyan', px + 14, py + 12, pw - 74, 44, 6, 2);
+    this.drawIconLabel(
+      isBoss ? 'ui_skull' : 'ui_book',
+      isBoss ? '反派图鉴 · 魔王档案' : '反派图鉴 · 怪物档案',
+      px + 14 + (pw - 74) * 0.5,
+      py + 34,
+      18,
+      '#FFF9DB'
+    );
+
+    const pClose = this.registerButton('btn_villain_detail_close', px + pw - 54, py + 12, 44, 44, () => {
+      this.detailVillain = null;
+    });
+    b.drawNineSlice('ui_btn_red', px + pw - 54, py + 12 + (pClose ? 2 : 0), 44, 44, 6, 1.5);
+    b.drawLabel('✕', px + pw - 32, py + 34 + (pClose ? 2 : 0), 18, '#FFFFFF');
+
+    // Showcase Box (380x182)
+    const boxX = px + 18;
+    const boxY = py + 64;
+    const boxW = pw - 36;
+    const boxH = 182;
+    const cx = boxX + boxW * 0.5;
+    const cy = boxY + boxH * 0.52;
+    b.drawNineSlice('ui_panel_card', boxX, boxY, boxW, boxH, 6, 2);
+
+    const hexStr = isBoss ? bCfg!.colorHex : (MONSTER_TRAIT_CODEX[mCfg!.trait]?.colorHex ?? '#67E8F9');
+    const hexVal = parseInt(hexStr.slice(1), 16) || 0xf43f5e;
+    const cr = ((hexVal >> 16) & 255) / 255;
+    const cg = ((hexVal >> 8) & 255) / 255;
+    const cb = (hexVal & 255) / 255;
+    const pulse = 0.92 + 0.08 * Math.sin(this.animTime * 4.8);
+    b.drawSprite('vfx_shield_ring', cx, cy + 4, 152 * pulse, 152 * pulse, 0.5, 0.5, this.animTime * 1.2, cr, cg, cb, 0.44);
+    this.pushPropGlow('vfx_glow_orb', cx, cy, 168 * pulse, 168 * pulse, 0, cr, cg, cb, 0.42);
+    this.flushPropGlows();
+
+    const frameBit = Math.floor(this.animTime * 4) % 2;
+    const spKey = isBoss
+      ? this.resolveBossSprite(dv.id as BossId, frameBit)
+      : b.getFrame(`mob_${dv.id}_${frameBit}`)
+        ? `mob_${dv.id}_${frameBit}`
+        : b.getFrame(`mob_${dv.id}_0`)
+          ? `mob_${dv.id}_0`
+          : 'mob_slime_0';
+    const fr = b.getFrame(spKey);
+    b.setScissorLogical(boxX + 4, boxY + 4, boxW - 8, boxH - 8);
+    b.drawSprite('shadow_oval', cx, boxY + 156, 98, 22, 0.5, 0.5, 0, 1, 1, 1, 0.65);
+    if (fr) {
+      const targetMax = isBoss ? 140 : 122;
+      const sc = Math.min(2.6, targetMax / Math.max(1, fr.w, fr.h));
+      const bob = Math.abs(Math.sin(this.animTime * 3.6)) * 4;
+      if (discovered) {
+        b.drawSprite(spKey, cx, Math.round(cy - bob), fr.w * sc, fr.h * sc, 0.5, 0.5, 0, 1, 1, 1, 1);
+      } else {
+        b.drawSprite(spKey, cx, Math.round(cy - bob), fr.w * sc, fr.h * sc, 0.5, 0.5, 0, 0.16, 0.18, 0.25, 0.95);
+        this.drawPixelIcon('ui_lock', cx, cy, 42);
+      }
+    }
+    b.clearScissor();
+
+    // Name & Tier Strip
+    b.drawLabel(name, 225, py + 266, 20, isDarkHero ? '#FDE047' : isBoss ? '#FFA8A8' : '#FFF9DB', 'center', 1, 3, 368);
+    const subTag = isDarkHero
+      ? `黑化奶蛙首领 · ${bCfg!.maxPhases || 3} 阶段 · 首现第 ${firstStage} 关`
+      : isBoss
+        ? `星域大魔王 · ${bCfg!.maxPhases || 2} 阶段 · 首现第 ${firstStage} 关`
+        : `${MONSTER_TRAIT_CODEX[mCfg!.trait]?.tag ?? '反派小怪'} · 首现第 ${firstStage} 关`;
+    b.drawLabel(subTag, 225, py + 292, 14, '#67E8F9', 'center', 1, 3, 376);
+
+    // Stats Card
+    const statY = py + 312;
+    b.drawNineSlice('ui_panel_card', px + 18, statY, pw - 36, 62, 6, 1.5);
+    if (isBoss && bCfg) {
+      const aff = getBossFactionAffinity(dv.id as BossId, 30);
+      b.drawLabel(
+        `移速 ${Math.round(bCfg.speed)}  ·  攻速间隔 ${bCfg.attackInterval.toFixed(1)}s  ·  已击破 ${kills} 次`,
+        225,
+        statY + 20,
+        13,
+        '#E2E8F0',
+        'center',
+        1,
+        3,
+        366
+      );
+      b.drawLabel(
+        aff
+          ? `第21关起流派克制：弱【${aff.weakLabel}+30%】 · 抗【${aff.resistLabel}-20%】`
+          : '全流派均衡受击，可自由搭配最强阵容迎战！',
+        225,
+        statY + 44,
+        13,
+        aff ? '#FDE047' : '#94A3B8',
+        'center',
+        1,
+        3,
+        366
+      );
+    } else if (mCfg) {
+      b.drawLabel(
+        `基础生命 ${formatCompactNum(mCfg.baseHp)}  ·  移速 ${Math.round(mCfg.speed)}  ·  掉币 ${mCfg.coins}`,
+        225,
+        statY + 20,
+        13,
+        '#E2E8F0',
+        'center',
+        1,
+        3,
+        366
+      );
+      b.drawLabel(
+        `已累计击破 ${kills} 只  ·  图鉴收录永久加成：全军攻击 +0.5%`,
+        225,
+        statY + 44,
+        13,
+        '#4ADE80',
+        'center',
+        1,
+        3,
+        366
+      );
+    }
+
+    // Mechanism & Counter Tactics Box
+    const loreY = py + 382;
+    b.drawNineSlice('ui_panel_card', px + 18, loreY, pw - 36, 134, 6, 1.5);
+    this.drawIconLabel('ui_spark', '战斗机制与克制攻略', px + 30, loreY + 20, 15, '#FDE047', 'left', 16);
+
+    if (isBoss && bCfg) {
+      const p2Desc = BOSS_PHASE_MECH_CN[bCfg.phase2Mechanic || 'escort_phalanx'] || '强化弹幕压制';
+      const p3Desc =
+        (bCfg.maxPhases || 2) >= 3
+          ? BOSS_PHASE_MECH_CN[bCfg.phase3Mechanic || 'weakness_shield'] || '展开终焉破防盾'
+          : '二阶段狂暴后移速与弹幕频率大幅提升';
+      const p4Desc =
+        (bCfg.maxPhases || 2) >= 4
+          ? `四阶段终极形态：${BOSS_PHASE_MECH_CN[bCfg.phase4Mechanic || 'cross_laser'] || '全屏陨石与激光齐发'}`
+          : bCfg.purifyHeroId
+            ? `击败后触发圣光净化，免费解锁【${ConfigRegistry.bundle.heroes[bCfg.purifyHeroId]?.name ?? '奶蛙'}】！`
+            : '建议留好表情包大招与破盾输出，在破防盾阶段一波灌伤！';
+      b.drawLabel(`二阶段：${p2Desc}`, px + 30, loreY + 48, 13, '#E2E8F0', 'left', 1, 3, 356);
+      b.drawLabel(`三阶段：${p3Desc}`, px + 30, loreY + 76, 13, '#67E8F9', 'left', 1, 3, 356);
+      b.drawLabel(p4Desc, px + 30, loreY + 106, 13, '#4ADE80', 'left', 1, 3, 356);
+    } else if (mCfg) {
+      const tInfo = MONSTER_TRAIT_CODEX[mCfg.trait] ?? MONSTER_TRAIT_CODEX.none;
+      b.drawLabel(`专属词条：【${tInfo.tag}】`, px + 30, loreY + 48, 14, tInfo.colorHex, 'left', 1, 3, 356);
+      b.drawLabel(tInfo.mech, px + 30, loreY + 76, 13, '#E2E8F0', 'left', 1, 3, 356);
+      b.drawLabel(`应对技巧：${tInfo.counter}`, px + 30, loreY + 106, 13, '#4ADE80', 'left', 1, 3, 356);
+    }
+
+    // Bottom CTA Button
+    const btnY = py + 528;
+    const btnH = 52;
+    if (claimable) {
+      const pClaim = this.registerButton('btn_villain_detail_claim', px + 18, btnY, pw - 36, btnH, () => {
+        const res = claimVillainCodexEntry(this.save, dv.kind, dv.id);
+        if (res.ok) {
+          this.persistSave();
+          this.platform.playSfx('upgrade');
+          this.platform.vibrate('confirm');
+          this.showToast(`收录【${name}】成功！+${formatCompactNum(res.coins)}币 · 永久攻击+0.5%`);
+        }
+      });
+      b.drawNineSlice('ui_btn_gold', px + 18, btnY + (pClaim ? 1 : 0), pw - 36, btnH, 6, 2);
+      this.drawIconLabel(
+        'ui_chest',
+        `领取首遇赏金 +${rewardCoins}币 · 永久攻击 +0.5%`,
+        225,
+        btnY + 26 + (pClaim ? 1 : 0),
+        15,
+        '#181425',
+        'center',
+        16,
+        1,
+        pw - 52
+      );
+    } else if (claimed) {
+      const pDone = this.registerButton('btn_villain_detail_done', px + 18, btnY, pw - 36, btnH, () => {
+        this.detailVillain = null;
+      });
+      b.drawNineSlice('ui_panel_cyan', px + 18, btnY + (pDone ? 1 : 0), pw - 36, btnH, 6, 2);
+      this.drawIconLabel(
+        'ui_star',
+        '已永久收录 · 全军攻击 +0.5% 已生效（点此返回）',
+        225,
+        btnY + 26 + (pDone ? 1 : 0),
+        14,
+        '#4ADE80',
+        'center',
+        16,
+        1,
+        pw - 52
+      );
+    } else {
+      const pGo = this.registerButton('btn_villain_detail_go', px + 18, btnY, pw - 36, btnH, () => {
+        if (this.save.unlockedStage >= firstStage) {
+          this.save.selectedStage = firstStage;
+          this.persistSave();
+          this.detailVillain = null;
+          this.lobbyTab = 'battle';
+          this.showToast(`已定位至第 ${firstStage} 关，击败【${name}】解锁图鉴赏金！`);
+        } else {
+          this.showToast(`推进至第 ${firstStage} 关即可遭遇【${name}】！`);
+        }
+      });
+      b.drawNineSlice('ui_btn_gray', px + 18, btnY + (pGo ? 1 : 0), pw - 36, btnH, 6, 2);
+      this.drawIconLabel(
+        'ui_map',
+        this.save.unlockedStage >= firstStage
+          ? `前往第 ${firstStage} 关讨伐 · 首赏 +${rewardCoins}币`
+          : `尚未遭遇 · 将于第 ${firstStage} 关现身`,
+        225,
+        btnY + 26 + (pGo ? 1 : 0),
+        15,
+        '#FDE047',
+        'center',
+        16,
+        1,
+        pw - 52
       );
     }
   }
