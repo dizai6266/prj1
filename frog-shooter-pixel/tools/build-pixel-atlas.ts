@@ -384,14 +384,16 @@ function processChromaPng(
     return [f0, f1];
   }
 
-  // Heroes: 4-Frame Expressive Authentic Naiwa Waddle / Hop / Jelly-Squash Cycle (_0, _1, _2, _3)!
-  // Frame 0: Left 3-toed foot lifted 3px UP, right foot planted, left arm raised 1px
+  // Heroes: 5-Frame Crisp Zero-Head-Jitter Animation Cycle (_0.._3 stride/breath, _4 weapon-thrust)!
+  // Head & upper shoulders stay pixel-anchored (dy = 0) so all ascension headgear, back-pieces & prop glows
+  // move in 100% rigid lockstep driven by smooth runtime physics (no 3px frame-snap wobble!).
+  // Frame 0: Left foot lifted 2px UP, right foot planted, left arm subtly raised 1px
   const c0 = createBlank(`${baseName}_0`, padW, padH);
   for (let y = 0; y < padH; y++) {
     for (let x = 0; x < padW; x++) {
-      if (x < midX && y >= legSplitY - 3) {
-        copyPxFromBase(c0, x, y, x, y + 3);
-      } else if (x < midX - 4 && y >= armBandTop && y < legSplitY - 3) {
+      if (x < midX && y >= legSplitY - 2) {
+        copyPxFromBase(c0, x, y, x, y + 2);
+      } else if (x < midX - 5 && y >= armBandTop && y < legSplitY - 2) {
         copyPxFromBase(c0, x, y, x, y + 1);
       } else {
         copyPxFromBase(c0, x, y, x, y);
@@ -399,62 +401,55 @@ function processChromaPng(
     }
   }
 
-  // Frame 1: Mid-Hop Airborne Stretch (body hops 1px UP, both feet tucked 2px UP & 1px inward)
+  // Frame 1: Neutral poised stance (clean base silhouette with 1px foot tuck for lively cadence)
   const c1 = createBlank(`${baseName}_1`, padW, padH);
   for (let y = 0; y < padH; y++) {
     for (let x = 0; x < padW; x++) {
-      if (y >= legSplitY - 2) {
-        const tuckX = x < midX ? x - 1 : x > midX ? x + 1 : x;
-        copyPxFromBase(c1, x, y, tuckX, y + 2);
-      } else {
+      if (y >= legSplitY - 1) {
         copyPxFromBase(c1, x, y, x, y + 1);
+      } else {
+        copyPxFromBase(c1, x, y, x, y);
       }
     }
   }
 
-  // Frame 2: Right 3-toed foot lifted 3px UP, left foot planted, right weapon arm thrust 2px UP!
+  // Frame 2: Right foot lifted 2px UP, left foot planted, right weapon arm raised 1px
   const c2 = createBlank(`${baseName}_2`, padW, padH);
   for (let y = 0; y < padH; y++) {
     for (let x = 0; x < padW; x++) {
-      if (x >= midX && y >= legSplitY - 3) {
-        copyPxFromBase(c2, x, y, x, y + 3);
-      } else if (x >= midX + 4 && y >= armBandTop - 2 && y < legSplitY - 3) {
+      if (x >= midX && y >= legSplitY - 2) {
         copyPxFromBase(c2, x, y, x, y + 2);
+      } else if (x >= midX + 5 && y >= armBandTop && y < legSplitY - 2) {
+        copyPxFromBase(c2, x, y, x, y + 1);
       } else {
         copyPxFromBase(c2, x, y, x, y);
       }
     }
   }
 
-  // Frame 3: Chubby Jelly-Belly Squash Landing (head/torso drops 2px DOWN, cheeks/belly widen 1px outward!)
+  // Frame 3: Subtle chest/belly breath-in (head & shoulders anchored, outer arms/belly expand 1px cleanly)
   const c3 = createBlank(`${baseName}_3`, padW, padH);
   for (let y = 0; y < padH; y++) {
     for (let x = 0; x < padW; x++) {
-      if (y < legSplitY) {
-        const widenX =
-          y >= armBandTop - 2
-            ? x < midX - 2
-              ? x + 1
-              : x > midX + 2
-                ? x - 1
-                : x
-            : x;
-        copyPxFromBase(c3, x, y, widenX, y - 2);
+      if (y >= armBandTop + 2 && y < legSplitY) {
+        const widenX = x < midX - 4 ? x + 1 : x > midX + 4 ? x - 1 : x;
+        copyPxFromBase(c3, x, y, widenX, y);
       } else {
         copyPxFromBase(c3, x, y, x, y);
       }
     }
   }
 
-  // Frame 4: Expressive Firing / Weapon-Thrust Action Frame (upper torso & weapon arms lunge UP 2px + wider stance!)
+  // Frame 4: Expressive Firing / Weapon-Thrust Action Frame (head stays rock-solid, weapon arms thrust UP 2px + braced stance!)
   const c4 = createBlank(`${baseName}_4`, padW, padH);
   for (let y = 0; y < padH; y++) {
     for (let x = 0; x < padW; x++) {
       if (y < armBandTop) {
-        copyPxFromBase(c4, x, y, x, y + 1);
+        copyPxFromBase(c4, x, y, x, y);
       } else if (y < legSplitY) {
-        const thrustX = x < midX - 4 ? x + 2 : x > midX + 4 ? x - 2 : x;
-        const thrustY = (x < midX - 4 || x > midX + 4) ? y + 3 : y + 1;
+        const isArm = x < midX - 5 || x > midX + 5;
+        const thrustX = x < midX - 5 ? x + 1 : x > midX + 5 ? x - 1 : x;
+        const thrustY = isArm ? y + 2 : y;
         copyPxFromBase(c4, x, y, thrustX, thrustY);
       } else {
         const stanceX = x < midX ? x + 1 : x - 1;

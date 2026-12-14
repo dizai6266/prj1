@@ -465,38 +465,87 @@ const STAGE_AFFIX_LABEL: Record<string, { name: string; color: string }> = {
   frenzy_tide: { name: '词缀·狂潮加速', color: '#FB923C' }
 };
 
-type AscBackAnim = 'flap' | 'spin' | 'float' | 'cape';
+type AscBackAnim = 'wing' | 'pulse' | 'steady';
+type HeroGaitKind = 'hop' | 'float' | 'stomp' | 'groove';
+
+interface HeroAnimProfile {
+  gait: HeroGaitKind;
+  idleRate: number;
+  idleAmp: number;
+  baseLift: number;
+  walkAmp: number;
+  idleTilt: number;
+  walkTilt: number;
+  bankMult: number;
+  bankMax: number;
+  squashAmp: number;
+  recoilTilt: number;
+  recoilSquash: number;
+  recoilDrop: number;
+  frameRateIdle: number;
+  wingRate: number;
+  wingAmp: number;
+}
 
 interface HeroAscensionLookDef {
   rgb: readonly [number, number, number];
   backAnim: AscBackAnim;
+  backLocalY: number;
   headgear?: 'bandana' | 'pheasant';
+  headOffset?: readonly [number, number];
   t1Name: string;
   t2Name: string;
   t3Name: string;
 }
 
+const HERO_ANIM_PROFILE: Record<HeroId, HeroAnimProfile> = {
+  // 1. 敏捷跃动系（轻快弹跳、利落稳健）
+  basic:        { gait: 'hop',    idleRate: 3.8, idleAmp: 2.0, baseLift: 0.0, walkAmp: 4.2, idleTilt: 0.025, walkTilt: 0.055, bankMult: 0.00032, bankMax: 0.09, squashAmp: 0.040, recoilTilt: 0.075, recoilSquash: 0.12, recoilDrop: 2.6, frameRateIdle: 2.8, wingRate: 4.0, wingAmp: 0.00 },
+  kungfu:       { gait: 'hop',    idleRate: 4.4, idleAmp: 1.8, baseLift: 0.0, walkAmp: 3.6, idleTilt: 0.022, walkTilt: 0.048, bankMult: 0.00030, bankMax: 0.08, squashAmp: 0.036, recoilTilt: 0.085, recoilSquash: 0.13, recoilDrop: 2.4, frameRateIdle: 3.4, wingRate: 4.0, wingAmp: 0.00 },
+  chef:         { gait: 'hop',    idleRate: 4.1, idleAmp: 2.1, baseLift: 0.0, walkAmp: 3.8, idleTilt: 0.028, walkTilt: 0.052, bankMult: 0.00030, bankMax: 0.08, squashAmp: 0.042, recoilTilt: 0.070, recoilSquash: 0.12, recoilDrop: 2.5, frameRateIdle: 3.0, wingRate: 4.0, wingAmp: 0.00 },
+  agent:        { gait: 'hop',    idleRate: 3.2, idleAmp: 1.1, baseLift: 0.0, walkAmp: 2.4, idleTilt: 0.012, walkTilt: 0.026, bankMult: 0.00024, bankMax: 0.06, squashAmp: 0.022, recoilTilt: 0.042, recoilSquash: 0.08, recoilDrop: 1.8, frameRateIdle: 2.4, wingRate: 4.5, wingAmp: 0.00 },
+  // 2. 节拍律动系（赛博电音踩点）
+  dj:           { gait: 'groove', idleRate: 5.4, idleAmp: 2.4, baseLift: 0.0, walkAmp: 3.5, idleTilt: 0.032, walkTilt: 0.046, bankMult: 0.00028, bankMax: 0.08, squashAmp: 0.045, recoilTilt: 0.060, recoilSquash: 0.11, recoilDrop: 2.4, frameRateIdle: 3.8, wingRate: 5.4, wingAmp: 0.00 },
+  // 3. 厚重威仪系（沉稳踏步、炮火/雷锤厚重后坐）
+  pirate:       { gait: 'stomp',  idleRate: 3.0, idleAmp: 1.4, baseLift: 0.0, walkAmp: 3.0, idleTilt: 0.026, walkTilt: 0.050, bankMult: 0.00028, bankMax: 0.07, squashAmp: 0.036, recoilTilt: 0.090, recoilSquash: 0.13, recoilDrop: 2.8, frameRateIdle: 2.4, wingRate: 3.6, wingAmp: 0.00 },
+  caishen:      { gait: 'stomp',  idleRate: 3.1, idleAmp: 1.5, baseLift: 0.0, walkAmp: 2.6, idleTilt: 0.018, walkTilt: 0.034, bankMult: 0.00022, bankMax: 0.06, squashAmp: 0.032, recoilTilt: 0.055, recoilSquash: 0.10, recoilDrop: 2.0, frameRateIdle: 2.5, wingRate: 3.6, wingAmp: 0.00 },
+  thor:         { gait: 'stomp',  idleRate: 3.0, idleAmp: 1.4, baseLift: 0.0, walkAmp: 2.8, idleTilt: 0.018, walkTilt: 0.036, bankMult: 0.00024, bankMax: 0.06, squashAmp: 0.030, recoilTilt: 0.082, recoilSquash: 0.12, recoilDrop: 2.5, frameRateIdle: 2.5, wingRate: 4.0, wingAmp: 0.00 },
+  dino:         { gait: 'stomp',  idleRate: 3.3, idleAmp: 1.8, baseLift: 0.0, walkAmp: 3.4, idleTilt: 0.026, walkTilt: 0.048, bankMult: 0.00028, bankMax: 0.08, squashAmp: 0.048, recoilTilt: 0.088, recoilSquash: 0.14, recoilDrop: 3.0, frameRateIdle: 2.7, wingRate: 3.8, wingAmp: 0.00 },
+  // 4. 腾云/浮空/神格悬浮系（丝滑零抖动浮空、优雅侧倾、羽翼舒展）
+  wukong:       { gait: 'float',  idleRate: 3.6, idleAmp: 2.4, baseLift: 2.6, walkAmp: 3.0, idleTilt: 0.020, walkTilt: 0.038, bankMult: 0.00036, bankMax: 0.09, squashAmp: 0.024, recoilTilt: 0.068, recoilSquash: 0.10, recoilDrop: 2.0, frameRateIdle: 2.6, wingRate: 4.0, wingAmp: 0.00 },
+  angel:        { gait: 'float',  idleRate: 3.0, idleAmp: 2.8, baseLift: 4.2, walkAmp: 3.2, idleTilt: 0.014, walkTilt: 0.024, bankMult: 0.00038, bankMax: 0.09, squashAmp: 0.018, recoilTilt: 0.045, recoilSquash: 0.07, recoilDrop: 1.5, frameRateIdle: 2.0, wingRate: 3.6, wingAmp: 0.055 },
+  devil:        { gait: 'float',  idleRate: 3.5, idleAmp: 2.4, baseLift: 3.4, walkAmp: 3.0, idleTilt: 0.020, walkTilt: 0.036, bankMult: 0.00040, bankMax: 0.10, squashAmp: 0.024, recoilTilt: 0.065, recoilSquash: 0.09, recoilDrop: 1.9, frameRateIdle: 2.4, wingRate: 4.4, wingAmp: 0.060 },
+  wizard:       { gait: 'float',  idleRate: 2.8, idleAmp: 2.6, baseLift: 3.6, walkAmp: 3.0, idleTilt: 0.015, walkTilt: 0.024, bankMult: 0.00032, bankMax: 0.08, squashAmp: 0.018, recoilTilt: 0.052, recoilSquash: 0.08, recoilDrop: 1.6, frameRateIdle: 2.2, wingRate: 3.4, wingAmp: 0.00 },
+  pharaoh:      { gait: 'float',  idleRate: 2.6, idleAmp: 2.2, baseLift: 3.2, walkAmp: 2.6, idleTilt: 0.012, walkTilt: 0.020, bankMult: 0.00028, bankMax: 0.07, squashAmp: 0.016, recoilTilt: 0.042, recoilSquash: 0.07, recoilDrop: 1.4, frameRateIdle: 2.0, wingRate: 3.4, wingAmp: 0.048 },
+  astro:        { gait: 'float',  idleRate: 2.4, idleAmp: 3.2, baseLift: 4.5, walkAmp: 3.6, idleTilt: 0.022, walkTilt: 0.032, bankMult: 0.00044, bankMax: 0.11, squashAmp: 0.016, recoilTilt: 0.050, recoilSquash: 0.07, recoilDrop: 1.6, frameRateIdle: 2.0, wingRate: 3.2, wingAmp: 0.00 },
+  mecha:        { gait: 'float',  idleRate: 3.2, idleAmp: 1.4, baseLift: 2.8, walkAmp: 2.0, idleTilt: 0.008, walkTilt: 0.018, bankMult: 0.00034, bankMax: 0.08, squashAmp: 0.012, recoilTilt: 0.036, recoilSquash: 0.06, recoilDrop: 1.5, frameRateIdle: 2.0, wingRate: 4.2, wingAmp: 0.00 },
+  neko_astro:   { gait: 'float',  idleRate: 2.9, idleAmp: 3.0, baseLift: 4.2, walkAmp: 3.5, idleTilt: 0.026, walkTilt: 0.038, bankMult: 0.00042, bankMax: 0.10, squashAmp: 0.022, recoilTilt: 0.055, recoilSquash: 0.08, recoilDrop: 1.7, frameRateIdle: 2.4, wingRate: 3.6, wingAmp: 0.00 },
+  reaper:       { gait: 'float',  idleRate: 2.3, idleAmp: 2.8, baseLift: 4.0, walkAmp: 3.2, idleTilt: 0.016, walkTilt: 0.028, bankMult: 0.00040, bankMax: 0.10, squashAmp: 0.016, recoilTilt: 0.058, recoilSquash: 0.08, recoilDrop: 1.6, frameRateIdle: 1.9, wingRate: 3.2, wingAmp: 0.050 },
+  abyss_dragon: { gait: 'float',  idleRate: 2.8, idleAmp: 2.8, baseLift: 4.2, walkAmp: 3.2, idleTilt: 0.014, walkTilt: 0.026, bankMult: 0.00036, bankMax: 0.09, squashAmp: 0.018, recoilTilt: 0.052, recoilSquash: 0.08, recoilDrop: 1.6, frameRateIdle: 2.1, wingRate: 3.6, wingAmp: 0.055 },
+  cosmos_god:   { gait: 'float',  idleRate: 2.2, idleAmp: 3.0, baseLift: 5.0, walkAmp: 3.4, idleTilt: 0.008, walkTilt: 0.015, bankMult: 0.00030, bankMax: 0.07, squashAmp: 0.012, recoilTilt: 0.032, recoilSquash: 0.05, recoilDrop: 1.2, frameRateIdle: 1.8, wingRate: 3.0, wingAmp: 0.044 }
+};
+
 const HERO_ASCENSION_LOOK: Record<HeroId, HeroAscensionLookDef> = {
-  basic: { rgb: [1.0, 0.84, 0.22], backAnim: 'float', headgear: 'bandana', t1Name: '热血红头带 + 黄金星纹阵', t2Name: '双联战术火箭推进背包', t3Name: '大笑光轮 + 战术浮游炮阵' },
-  angel: { rgb: [1.0, 0.92, 0.42], backAnim: 'flap', t1Name: '双重圣光环 + 飘落羽光', t2Name: '六翼炽天使光羽大背饰', t3Name: '圣殿金色日轮完全体' },
-  devil: { rgb: [1.0, 0.28, 0.22], backAnim: 'flap', t1Name: '烈焰燃角 + 熔岩裂纹阵', t2Name: '巨型蝠翼烈焰魔翼', t3Name: '炼狱火环 + 燃魂双柱' },
-  wukong: { rgb: [1.0, 0.72, 0.16], backAnim: 'cape', headgear: 'pheasant', t1Name: '紫金凤凰双雉鸡长翎', t2Name: '七彩筋斗云 + 齐天战旗', t3Name: '四面齐天靠旗 + 金箍神轮' },
-  chef: { rgb: [1.0, 0.56, 0.18], backAnim: 'spin', t1Name: '特级厨神金龙纹 + 锅气金烟', t2Name: '发光双金勺 + 烈焰龙环', t3Name: '黄金龙魂厨神光轮' },
-  agent: { rgb: [0.18, 0.88, 1.0], backAnim: 'float', t1Name: '全息扫描目镜 + 枪口蓝焰', t2Name: '双联黑科技无人机光翼', t3Name: '红外卫星锁定全息神环' },
-  pirate: { rgb: [0.98, 0.42, 0.28], backAnim: 'cape', t1Name: '金镶骷髅船长徽 + 炮口金焰', t2Name: '黑珍珠双门舰炮 + 红披风', t3Name: '黄金罗盘巨轮光阵' },
-  wizard: { rgb: [0.76, 0.42, 1.0], backAnim: 'spin', t1Name: '星纹紫电冠 + 悬浮奥术符', t2Name: '三本旋转奥术魔导书阵', t3Name: '六芒星雷电神环完全体' },
-  pharaoh: { rgb: [1.0, 0.82, 0.2], backAnim: 'flap', t1Name: '太阳神黄金日盘冠', t2Name: '黄金圣甲虫巨翼', t3Name: '悬浮金字塔 + 日蚀神轮' },
-  astro: { rgb: [0.42, 0.92, 1.0], backAnim: 'float', t1Name: '彩虹星云面罩 + 迷你卫星', t2Name: '星际喷射翼 + 土星光环', t3Name: '引力黑洞视界 + 三星环绕' },
-  mecha: { rgb: [0.96, 0.28, 0.46], backAnim: 'flap', t1Name: '黄金三叉V天线 + 胸核超频', t2Name: '六片蓝红光束浮游翼', t3Name: '全弹发射浮游炮超频光环' },
-  caishen: { rgb: [1.0, 0.86, 0.18], backAnim: 'spin', t1Name: '金翅乌纱光 + 聚宝金气', t2Name: '日进斗金聚宝盆 + 元宝环', t3Name: '黄金铜钱太极巨轮' },
-  kungfu: { rgb: [1.0, 0.52, 0.16], backAnim: 'spin', headgear: 'bandana', t1Name: '燃魂红头巾 + 气功金焰拳', t2Name: '金红太极八卦 + 双棍龙影', t3Name: '盘旋金龙武魂神轮' },
-  dj: { rgb: [0.18, 0.92, 1.0], backAnim: 'float', t1Name: '霓虹激光耳机 + 频谱光条', t2Name: '悬浮赛博音响墙 + 均衡器翼', t3Name: '黑胶唱片全息光盘节拍阵' },
-  thor: { rgb: [0.35, 0.82, 1.0], backAnim: 'cape', t1Name: '振翅银翼雷盔 + 雷锤电弧', t2Name: '阿斯加德绯红战袍 + 雷电翼', t3Name: '彩虹桥极光雷霆神环' },
-  dino: { rgb: [1.0, 0.44, 0.24], backAnim: 'flap', t1Name: '炽焰尖角龙脊冠 + 双爪火环', t2Name: '燃火霸王龙骨刺 + 烈焰龙尾', t3Name: '远古火山熔核龙王神环' },
-  neko_astro: { rgb: [0.98, 0.52, 0.82], backAnim: 'float', t1Name: '粉金招财大铃 + 霓虹猫耳光', t2Name: '粉蓝星云猫耳光环 + 双星尾', t3Name: '招财星河圆月神轮' },
-  reaper: { rgb: [0.76, 0.34, 1.0], backAnim: 'flap', t1Name: '幽冥紫焰眼 + 魂灯燃魂', t2Name: '撕裂幽冥黑紫骨翼 + 魂火', t3Name: '猩红血月魔环 + 双影镰' },
-  abyss_dragon: { rgb: [0.22, 0.96, 0.62], backAnim: 'flap', t1Name: '翡翠龙皇犄角冠 + 龙珠双焰', t2Name: '黑金翠玉真龙双翼 + 盘龙尾', t3Name: '深渊翡翠龙魂巨轮完全体' },
-  cosmos_god: { rgb: [0.96, 0.88, 1.0], backAnim: 'flap', t1Name: '创世十二星芒神冠', t2Name: '神圣星云银河大光翼', t3Name: '全宇宙星盘神格天轮完全体' }
+  basic:        { rgb: [1.0, 0.84, 0.22], backAnim: 'pulse',  backLocalY: -9,  headgear: 'bandana',  headOffset: [2.0, -26.5], t1Name: '热血红头带 + 黄金星纹阵', t2Name: '双联战术火箭推进背包', t3Name: '大笑光轮 + 战术浮游炮阵' },
+  angel:        { rgb: [1.0, 0.92, 0.42], backAnim: 'wing',   backLocalY: -10, t1Name: '双重圣光环 + 飘落羽光', t2Name: '六翼炽天使光羽大背饰', t3Name: '圣殿金色日轮完全体' },
+  devil:        { rgb: [1.0, 0.28, 0.22], backAnim: 'wing',   backLocalY: -10, t1Name: '烈焰燃角 + 熔岩裂纹阵', t2Name: '巨型蝠翼烈焰魔翼', t3Name: '炼狱火环 + 燃魂双柱' },
+  wukong:       { rgb: [1.0, 0.72, 0.16], backAnim: 'steady', backLocalY: -9,  headgear: 'pheasant', headOffset: [4.5, -31.5], t1Name: '紫金凤凰双雉鸡长翎', t2Name: '七彩筋斗云 + 齐天战旗', t3Name: '四面齐天靠旗 + 金箍神轮' },
+  chef:         { rgb: [1.0, 0.56, 0.18], backAnim: 'steady', backLocalY: -10, t1Name: '特级厨神金龙纹 + 锅气金烟', t2Name: '发光双金勺 + 烈焰龙环', t3Name: '黄金龙魂厨神光轮' },
+  agent:        { rgb: [0.18, 0.88, 1.0], backAnim: 'pulse',  backLocalY: -10, t1Name: '全息扫描目镜 + 枪口蓝焰', t2Name: '双联黑科技无人机光翼', t3Name: '红外卫星锁定全息神环' },
+  pirate:       { rgb: [0.98, 0.42, 0.28], backAnim: 'steady', backLocalY: -8, t1Name: '金镶骷髅船长徽 + 炮口金焰', t2Name: '黑珍珠双门舰炮 + 红披风', t3Name: '黄金罗盘巨轮光阵' },
+  wizard:       { rgb: [0.76, 0.42, 1.0], backAnim: 'steady', backLocalY: -11, t1Name: '星纹紫电冠 + 悬浮奥术符', t2Name: '三本旋转奥术魔导书阵', t3Name: '六芒星雷电神环完全体' },
+  pharaoh:      { rgb: [1.0, 0.82, 0.2],  backAnim: 'wing',   backLocalY: -10, t1Name: '太阳神黄金日盘冠', t2Name: '黄金圣甲虫巨翼', t3Name: '悬浮金字塔 + 日蚀神轮' },
+  astro:        { rgb: [0.42, 0.92, 1.0], backAnim: 'pulse',  backLocalY: -9,  t1Name: '彩虹星云面罩 + 迷你卫星', t2Name: '星际喷射翼 + 土星光环', t3Name: '引力黑洞视界 + 三星环绕' },
+  mecha:        { rgb: [0.96, 0.28, 0.46], backAnim: 'pulse', backLocalY: -10, t1Name: '黄金三叉V天线 + 胸核超频', t2Name: '六片蓝红光束浮游翼', t3Name: '全弹发射浮游炮超频光环' },
+  caishen:      { rgb: [1.0, 0.86, 0.18], backAnim: 'steady', backLocalY: -11, t1Name: '金翅乌纱光 + 聚宝金气', t2Name: '日进斗金聚宝盆 + 元宝环', t3Name: '黄金铜钱太极巨轮' },
+  kungfu:       { rgb: [1.0, 0.52, 0.16], backAnim: 'steady', backLocalY: -10, headgear: 'bandana',  headOffset: [0.5, -30.0], t1Name: '燃魂红头巾 + 气功金焰拳', t2Name: '金红太极八卦 + 双棍龙影', t3Name: '盘旋金龙武魂神轮' },
+  dj:           { rgb: [0.18, 0.92, 1.0], backAnim: 'pulse',  backLocalY: -9,  t1Name: '霓虹激光耳机 + 频谱光条', t2Name: '悬浮赛博音响墙 + 均衡器翼', t3Name: '黑胶唱片全息光盘节拍阵' },
+  thor:         { rgb: [0.35, 0.82, 1.0], backAnim: 'steady', backLocalY: -9,  t1Name: '振翅银翼雷盔 + 雷锤电弧', t2Name: '阿斯加德绯红战袍 + 雷电翼', t3Name: '彩虹桥极光雷霆神环' },
+  dino:         { rgb: [1.0, 0.44, 0.24], backAnim: 'steady', backLocalY: -8,  t1Name: '炽焰尖角龙脊冠 + 双爪火环', t2Name: '燃火霸王龙骨刺 + 烈焰龙尾', t3Name: '远古火山熔核龙王神环' },
+  neko_astro:   { rgb: [0.98, 0.52, 0.82], backAnim: 'pulse', backLocalY: -10, t1Name: '粉金招财大铃 + 霓虹猫耳光', t2Name: '粉蓝星云猫耳光环 + 双星尾', t3Name: '招财星河圆月神轮' },
+  reaper:       { rgb: [0.76, 0.34, 1.0], backAnim: 'wing',   backLocalY: -10, t1Name: '幽冥紫焰眼 + 魂灯燃魂', t2Name: '撕裂幽冥黑紫骨翼 + 魂火', t3Name: '猩红血月魔环 + 双影镰' },
+  abyss_dragon: { rgb: [0.22, 0.96, 0.62], backAnim: 'wing',  backLocalY: -10, t1Name: '翡翠龙皇犄角冠 + 龙珠双焰', t2Name: '黑金翠玉真龙双翼 + 盘龙尾', t3Name: '深渊翡翠龙魂巨轮完全体' },
+  cosmos_god:   { rgb: [0.96, 0.88, 1.0], backAnim: 'wing',   backLocalY: -11, t1Name: '创世十二星芒神冠', t2Name: '神圣星云银河大光翼', t3Name: '全宇宙星盘神格天轮完全体' }
 };
 
 type BossIntroChoreo =
@@ -2549,8 +2598,8 @@ export class GameApp {
   }
 
   /**
-   * 灵动正统奶蛙角色动作渲染器（全 11 款英雄支持）：
-   * 4 帧像素步态 + 速度倾身摇摆 + 射击后坐力仰头 + 360° 庆祝后空翻 + 专属发光道具特效
+   * 灵动正统奶蛙角色动作渲染器（全 20 款英雄「一蛙一策」专属动作 + 刚体父子级联进阶配饰）：
+   * 悬浮 / 轻跃 / 重踏 / 电音踩点 四大步态体系 + 平滑速度混合 + 零漂移刚体矩阵绑定配饰
    */
   private drawAnimatedNaiwa(
     hid: HeroId,
@@ -2563,128 +2612,185 @@ export class GameApp {
     velY: number,
     flipProgress = 0,
     overrideTier?: HeroAscensionTier
-  ): void {
+  ): number {
     const b = this.batcher;
     const ascTier: HeroAscensionTier =
       overrideTier !== undefined ? overrideTier : getHeroAscensionTier(this.save.heroes[hid]?.level || 1);
     const tierScale = ascTier === 3 ? 1.14 : ascTier === 2 ? 1.1 : ascTier === 1 ? 1.05 : 1.0;
     const effScale = baseScale * tierScale;
     const look = HERO_ASCENSION_LOOK[hid];
+    const prof = HERO_ANIM_PROFILE[hid];
     const [lr, lg, lb] = look.rgb;
 
     const speed = Math.hypot(velX, velY);
-    const isMoving = speed > 22;
+    const moveBlend = Math.min(1, Math.max(0, (speed - 10) / 95));
+    const t = this.animTime;
     const ph = this.squadWalkPhase + phaseOffset;
-    // v4.9 Expressive Action Frame: snap to dedicated weapon-thrust/cast frame (_4) when firing, else smooth 4-frame idle/walk!
+
+    // Frame Selection: attack thrust (_4) when firing; floating heroes use smooth 2-frame breath; grounded heroes step cleanly when moving
     const useAttackPose = recoil > 0.22 && Boolean(b.getFrame(`hero_${hid}_4`));
-    const frameIdx = useAttackPose ? 4 : Math.floor(Math.abs(isMoving ? ph : this.animTime * 3.4 + phaseOffset)) % 4;
+    let frameIdx = 1;
+    if (useAttackPose) {
+      frameIdx = 4;
+    } else if (prof.gait === 'float') {
+      frameIdx = Math.floor(t * prof.frameRateIdle + phaseOffset) % 2 === 0 ? 1 : 3;
+    } else if (moveBlend > 0.25) {
+      frameIdx = Math.floor(Math.abs(ph)) % 4;
+    } else {
+      frameIdx = Math.floor(t * prof.frameRateIdle * 0.65 + phaseOffset) % 2 === 0 ? 1 : 3;
+    }
+
     const spKey = b.getFrame(`hero_${hid}_${frameIdx}`)
       ? `hero_${hid}_${frameIdx}`
       : b.getFrame(`hero_${hid}_0`)
         ? `hero_${hid}_0`
         : 'hero_basic_0';
     const fr = b.getFrame(spKey);
-    if (!fr) return;
+    if (!fr) return groundY - 34 * effScale;
 
     const stepSin = Math.sin(ph * Math.PI * 0.5);
     const hopWave = Math.abs(stepSin);
-    let hopPx = isMoving ? hopWave * 6.5 : Math.abs(Math.sin(this.animTime * 4.6 + phaseOffset)) * 3.2;
 
-    let rot = isMoving
-      ? stepSin * 0.16 + Math.max(-0.19, Math.min(0.19, velX * 0.00065))
-      : Math.sin(this.animTime * 3.8 + phaseOffset) * 0.065;
-    rot -= recoil * 0.15;
+    let hopPx = 0;
+    let breathWave = 0;
+    if (prof.gait === 'float') {
+      const floatWave = Math.sin(t * prof.idleRate + phaseOffset);
+      const amp = prof.idleAmp * (1 - moveBlend) + prof.walkAmp * moveBlend;
+      hopPx = prof.baseLift + floatWave * amp;
+      breathWave = floatWave;
+    } else if (prof.gait === 'groove') {
+      const beat = Math.pow(Math.max(0, Math.sin(t * prof.idleRate + phaseOffset)), 1.6);
+      const amp = prof.idleAmp * (1 - moveBlend) + prof.walkAmp * moveBlend;
+      hopPx = beat * amp;
+      breathWave = beat * 2 - 1;
+    } else if (prof.gait === 'stomp') {
+      const idleWave = Math.abs(Math.sin(t * prof.idleRate + phaseOffset));
+      const walkStomp = Math.pow(hopWave, 0.72);
+      hopPx = idleWave * prof.idleAmp * (1 - moveBlend) + walkStomp * prof.walkAmp * moveBlend;
+      breathWave = (walkStomp * moveBlend + idleWave * (1 - moveBlend)) * 2 - 1;
+    } else {
+      const idleWave = Math.abs(Math.sin(t * prof.idleRate + phaseOffset));
+      hopPx = idleWave * prof.idleAmp * (1 - moveBlend) + hopWave * prof.walkAmp * moveBlend;
+      breathWave = (hopWave * moveBlend + idleWave * (1 - moveBlend)) * 2 - 1;
+    }
 
-    const jelly = isMoving ? (hopWave - 0.5) * 0.13 : Math.sin(this.animTime * 5.6 + phaseOffset) * 0.055;
-    let sx = (1 - jelly) * (1 + recoil * 0.24);
-    let sy = (1 + jelly) * (1 - recoil * 0.2);
+    const bank = Math.max(-prof.bankMax, Math.min(prof.bankMax, velX * prof.bankMult));
+    const idleSway = Math.sin(t * (prof.idleRate * 0.8) + phaseOffset) * prof.idleTilt;
+    const walkSway = stepSin * prof.walkTilt;
+    let rot = idleSway * (1 - moveBlend) + walkSway * moveBlend + bank - recoil * prof.recoilTilt;
+
+    const jelly = breathWave * prof.squashAmp;
+    let sx = (1 - jelly * 0.65) * (1 + recoil * prof.recoilSquash);
+    let sy = (1 + jelly * 0.85) * (1 - recoil * prof.recoilSquash * 0.85);
 
     if (flipProgress > 0) {
       const arc = Math.sin(flipProgress * Math.PI);
-      hopPx += arc * 28;
+      hopPx += arc * 26;
       rot += (1 - flipProgress) * Math.PI * 2;
-      sx *= 1 + arc * 0.12;
-      sy *= 1 + arc * 0.12;
+      sx *= 1 + arc * 0.1;
+      sy *= 1 + arc * 0.1;
     }
 
-    const shadowScale = Math.max(0.65, 1 - hopPx * 0.015);
+    const shadowScale = Math.max(0.66, 1 - Math.max(0, hopPx) * 0.015);
     b.drawSprite('shadow_oval', cx, groundY + 15 * effScale, 30 * effScale * shadowScale, 10 * effScale * shadowScale);
 
-    const drawX = Math.round(cx);
-    const drawY = Math.round(groundY - hopPx + recoil * 4.2);
+    const drawX = cx;
+    const drawY = groundY - hopPx + recoil * prof.recoilDrop;
     const finalScaleX = effScale * sx;
     const finalScaleY = effScale * sy;
 
-    // v5.2 BEHIND-BODY BESPOKE ASCENSION LAYER (Tier 1 Ground Sigil -> Tier 2 Unique Hero Back-Piece -> Tier 3 Divine Wheel!)
+    // Rigid 2D Local-to-World Parent Transform around hero pivot (drawX, drawY) so ALL accessories stay 100% welded!
+    const cosR = Math.cos(rot);
+    const sinR = Math.sin(rot);
+    const toWorldX = (lx: number, ly: number) => drawX + lx * finalScaleX * cosR - ly * finalScaleY * sinR;
+    const toWorldY = (lx: number, ly: number) => drawY + lx * finalScaleX * sinR + ly * finalScaleY * cosR;
+
+    // v5.2.1 RIGIDLY-PARENTED BEHIND-BODY BESPOKE ASCENSION LAYER
+    // 1) Tier 1+ Ground Aura Sigil (planted cleanly on ground plane)
     if (ascTier >= 1 && b.getFrame('asc_aura_sigil')) {
-      const sigPulse = 1 + Math.sin(this.animTime * 5.2 + phaseOffset) * 0.06;
+      const sigPulse = 1 + Math.sin(t * 3.6 + phaseOffset) * 0.04;
       const sigW = (ascTier === 3 ? 58 : ascTier === 2 ? 52 : 46) * effScale * sigPulse;
       const sigH = sigW * 0.42;
       b.setAdditive(true);
-      b.drawSprite('asc_aura_sigil', drawX, groundY + 13 * effScale, sigW, sigH, 0.5, 0.5, 0, lr, lg, lb, ascTier === 3 ? 0.85 : 0.65);
+      b.drawSprite('asc_aura_sigil', drawX, groundY + 13 * effScale, sigW, sigH, 0.5, 0.5, 0, lr, lg, lb, ascTier === 3 ? 0.82 : 0.62);
       b.setAdditive(false);
     }
+    // 2) Tier 3 Divine God-Wheel (centered rigidly behind torso, slow stately rotation)
     if (ascTier === 3 && b.getFrame('asc_god_wheel')) {
-      const whSz = 62 * effScale * (1 + Math.sin(this.animTime * 4.5 + phaseOffset) * 0.05);
+      const whSz = 60 * effScale * (1 + Math.sin(t * 3.2 + phaseOffset) * 0.03);
+      const wx = toWorldX(0, -11);
+      const wy = toWorldY(0, -11);
       b.setAdditive(true);
-      b.drawSprite('asc_god_wheel', drawX, drawY - 12 * effScale, whSz, whSz, 0.5, 0.5, this.animTime * 1.9 + phaseOffset, lr, lg, lb, 0.72);
+      b.drawSprite('asc_god_wheel', wx, wy, whSz, whSz, 0.5, 0.5, rot + t * 0.72 + phaseOffset, lr, lg, lb, 0.7);
       b.setAdditive(false);
     }
+    // 3) Tier 2+ Unique Hero Back-Piece (100% locked to hero transform: bRot === rot, zero upside-down spin / detached bob!)
     if (ascTier >= 2) {
       const backKey = `asc_back_${hid}`;
       const bFr = b.getFrame(backKey);
       if (bFr) {
-        let bScX = finalScaleX * (ascTier === 3 ? 1.14 : 1.04);
-        let bScY = finalScaleY * (ascTier === 3 ? 1.14 : 1.04);
-        let bRot = rot;
-        let bOffY = -10 * effScale;
-        if (look.backAnim === 'flap') {
-          const fl = Math.sin(this.animTime * 8.5 + phaseOffset);
-          bScX *= 1 + fl * 0.1;
-          bScY *= 1 - fl * 0.06;
-        } else if (look.backAnim === 'spin') {
-          bRot += this.animTime * 1.6 + phaseOffset;
-          bOffY = -11 * effScale;
-        } else if (look.backAnim === 'float') {
-          bOffY += Math.sin(this.animTime * 5.4 + phaseOffset) * 3.5 * effScale;
-        } else if (look.backAnim === 'cape') {
-          bRot += Math.sin(this.animTime * 7.2 + phaseOffset) * 0.08;
+        const tierBackBoost = ascTier === 3 ? 1.12 : 1.03;
+        let bScX = finalScaleX * tierBackBoost;
+        let bScY = finalScaleY * tierBackBoost;
+        if (look.backAnim === 'wing' && prof.wingAmp > 0) {
+          const flap = Math.sin(t * prof.wingRate + phaseOffset);
+          bScX *= 1 + flap * prof.wingAmp;
+          bScY *= 1 - flap * prof.wingAmp * 0.42;
+        } else if (look.backAnim === 'pulse') {
+          const hum = Math.sin(t * prof.wingRate + phaseOffset) * 0.025;
+          bScX *= 1 + hum;
+          bScY *= 1 + hum;
+        } else {
+          const steadyBreath = Math.sin(t * prof.idleRate + phaseOffset) * 0.015;
+          bScX *= 1 + steadyBreath;
+          bScY *= 1 + steadyBreath;
         }
-        b.drawSprite(backKey, drawX, drawY + bOffY, bFr.w * bScX, bFr.h * bScY, 0.5, 0.5, bRot);
+        const bx = toWorldX(0, look.backLocalY);
+        const by = toWorldY(0, look.backLocalY);
+        b.drawSprite(backKey, bx, by, bFr.w * bScX, bFr.h * bScY, 0.5, 0.5, rot);
       }
     }
 
+    // Core Hero Body Sprite
     b.drawSprite(spKey, drawX, drawY, fr.w * finalScaleX, fr.h * finalScaleY, 0.5, 0.58, rot);
 
-    // v5.2 ON-TOP TIER-1 BESPOKE HEADGEAR (Wukong Twin Pheasant Plumes / Basic & Kungfu Fighting Bandana)
+    // 4) Tier 1+ Bespoke Headgear (pixel-calibrated local anchor + rigidly welded to body rotation — zero sliding off forehead!)
     if (ascTier >= 1 && look.headgear === 'pheasant' && b.getFrame('asc_head_pheasant')) {
       const pf = b.getFrame('asc_head_pheasant')!;
-      const wave = Math.sin(this.animTime * 9 + phaseOffset) * 0.09;
+      const [hx, hy] = look.headOffset ?? [4.5, -31.5];
+      const wx = toWorldX(hx, hy);
+      const wy = toWorldY(hx, hy);
+      const plumeBreathe = 1 + Math.sin(t * 4.2 + phaseOffset) * 0.03;
       b.drawSprite(
         'asc_head_pheasant',
-        drawX + 3 * finalScaleX,
-        drawY - 30 * finalScaleY,
-        pf.w * finalScaleX * 0.92,
-        pf.h * finalScaleY * 0.92,
+        wx,
+        wy,
+        pf.w * finalScaleX * 0.9 * plumeBreathe,
+        pf.h * finalScaleY * 0.9,
         0.5,
-        0.82,
-        rot + wave
+        0.84,
+        rot
       );
     } else if (ascTier >= 1 && look.headgear === 'bandana' && b.getFrame('asc_head_bandana')) {
       const bf = b.getFrame('asc_head_bandana')!;
+      const [hx, hy] = look.headOffset ?? [2.0, -26.5];
+      const wx = toWorldX(hx, hy);
+      const wy = toWorldY(hx, hy);
       b.drawSprite(
         'asc_head_bandana',
-        drawX + 2 * finalScaleX,
-        drawY - 26 * finalScaleY,
-        bf.w * finalScaleX * 0.9,
-        bf.h * finalScaleY * 0.9,
-        0.5,
+        wx,
+        wy,
+        bf.w * finalScaleX * 0.88,
+        bf.h * finalScaleY * 0.88,
+        0.45,
         0.5,
         rot
       );
     }
 
     this.enqueueHeroPropGlows(hid, drawX, drawY, finalScaleX, finalScaleY, rot, phaseOffset, recoil, ascTier);
+    const headgearExtra = ascTier >= 1 && look.headgear === 'pheasant' ? 9 : 0;
+    return drawY - (fr.h * 0.58 + headgearExtra) * finalScaleY;
   }
 
   private pushPropGlow(
@@ -2775,30 +2881,34 @@ export class GameApp {
     // Basic hero stays 100% crisp & glow-free at Tier 0, and gains heroic golden-star orbiting aura ONLY after ascending Lv.11+!
     if (hid === 'basic' && ascTier === 0) return;
 
-    // v5.2 Hero-Specific Orbiting Ascension Star Motes (Tier 1+: crest glint; Tier 2+: 2 orbiting motes; Tier 3: 3 divine motes!)
-    if (ascTier >= 1) {
-      const [lr, lg, lb] = HERO_ASCENSION_LOOK[hid].rgb;
-      if (ascTier >= 2) {
-        const orbCnt = ascTier === 3 ? 3 : 2;
-        for (let oi = 0; oi < orbCnt; oi++) {
-          const a = t * (ascTier === 3 ? 3.8 : 2.9) + seedOff + (oi / orbCnt) * Math.PI * 2;
-          const ox = cx + Math.cos(a) * 28 * sc;
-          const oy = cy - 10 * sc + Math.sin(a) * 12 * sc;
-          this.pushPropGlow('vfx_sparkle_4pt', ox, oy, (ascTier === 3 ? 15 : 12) * sc, (ascTier === 3 ? 15 : 12) * sc, a * 2, lr, lg, lb, 0.92);
-        }
-      }
-      if (hid === 'basic') {
-        // Basic ascended: golden muzzle star glint + subtle aura
-        this.pushPropGlow('vfx_sparkle_4pt', cx, cy - 30 * sc, 13 * sc, 13 * sc, t * 3, 1.0, 0.9, 0.35, 0.88);
-        return;
-      }
-    }
-
     const cosR = Math.cos(rot);
     const sinR = Math.sin(rot);
 
     const toWorldX = (lx: number, ly: number) => cx + lx * scX * cosR - ly * scY * sinR;
     const toWorldY = (lx: number, ly: number) => cy + lx * scX * sinR + ly * scY * cosR;
+
+    // v5.2.1 Hero-Specific Orbiting Ascension Star Motes (centered rigidly on hero torso via toWorldX/Y!)
+    if (ascTier >= 1) {
+      const [lr, lg, lb] = HERO_ASCENSION_LOOK[hid].rgb;
+      if (ascTier >= 2) {
+        const orbCnt = ascTier === 3 ? 3 : 2;
+        const centerX = toWorldX(0, -10);
+        const centerY = toWorldY(0, -10);
+        for (let oi = 0; oi < orbCnt; oi++) {
+          const a = t * (ascTier === 3 ? 2.6 : 2.1) + seedOff + (oi / orbCnt) * Math.PI * 2;
+          const ox = centerX + Math.cos(a) * 28 * sc;
+          const oy = centerY + Math.sin(a) * 11 * sc;
+          this.pushPropGlow('vfx_sparkle_4pt', ox, oy, (ascTier === 3 ? 14 : 11) * sc, (ascTier === 3 ? 14 : 11) * sc, a * 1.4, lr, lg, lb, 0.88);
+        }
+      }
+      if (hid === 'basic') {
+        // Basic ascended: golden headband emblem glint rigidly locked to forehead
+        const gx = toWorldX(2.0, -27.0);
+        const gy = toWorldY(2.0, -27.0);
+        this.pushPropGlow('vfx_sparkle_4pt', gx, gy, 12 * sc, 12 * sc, rot + t * 2.2, 1.0, 0.9, 0.35, 0.86);
+        return;
+      }
+    }
 
     const pulse = 0.76 + 0.24 * Math.sin(t * 7.5 + seedOff * 2.1);
 
@@ -4129,7 +4239,7 @@ export class GameApp {
           this.pushPropGlow('vfx_glow_orb', fx, fy + 6, 40 * tp, 24 * tp, 0, 1.0, 0.84, 0.18, 0.42);
         }
       }
-      this.drawAnimatedNaiwa(
+      const headTopY = this.drawAnimatedNaiwa(
         f.type,
         fx,
         fy,
@@ -4140,10 +4250,11 @@ export class GameApp {
         this.squadVelY
       );
       if (f.tier === 2) {
-        this.drawPixelIcon('ui_star', fx, fy - 24, 13);
+        this.drawPixelIcon('ui_star', fx, Math.round(headTopY - 7), 11);
       } else if (f.tier === 3) {
-        this.drawPixelIcon('ui_star', fx - 7, fy - 26, 13);
-        this.drawPixelIcon('ui_star', fx + 7, fy - 26, 13);
+        const sy3 = Math.round(headTopY - 7);
+        this.drawPixelIcon('ui_star', fx - 6, sy3, 11);
+        this.drawPixelIcon('ui_star', fx + 6, sy3, 11);
       }
     }
 
@@ -5202,25 +5313,26 @@ export class GameApp {
     }
 
     // Deployed 4-Slot Lineup First + Captain Golden Crown Sparkle (skipped on basic hero!)
-    const swayX = Math.sin(this.animTime * 2.1) * 14;
-    const swayVelX = Math.cos(this.animTime * 2.1) * 32;
+    const swayX = Math.sin(this.animTime * 1.45) * 10;
+    const swayVelX = Math.cos(this.animTime * 1.45) * 14.5;
     const flipPct = this.lobbyFlipTimer > 0 ? this.lobbyFlipTimer / 0.68 : 0;
 
     let capPosX = 225 + swayX;
-    let capPosY = centerGroundY;
+    let capHeadTopY = centerGroundY - 46;
     for (let i = 0; i < heroList.length; i++) {
       const hid = heroList[i];
       const pos = this.getDioramaHeroPos(i, heroList.length, centerGroundY);
+      const hTop = this.drawAnimatedNaiwa(hid, pos.x + swayX, pos.y, 1.22, i * 0.85, 0, swayVelX, 0, flipPct);
       if (i === 0) {
         capPosX = pos.x + swayX;
-        capPosY = pos.y;
+        capHeadTopY = hTop;
         if (hid !== 'basic') {
           const cPulse = 0.8 + 0.2 * Math.sin(this.animTime * 6.5);
-          this.pushPropGlow('vfx_halo_glow', capPosX, capPosY - 40, 38 * cPulse, 18 * cPulse, 0, 1.0, 0.9, 0.28, 0.88);
+          this.pushPropGlow('vfx_halo_glow', capPosX, capHeadTopY - 8, 38 * cPulse, 18 * cPulse, 0, 1.0, 0.9, 0.28, 0.88);
           this.pushPropGlow(
             'vfx_sparkle_4pt',
             capPosX + 16,
-            capPosY - 46,
+            capHeadTopY - 14,
             16 * cPulse,
             16 * cPulse,
             this.animTime * 3.2,
@@ -5231,10 +5343,9 @@ export class GameApp {
           );
         }
       }
-      this.drawAnimatedNaiwa(hid, pos.x + swayX, pos.y, 1.22, i * 0.85, 0, swayVelX, 0, flipPct);
     }
     this.flushPropGlows();
-    this.drawPixelIcon('ui_crown', capPosX, capPosY - 46 - Math.sin(this.animTime * 5) * 2.5, 20);
+    this.drawPixelIcon('ui_crown', capPosX, Math.round(capHeadTopY - 12 - Math.sin(this.animTime * 3.6) * 2), 20);
 
     for (const p of this.puffPool) {
       if (p.active) {
@@ -6043,7 +6154,7 @@ export class GameApp {
       if (slotHero) {
         const refFr = b.getFrame(`hero_${slotHero}_0`) ?? b.getFrame('hero_basic_0');
         const fitScale = refFr ? Math.min(0.95, 42 / Math.max(1, refFr.w, refFr.h)) : 0.78;
-        this.drawAnimatedNaiwa(slotHero, sx + slotW * 0.5, sy + 38, fitScale, s * 0.95, 0, 26, 0);
+        this.drawAnimatedNaiwa(slotHero, sx + slotW * 0.5, sy + 38, fitScale, s * 0.95, 0, 0, 0);
         const lv = this.save.heroes[slotHero]?.level ?? 1;
         b.drawRect(sx + 18, sy + slotH - 16, slotW - 36, 14, 0.05, 0.08, 0.14, 0.84);
         b.drawLabel(`★${lv}`, sx + slotW * 0.5, sy + slotH - 9, 13, isCapSlot ? '#FDE047' : '#FFF9DB');
@@ -6144,7 +6255,7 @@ export class GameApp {
       // 64x64 Preview Frame: Animated + Prop Glow when unlocked (no glow for basic!); Silhouette + Lock when locked
       b.drawNineSlice('ui_panel_dark', 24, ry + 14, 64, 64, 6, 1.5);
       if (isUnlocked) {
-        this.drawAnimatedNaiwa(hid, 56, ry + 52, 1.0, i * 1.05, 0, 40, 0);
+        this.drawAnimatedNaiwa(hid, 56, ry + 52, 1.0, i * 1.05, 0, 0, 0);
       } else {
         const spKey = b.getFrame(`hero_${hid}_0`) ? `hero_${hid}_0` : 'hero_basic_0';
         const fr = b.getFrame(spKey);
@@ -7602,7 +7713,7 @@ export class GameApp {
     // Live Animated Close-Up Hero Showcase (includes ALL 20 heroes' bespoke Ascension Wings / Banners / Rockets / God-Wheel!)
     const curAscTier = getHeroAscensionTier(lv);
     if (isUnlocked) {
-      this.drawAnimatedNaiwa(hid, heroCx, heroCy + 18, 2.2, 0, 0, 26, 0, 0, curAscTier);
+      this.drawAnimatedNaiwa(hid, heroCx, heroCy + 18, 2.2, 0, 0, 0, 0, 0, curAscTier);
     } else {
       const frameIdx = Math.floor(this.animTime * 6) % 4;
       const spKey = b.getFrame(`hero_${hid}_${frameIdx}`)
@@ -8268,7 +8379,7 @@ export class GameApp {
       }
 
       const flipPct = postT < 0.65 ? 1 - postT / 0.65 : 0;
-      this.drawAnimatedNaiwa(af.heroId, cx, cy + 18, 2.4, 0, 0, 30, 0, flipPct, af.newTier);
+      this.drawAnimatedNaiwa(af.heroId, cx, cy + 18, 2.4, 0, 0, 0, 0, flipPct, af.newTier);
       this.flushPropGlows();
 
       // Stat & Bespoke Visual Reveal Card
@@ -8405,7 +8516,7 @@ export class GameApp {
       // Double-bounce celebratory 360° backflip!
       const cycle = postT % 1.9;
       const flipPct = cycle < 0.72 ? 1 - cycle / 0.72 : 0;
-      this.drawAnimatedNaiwa(ps.heroId, cx, cy + 16, 1.72, 0, 0, 45, 0, flipPct);
+      this.drawAnimatedNaiwa(ps.heroId, cx, cy + 16, 1.72, 0, 0, 0, 0, flipPct);
       this.flushPropGlows();
 
       if (postT < 0.42) {
@@ -8994,9 +9105,9 @@ export class GameApp {
     b.drawRect(0, 0, this.viewW, this.viewH, 0.02, 0.03, 0.06, 0.9);
     const cy = Math.round(this.viewH * 0.5) - 96;
     b.drawNineSlice('ui_panel_dark', 35, cy, 380, 192, 6, 2);
-    this.drawAnimatedNaiwa('angel', 160, cy + 72, 1.0, 0, 0, 50, 0);
-    this.drawAnimatedNaiwa('basic', 225, cy + 72, 1.0, 1.2, 0, 50, 0);
-    this.drawAnimatedNaiwa('devil', 290, cy + 72, 1.0, 2.4, 0, 50, 0);
+    this.drawAnimatedNaiwa('angel', 160, cy + 72, 1.0, 0, 0, 0, 0);
+    this.drawAnimatedNaiwa('basic', 225, cy + 72, 1.0, 1.2, 0, 0, 0);
+    this.drawAnimatedNaiwa('devil', 290, cy + 72, 1.0, 2.4, 0, 0, 0);
     this.flushPropGlows();
     this.drawIconLabel('ui_play', '世蛙会红头文件·街头狂塞意义不明传单中...', 225, cy + 132, 15, '#FDE047');
     b.drawLabel(`${this.adOverlay.remainSec.toFixed(1)} 秒后自动发放奖励`, 225, cy + 162, 15, '#8FD18E');
