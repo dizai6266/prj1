@@ -12,6 +12,7 @@
     "test": "vitest run",
     "sim": "npm run config:build && npx esbuild src/sim/runSimCli.ts --bundle --platform=node --format=esm --outfile=node_modules/.cache-sim.mjs && node node_modules/.cache-sim.mjs",
     "build:web": "npm run config:build && tsc --noEmit && vite build --config vite.web.config.ts",
+    "build:html": "npm run config:build && tsc --noEmit && npx esbuild tools/pack-html.ts --bundle --platform=node --format=esm --packages=external --outfile=node_modules/.cache-pack-html.mjs && node node_modules/.cache-pack-html.mjs",
     "build:minigame": "npm run config:build && tsc --noEmit && npx esbuild tools/pack-minigame.ts --bundle --platform=node --format=esm --packages=external --outfile=node_modules/.cache-pack-mg.mjs && node node_modules/.cache-pack-mg.mjs",
     "build:apk": "bash platforms/android-apk/build-release.sh"
   },
