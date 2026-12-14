@@ -176,6 +176,32 @@ function extractChromaForegroundMask(width: number, height: number, data: Buffer
     return r > 145 && b > 145 && g < 120 && magScore > 155;
   };
 
+  // Detect pure white #FFFFFF studio backdrops (used by our 9 v5.0 Naiwa heroes!) via 4 image corners
+  const cornerCoords = [
+    [2, 2],
+    [Math.max(0, width - 3), 2],
+    [2, Math.max(0, height - 3)],
+    [Math.max(0, width - 3), Math.max(0, height - 3)]
+  ];
+  let whiteCornerCnt = 0;
+  for (const [cx0, cy0] of cornerCoords) {
+    const ci = (cy0 * width + cx0) * 4;
+    const cr = data[ci], cg = data[ci + 1], cb = data[ci + 2], ca = data[ci + 3];
+    if (ca > 128 && cr > 234 && cg > 234 && cb > 234 && Math.max(cr, cg, cb) - Math.min(cr, cg, cb) < 20) {
+      whiteCornerCnt++;
+    }
+  }
+  const useWhiteBg = whiteCornerCnt >= 3;
+
+  const isWhiteBg = (r: number, g: number, b: number): boolean => {
+    if (!useWhiteBg) return false;
+    const mx = Math.max(r, g, b);
+    const mn = Math.min(r, g, b);
+    return r > 228 && g > 228 && b > 228 && mx - mn < 26;
+  };
+
+  const isBgPixel = (r: number, g: number, b: number): boolean => isMagentaBg(r, g, b) || isWhiteBg(r, g, b);
+
   // Pure #FF00FF chroma key seed for enclosed ring cutouts (e.g., Angel halo hole, Pharaoh Ankh loop, Wok Glutton earring hoop)
   const isPureChromaCutout = (r: number, g: number, b: number): boolean => {
     return r >= 225 && b >= 225 && g <= 32;
@@ -189,7 +215,7 @@ function extractChromaForegroundMask(width: number, height: number, data: Buffer
       const b = data[i * 4 + 2];
       const a = data[i * 4 + 3];
       const isBorder = x === 0 || x === width - 1 || y === 0 || y === height - 1;
-      if ((isBorder && (a <= 128 || isMagentaBg(r, g, b))) || isPureChromaCutout(r, g, b)) {
+      if ((isBorder && (a <= 128 || isBgPixel(r, g, b))) || isPureChromaCutout(r, g, b)) {
         isBg[i] = 1;
         queue[tail++] = i;
       }
@@ -203,28 +229,28 @@ function extractChromaForegroundMask(width: number, height: number, data: Buffer
 
     if (cx > 0) {
       const ni = cur - 1;
-      if (!isBg[ni] && (data[ni * 4 + 3] <= 128 || isMagentaBg(data[ni * 4], data[ni * 4 + 1], data[ni * 4 + 2]))) {
+      if (!isBg[ni] && (data[ni * 4 + 3] <= 128 || isBgPixel(data[ni * 4], data[ni * 4 + 1], data[ni * 4 + 2]))) {
         isBg[ni] = 1;
         queue[tail++] = ni;
       }
     }
     if (cx < width - 1) {
       const ni = cur + 1;
-      if (!isBg[ni] && (data[ni * 4 + 3] <= 128 || isMagentaBg(data[ni * 4], data[ni * 4 + 1], data[ni * 4 + 2]))) {
+      if (!isBg[ni] && (data[ni * 4 + 3] <= 128 || isBgPixel(data[ni * 4], data[ni * 4 + 1], data[ni * 4 + 2]))) {
         isBg[ni] = 1;
         queue[tail++] = ni;
       }
     }
     if (cy > 0) {
       const ni = cur - width;
-      if (!isBg[ni] && (data[ni * 4 + 3] <= 128 || isMagentaBg(data[ni * 4], data[ni * 4 + 1], data[ni * 4 + 2]))) {
+      if (!isBg[ni] && (data[ni * 4 + 3] <= 128 || isBgPixel(data[ni * 4], data[ni * 4 + 1], data[ni * 4 + 2]))) {
         isBg[ni] = 1;
         queue[tail++] = ni;
       }
     }
     if (cy < height - 1) {
       const ni = cur + width;
-      if (!isBg[ni] && (data[ni * 4 + 3] <= 128 || isMagentaBg(data[ni * 4], data[ni * 4 + 1], data[ni * 4 + 2]))) {
+      if (!isBg[ni] && (data[ni * 4 + 3] <= 128 || isBgPixel(data[ni * 4], data[ni * 4 + 1], data[ni * 4 + 2]))) {
         isBg[ni] = 1;
         queue[tail++] = ni;
       }
@@ -236,7 +262,7 @@ function extractChromaForegroundMask(width: number, height: number, data: Buffer
     mask[i] = isBg[i] ? 0 : 1;
   }
 
-  // Erode 2 rounds of purple JPEG boundary fringe pixels touching transparent background
+  // Erode 2 rounds of purple or white JPEG boundary fringe pixels touching transparent background
   for (let pass = 0; pass < 2; pass++) {
     const nextMask = new Uint8Array(mask);
     for (let y = 1; y < height - 1; y++) {
@@ -249,6 +275,8 @@ function extractChromaForegroundMask(width: number, height: number, data: Buffer
           const g = data[i * 4 + 1];
           const b = data[i * 4 + 2];
           if (b > g + 22 && r > g + 15 && r + b - 2 * g > 70) {
+            nextMask[i] = 0;
+          } else if (useWhiteBg && r > 208 && g > 208 && b > 208 && Math.max(r, g, b) - Math.min(r, g, b) < 30) {
             nextMask[i] = 0;
           }
         }
@@ -2463,16 +2491,128 @@ function buildPixelProjectiles(): RawSprite[] {
   makeOrb('proj_wizard', 12, '#C084FC');
   makeOrb('proj_boss', 14, '#FF0055');
   makeOrb('vfx_coin', 12, '#FFD43B');
-  // v5.0 9 New Hero Bespoke Pixel Projectiles
-  makeOrb('proj_caishen', 14, '#FDE047');
-  makeOrb('proj_kungfu', 12, '#F97316');
-  makeOrb('proj_dj', 16, '#22D3EE');
-  makeOrb('proj_thor', 16, '#38BDF8');
-  makeOrb('proj_dino', 16, '#FB7185');
-  makeOrb('proj_neko_astro', 14, '#F472B6');
-  makeOrb('proj_reaper', 18, '#C084FC');
-  makeOrb('proj_abyss_dragon', 18, '#EF4444');
-  makeOrb('proj_cosmos_god', 18, '#FEF08A');
+
+  // v5.1 9 Bespoke Handcrafted Shaped Pixel Projectiles (zero generic orb clones!)
+  const pushOutlined = (spr: RawSprite, name: string, outlineHex = '#181425') => {
+    const out = apply1pxOutline(spr, outlineHex);
+    out.name = name;
+    list.push(out);
+  };
+
+  // (1) proj_caishen: Golden Ingot (金元宝 16x12)
+  const ingot = createBlank('proj_caishen', 14, 10);
+  for (let y = 2; y <= 8; y++) {
+    for (let x = 1; x <= 12; x++) {
+      const boat = y >= 5 || x <= 3 || x >= 10 || (y >= 2 && x >= 4 && x <= 9 && (x - 6.5) ** 2 / 7 + (y - 5) ** 2 / 9 <= 1);
+      if (!boat) continue;
+      if (y === 8 && (x === 1 || x === 12)) continue;
+      const col = y <= 3 && x >= 5 && x <= 8 ? '#FFFFFF' : y <= 5 ? '#FDE047' : '#F59E0B';
+      setPx(ingot, x, y, hexToRgba(col));
+    }
+  }
+  pushOutlined(ingot, 'proj_caishen');
+
+  // (2) proj_kungfu: Spinning Wooden-Gold Nunchuck (双截棍 16x14)
+  const nun = createBlank('proj_kungfu', 14, 12);
+  for (let i = 1; i <= 5; i++) {
+    setPx(nun, i, 2 + i, hexToRgba(i === 1 ? '#FDE047' : '#EA580C'));
+    setPx(nun, i + 1, 2 + i, hexToRgba('#FFFFFF'));
+    setPx(nun, 13 - i, 2 + i, hexToRgba(i === 1 ? '#FDE047' : '#EA580C'));
+    setPx(nun, 12 - i, 2 + i, hexToRgba('#FDE047'));
+  }
+  for (let x = 5; x <= 8; x++) setPx(nun, x, 2, hexToRgba('#E2E8F0'));
+  pushOutlined(nun, 'proj_kungfu');
+
+  // (3) proj_dj: Cyan-Magenta Neon Soundwave Arc (霓虹音浪 22x12)
+  const djWave = createBlank('proj_dj', 20, 10);
+  for (let x = 1; x < 19; x++) {
+    const nx = (x - 9.5) / 9.0;
+    const y0 = Math.round(1 + nx * nx * 4.5);
+    setPx(djWave, x, y0, hexToRgba('#FFFFFF'));
+    setPx(djWave, x, Math.min(9, y0 + 1), hexToRgba('#22D3EE'));
+    setPx(djWave, x, Math.min(9, y0 + 2), hexToRgba('#E879F9'));
+  }
+  pushOutlined(djWave, 'proj_dj');
+
+  // (4) proj_thor: Electric Mjolnir Thunder Hammer (雷神之锤 14x20)
+  const hammer = createBlank('proj_thor', 12, 18);
+  for (let y = 1; y <= 7; y++) {
+    for (let x = 1; x <= 10; x++) {
+      const col = y <= 2 || x === 5 || x === 6 ? '#FFFFFF' : y <= 5 ? '#38BDF8' : '#94A3B8';
+      setPx(hammer, x, y, hexToRgba(col));
+    }
+  }
+  for (let y = 8; y <= 16; y++) {
+    setPx(hammer, 5, y, hexToRgba(y > 14 ? '#FDE047' : '#78350F'));
+    setPx(hammer, 6, y, hexToRgba(y > 14 ? '#FDE047' : '#B45309'));
+  }
+  pushOutlined(hammer, 'proj_thor');
+
+  // (5) proj_dino: Blazing Dragon Flame Tongue (烈焰龙息 16x18)
+  const flame = createBlank('proj_dino', 14, 16);
+  for (let y = 1; y <= 14; y++) {
+    const hw = y < 5 ? y : Math.max(1, Math.round((15 - y) * 0.55));
+    for (let x = Math.max(1, 7 - hw); x <= Math.min(12, 7 + hw); x++) {
+      const d = Math.abs(x - 7);
+      const col = d <= 1 && y >= 4 && y <= 10 ? '#FFFFFF' : d <= 2 ? '#FDE047' : y < 8 ? '#FB923C' : '#EF4444';
+      setPx(flame, x, y, hexToRgba(col));
+    }
+  }
+  pushOutlined(flame, 'proj_dino');
+
+  // (6) proj_neko_astro: Glowing Star Cat Paw (星光猫爪 14x14)
+  const paw = createBlank('proj_neko_astro', 12, 12);
+  for (let y = 5; y <= 10; y++) {
+    for (let x = 3; x <= 8; x++) {
+      setPx(paw, x, y, hexToRgba(y >= 6 && y <= 8 && x >= 5 && x <= 6 ? '#FFFFFF' : '#F472B6'));
+    }
+  }
+  for (const [tx, ty] of [[2, 3], [5, 2], [7, 2], [9, 3]]) {
+    setPx(paw, tx, ty, hexToRgba('#FDE047'));
+    setPx(paw, tx, ty + 1, hexToRgba('#F472B6'));
+  }
+  pushOutlined(paw, 'proj_neko_astro');
+
+  // (7) proj_reaper: Giant Violet-Cyan Crescent Scythe (死神镰刀 20x20)
+  const scythe = createBlank('proj_reaper', 18, 18);
+  for (let y = 1; y < 17; y++) {
+    for (let x = 1; x < 17; x++) {
+      const d1 = Math.hypot(x - 9, y - 9);
+      const d2 = Math.hypot(x - 12, y - 10.5);
+      if (d1 <= 7.8 && d1 >= 4.2 && d2 >= 5.5) {
+        const col = d1 >= 6.8 ? '#FFFFFF' : d1 >= 5.6 ? '#67E8F9' : '#A855F7';
+        setPx(scythe, x, y, hexToRgba(col));
+      }
+    }
+  }
+  for (let i = 5; i <= 15; i++) setPx(scythe, i, i, hexToRgba('#4C1D95'));
+  pushOutlined(scythe, 'proj_reaper');
+
+  // (8) proj_abyss_dragon: Twin Crimson-Gold Dragon Fang Bolt (双龙炎弹 18x20)
+  const dragonBolt = createBlank('proj_abyss_dragon', 16, 18);
+  for (let y = 1; y <= 16; y++) {
+    const spread = Math.round(Math.sin((y / 16) * Math.PI) * 3.5);
+    for (const side of [-1, 1]) {
+      const cx = Math.round(7.5 + side * (1.8 + spread * 0.45));
+      setPx(dragonBolt, cx, y, hexToRgba(y <= 5 ? '#FFFFFF' : '#FDE047'));
+      if (cx - side >= 1 && cx - side <= 14) setPx(dragonBolt, cx - side, y, hexToRgba('#EF4444'));
+    }
+  }
+  pushOutlined(dragonBolt, 'proj_abyss_dragon');
+
+  // (9) proj_cosmos_god: Celestial Starry Comet Spear (星辰神矛 16x22)
+  const spear = createBlank('proj_cosmos_god', 14, 20);
+  for (let y = 1; y <= 18; y++) {
+    setPx(spear, 6, y, hexToRgba('#FFFFFF'));
+    setPx(spear, 7, y, hexToRgba('#FEF08A'));
+    if (y >= 3 && y <= 9) {
+      const hw = Math.min(4, y - 2);
+      setPx(spear, 6 - hw, y, hexToRgba('#38BDF8'));
+      setPx(spear, 7 + hw, y, hexToRgba('#38BDF8'));
+    }
+  }
+  for (let x = 2; x <= 11; x++) setPx(spear, x, 6, hexToRgba(x >= 5 && x <= 8 ? '#FFFFFF' : '#FDE047'));
+  pushOutlined(spear, 'proj_cosmos_god');
 
   // Angel golden feather dart (12x18)
   const feather = createBlank('proj_angel', 10, 16);
@@ -2513,15 +2653,16 @@ function buildPixelProjectiles(): RawSprite[] {
   }
   list.push(laser);
 
-  // 1) proj_wukong: 24x12 golden-white crescent wave blade with 1px #181425 outline (22x10 core + 2px outline = 24x12)
-  const wukongCore = createBlank('proj_wukong', 22, 10);
-  for (let x = 1; x < 21; x++) {
-    const nx = (x - 10.5) / 10.0;
-    const topArc = Math.round(1 + nx * nx * 4.8);
-    const botArc = Math.round(5 + nx * nx * 3.8);
-    for (let y = topArc; y <= Math.min(9, botArc); y++) {
-      const isWhiteCore = y <= topArc + 1 && Math.abs(nx) < 0.72;
-      setPx(wukongCore, x, y, hexToRgba(isWhiteCore ? '#FFFFFF' : y === botArc ? '#EAB308' : '#FDE047'));
+  // 1) proj_wukong: 28x14 sleek luminous golden-white crescent energy wave blade with razor tips
+  const wukongCore = createBlank('proj_wukong', 26, 12);
+  for (let x = 1; x < 25; x++) {
+    const nx = (x - 12.5) / 12.0;
+    const topArc = Math.round(1 + nx * nx * 6.2);
+    const botArc = Math.round(5.4 + nx * nx * 4.4);
+    for (let y = topArc; y <= Math.min(11, botArc); y++) {
+      const isWhiteCore = y <= topArc + 1 && Math.abs(nx) < 0.78;
+      const isTrailingEdge = y >= botArc;
+      setPx(wukongCore, x, y, hexToRgba(isWhiteCore ? '#FFFFFF' : isTrailingEdge ? '#F59E0B' : '#FDE047'));
     }
   }
   const wukongOut = apply1pxOutline(wukongCore, '#181425');

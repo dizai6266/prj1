@@ -1,4 +1,4 @@
 id,name,baseCost,costGrowth,maxLv,formula,baseVal,expFactor,linearStep
-atk,蛙群火力,50,1.088,120,exp_linear,10,1.010,0.58
+atk,蛙群火力,50,1.066,120,exp_linear,10,1.010,0.58
 squad,开局编队,150,1.820,10,linear,1,1.000,1.00
-rate,连射神经,60,1.122,65,linear,1,1.000,0.022
+rate,连射神经,60,1.112,65,linear,1,1.000,0.022

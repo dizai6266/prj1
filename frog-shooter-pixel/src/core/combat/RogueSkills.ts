@@ -96,8 +96,8 @@ export const ROGUE_SKILL_DEFS: Record<RogueSkillId, RogueSkillDef> = {
   },
   emergency_squad: {
     id: 'emergency_squad',
-    title: '王牌蛙空降',
-    tag: '升星流',
+    title: '世蛙会摇人',
+    tag: '摇人流',
     bucket: 'tactical',
     desc: '空降 +4 蛙(满编直接晋升/升星) + 立即补 +2 圣盾',
     spriteKey: 'rogue_squad',
@@ -105,8 +105,8 @@ export const ROGUE_SKILL_DEFS: Record<RogueSkillId, RogueSkillDef> = {
   },
   ult_overcharge: {
     id: 'ult_overcharge',
-    title: '超能大招核心',
-    tag: '大招流',
+    title: '大笑超频核',
+    tag: '超频流',
     bucket: 'tactical',
     desc: '立即充能 +85% 大招能量，且主动大招威力 +55%',
     spriteKey: 'rogue_ult',
@@ -114,8 +114,8 @@ export const ROGUE_SKILL_DEFS: Record<RogueSkillId, RogueSkillDef> = {
   },
   laugh_virus: {
     id: 'laugh_virus',
-    title: '大笑传染弹',
-    tag: '奶蛙学',
+    title: '捧腹传染源',
+    tag: '大笑流',
     bucket: 'control',
     desc: '普攻 22% 概率让怪原地捧腹狂笑 2.2s 并传染周边',
     spriteKey: 'ult_laugh_0',
@@ -123,8 +123,8 @@ export const ROGUE_SKILL_DEFS: Record<RogueSkillId, RogueSkillDef> = {
   },
   tape_seal: {
     id: 'tape_seal',
-    title: '银胶带封印',
-    tag: '克王流',
+    title: '物理银胶带',
+    tag: '闭嘴流',
     bucket: 'control',
     desc: '每 9 秒自动给 Boss 贴银胶带沉默 2.4s 打断弹幕',
     spriteKey: 'vfx_duct_tape',
@@ -132,8 +132,8 @@ export const ROGUE_SKILL_DEFS: Record<RogueSkillId, RogueSkillDef> = {
   },
   orbit_blades: {
     id: 'orbit_blades',
-    title: '环绕奶蛋刃',
-    tag: '护体流',
+    title: '护体奶蛋阵',
+    tag: '奶蛋流',
     bucket: 'tactical',
     desc: '召唤 3 颗发光奶蛋环绕小队高速旋转绞杀贴脸怪',
     spriteKey: 'ult_rare_beam_0',
@@ -141,8 +141,8 @@ export const ROGUE_SKILL_DEFS: Record<RogueSkillId, RogueSkillDef> = {
   },
   vamp_shield: {
     id: 'vamp_shield',
-    title: '圣光蓄能盾',
-    tag: '续航流',
+    title: '黄桃回血盾',
+    tag: '罐头流',
     bucket: 'tactical',
     desc: '每杀 16 怪自动回 +1 圣盾，持盾时全军伤害 +22%',
     spriteKey: 'ui_shield',
@@ -213,23 +213,23 @@ export const COMBO_EVO_DEFS: readonly ComboEvoDef[] = [
   },
   {
     id: 'egg_cyclone',
-    name: '魔性奶蛋旋风',
+    name: '五蛋魔性旋风',
     pair: ['laugh_virus', 'orbit_blades'],
-    desc: '护体奶蛋扩至 5 颗且撞击必触发大笑传染',
+    desc: '护体奶蛋扩至 5 颗且撞击必触发捧腹大笑传染',
     accentHex: '#F472B6'
   },
   {
     id: 'tape_silence',
-    name: '终极禁言领域',
+    name: '全屏物理禁言',
     pair: ['tape_seal', 'ult_overcharge'],
-    desc: 'Boss 沉默延至 3.4s，大招充能速度大幅提升',
+    desc: 'Boss 闭嘴延至 3.4s，大招充能速度大幅超频',
     accentHex: '#CBD5E1'
   },
   {
     id: 'immortal_legion',
-    name: '不死圣光军团',
+    name: '黄桃不死军团',
     pair: ['vamp_shield', 'emergency_squad'],
-    desc: '每杀 10 怪自动回盾，持盾全军增伤升至 +35%',
+    desc: '每杀 10 怪自动续盾，持盾全军增伤升至 +35%',
     accentHex: '#FDE047'
   }
 ];

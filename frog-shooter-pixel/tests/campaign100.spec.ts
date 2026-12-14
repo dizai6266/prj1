@@ -25,6 +25,7 @@ import {
   calcDynamicAdBoxCoins,
   canBuyGoldHero,
   claimFreeSupply,
+  claimNaiwaMilestone,
   claimPatrolRewards,
   computeLineupSynergies,
   computePatrolRewards,
@@ -34,8 +35,10 @@ import {
   getAdHeroProgress,
   getBountyChapterTierKey,
   getBountyTierThreshold,
+  getClaimableMilestoneCount,
   getFreeSupplyPreview,
   getHeroCost,
+  getUpgradeCost,
   recordAdHeroWatch,
   getTechSpriteKey,
   getUltimateBossHpCapPct,
@@ -50,6 +53,7 @@ import {
   MAX_LINEUP_SLOTS,
   MAX_ULTIMATE_LEVEL,
   migrateSaveWithReport,
+  NAIWA_MILESTONES,
   normalizeSaveSnapshot,
   PATROL_MAX_SECONDS,
   selectUltimateMeme,
@@ -257,8 +261,8 @@ describe('v4.0 100-Stage Campaign, Anti-Inflation Math, 20-Boss Variety & Max-Ga
     expect(appSrc).not.toContain('提前解锁');
     expect(appSrc).toContain('未获取');
     expect(appSrc).toContain('历练副本');
-    expect(appSrc).toContain('暴富淘金窟');
-    expect(appSrc).toContain('魔王悬赏桩');
+    expect(appSrc).toContain('黄金奶工矿洞');
+    expect(appSrc).toContain('大笑魔神试炼');
 
     // 2. Zero duplicate icons between Armory Gear, Tech Lab, and Roguelike Draft Skills
     const atlasJsonPath = path.resolve(process.cwd(), 'public/assets/combat_atlas.json');
@@ -989,10 +993,20 @@ describe('v4.0 100-Stage Campaign, Anti-Inflation Math, 20-Boss Variety & Max-Ga
     expect(save.heroes.caishen.unlocked).toBe(true);
     expect(save.coins).toBe(5000 - b.heroes.caishen.unlockCost);
 
-    // Cumulative Ad unlock for Dino Naiwa (3 watches -> permanently unlocked)
-    expect(getAdHeroProgress(save, 'dino')).toEqual({ watched: 0, required: 3, unlocked: false });
-    expect(recordAdHeroWatch(save, 'dino').unlockedNow).toBe(false);
-    expect(recordAdHeroWatch(save, 'dino').unlockedNow).toBe(false);
+    // Stage-gated Cumulative Ad-Leaflet unlock for Dino Naiwa (S8 gate + 6 leaflets -> permanently unlocked)
+    expect(getAdHeroProgress(save, 'dino').stageLocked).toBe(true);
+    expect(recordAdHeroWatch(save, 'dino').stageLocked).toBe(true);
+    save.unlockedStage = 9;
+    expect(getAdHeroProgress(save, 'dino')).toEqual({
+      watched: 0,
+      required: 6,
+      unlocked: false,
+      reqStage: 8,
+      stageLocked: false
+    });
+    for (let k = 0; k < 5; k++) {
+      expect(recordAdHeroWatch(save, 'dino').unlockedNow).toBe(false);
+    }
     const finAd = recordAdHeroWatch(save, 'dino');
     expect(finAd.unlockedNow).toBe(true);
     expect(save.heroes.dino.unlocked).toBe(true);
@@ -1006,7 +1020,7 @@ describe('v4.0 100-Stage Campaign, Anti-Inflation Math, 20-Boss Variety & Max-Ga
     const syn = computeLineupSynergies(save);
     expect(syn.activeBonds.filter((bd) => bd.tier >= 2).length).toBe(3);
 
-    // 4. Data-driven 3-Phase Boss State Machine & Phase-3 Weakness Shield Break -> 3.2s Stun Vulnerability!
+    // 4. Data-driven 4-Phase Boss State Machine & Phase-3 Weakness Shield Break -> 3.2s Stun Vulnerability -> Phase 4!
     save.unlockedStage = 200;
     save.upgrades = { atk: 90, squad: 10, rate: 55 };
     save.armory.equipped.blaster = { uid: 1, slot: 'blaster', level: 16 };
@@ -1015,11 +1029,11 @@ describe('v4.0 100-Stage Campaign, Anti-Inflation Math, 20-Boss Variety & Max-Ga
     save.armory.equipped.ult = { uid: 4, slot: 'ult', level: 16 };
     const w3 = new CombatWorld();
     w3.resetRun(200, save, 2026500, false);
-    // Force spawn Stage 200 Grand Boss (dark_abyss_dragon, 3 phases, weakness_shield on Phase 3)
+    // Force spawn Stage 200 Grand Boss (dark_abyss_dragon, 4 phases, weakness_shield on Phase 3)
     w3.time = w3.stage.duration;
     w3.step(FIXED_DT);
     expect(w3.boss.active).toBe(true);
-    expect(w3.boss.maxPhases).toBe(3);
+    expect(w3.boss.maxPhases).toBe(4);
     // Trigger Phase 2
     (w3 as unknown as { applyBossDamage: (d: number) => void }).applyBossDamage(w3.boss.maxHp * 2);
     expect(w3.bossPhase).toBe(2);
@@ -1036,5 +1050,63 @@ describe('v4.0 100-Stage Campaign, Anti-Inflation Math, 20-Boss Variety & Max-Ga
     );
     expect(w3.boss.weakShieldHp).toBe(0);
     expect(w3.boss.stunVulnerabilityTimer).toBeGreaterThan(2.5);
+    // Trigger Phase 4 Apex Laughing Demon King!
+    (w3 as unknown as { applyBossDamage: (d: number) => void }).applyBossDamage(w3.boss.maxHp * 2);
+    expect(w3.bossPhase).toBe(4);
+  });
+
+  it('enforces v5.1 flexible 1/2/3/4-phase Boss ecology, 4 hero classes, 10-tier Naiwa Milestones, balanced economy & 《奶蛙学》 terminology purity', () => {
+    const b = ConfigRegistry.bundle;
+
+    // 1. Flexible Boss Phase Ecology: ALL FOUR phase counts (1, 2, 3, 4) coexist naturally across 22 bosses!
+    const phaseSet = new Set(Object.values(b.bosses).map((bs) => bs.maxPhases));
+    expect(phaseSet.has(1)).toBe(true);
+    expect(phaseSet.has(2)).toBe(true);
+    expect(phaseSet.has(3)).toBe(true);
+    expect(phaseSet.has(4)).toBe(true);
+    expect(b.bosses.mutant_slime.maxPhases).toBe(1);
+    expect(b.bosses.dark_angel.maxPhases).toBe(2);
+    expect(b.bosses.dark_astro.maxPhases).toBe(3);
+    expect(b.bosses.dark_cosmos_god.maxPhases).toBe(4);
+
+    // 2. All 20 heroes tagged with valid 4-class taxonomy (striker / aoe / control / support)
+    const classSet = new Set(b.heroOrder.map((hid) => b.heroes[hid].heroClass));
+    expect(classSet).toEqual(new Set(['striker', 'aoe', 'control', 'support']));
+
+    // 3. Golden Middle-Ground Economy Calibration (not trivially free, not unbuyably expensive!)
+    expect(b.heroes.caishen.unlockCost).toBeGreaterThanOrEqual(800);
+    expect(b.heroes.caishen.unlockCost).toBeLessThanOrEqual(1500);
+    expect(b.heroes.thor.unlockCost).toBeGreaterThanOrEqual(20000);
+    expect(b.heroes.thor.unlockCost).toBeLessThanOrEqual(45000);
+    for (const adHero of ['dino', 'neko_astro', 'reaper'] as const) {
+      expect(b.heroes[adHero].unlockStageReq).toBeGreaterThanOrEqual(8);
+      expect(b.heroes[adHero].unlockAdCount).toBeGreaterThanOrEqual(6);
+    }
+    const maxAtkSave = createInitialSave();
+    maxAtkSave.upgrades.atk = 119;
+    const atk119Cost = getUpgradeCost(maxAtkSave, 'atk');
+    expect(atk119Cost).toBeLessThan(150_000);
+    expect(atk119Cost).toBeGreaterThan(40_000);
+
+    // 4. 10-Tier 「奶学功勋」 Milestones (S10..S300): claimable once, awards coins + crates + S100/200/300 all-star-up!
+    expect(NAIWA_MILESTONES.length).toBe(10);
+    const msSave = createInitialSave();
+    expect(getClaimableMilestoneCount(msSave)).toBe(0);
+    msSave.unlockedStage = 101;
+    expect(getClaimableMilestoneCount(msSave)).toBe(4); // S10, S30, S60, S100!
+    const beforeBasicLv = msSave.heroes.basic.level;
+    const beforeCrates = msSave.armory.pendingCrates;
+    const claim100 = claimNaiwaMilestone(msSave, 'ms_s100');
+    expect(claim100.ok).toBe(true);
+    expect(msSave.heroes.basic.level).toBe(beforeBasicLv + 1);
+    expect(msSave.armory.pendingCrates).toBe(beforeCrates + 5);
+    // Cannot claim twice!
+    expect(claimNaiwaMilestone(msSave, 'ms_s100').ok).toBe(false);
+    expect(getClaimableMilestoneCount(msSave)).toBe(3);
+
+    // 5. Strict 《奶蛙学》 Terminology Purity Guard on GameApp.ts (zero blunt dev jargon, zero trademark strings!)
+    const appSrc = fs.readFileSync(path.resolve(process.cwd(), 'src/app/GameApp.ts'), 'utf-8');
+    const forbiddenJargon = /广告白嫖|金币直购|看广告|肉鸽技能|肉鸽等级|肉鸽强化|零氪|激励视频|免费补给|装备盲盒|暴富淘金|魔王悬赏|挂机巡逻|奶龙/;
+    expect(forbiddenJargon.test(appSrc)).toBe(false);
   });
 });

@@ -343,8 +343,8 @@ export function buildGoldRushStage(chapter: number): StageConfig {
   const bossMult = ch === 1 ? 0.42 : ch === 2 ? 0.52 : 0.65;
   return {
     id: stageId,
-    name: `暴富淘金窟·第${ch}阶`,
-    designGoal: '限时狂刷金币经验与装备盲盒',
+    name: `黄金奶工矿洞·第${ch}阶`,
+    designGoal: '限时狂挖黄桃金币与潘多拉奶盒',
     tierTag: 'relief',
     recPower: Math.max(100, Math.round((baseStage.recPower * scaleMult) / 10) * 10),
     clearBonus: Math.round(baseStage.clearBonus * 2.8),
@@ -491,8 +491,8 @@ export function buildBountyStage(chapter: number): StageConfig {
 
   return {
     id: stageId,
-    name: `魔王悬赏桩·第${ch}阶`,
-    designGoal: '45秒限时轰击不死魔王·拼总伤害冲段位',
+    name: `大笑魔神试炼·第${ch}阶`,
+    designGoal: '45秒限时迎战大笑魔神·拼总伤害冲奶国段位',
     tierTag: 'super_hard',
     recPower: baseStage.recPower,
     clearBonus: Math.round(baseStage.clearBonus * 1.6),

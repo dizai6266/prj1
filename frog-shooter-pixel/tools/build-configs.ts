@@ -99,6 +99,7 @@ export function compileConfigsFromDir(configDir: string): ConfigBundle {
       unlockStageReq: d.unlockStageReq !== undefined ? parseNum('heroes.csv', r.lineNum, 'unlockStageReq', d.unlockStageReq) : 0,
       unlockAdCount: d.unlockAdCount !== undefined ? parseNum('heroes.csv', r.lineNum, 'unlockAdCount', d.unlockAdCount) : 0,
       faction: d.faction || 'basic',
+      heroClass: d.heroClass || 'striker',
       unlockCost: parseNum('heroes.csv', r.lineNum, 'unlockCost', d.unlockCost),
       baseUpgradeCost: parseNum('heroes.csv', r.lineNum, 'baseUpgradeCost', d.baseUpgradeCost),
       upgradeCostGrowth: parseNum('heroes.csv', r.lineNum, 'upgradeCostGrowth', d.upgradeCostGrowth),
@@ -177,11 +178,13 @@ export function compileConfigsFromDir(configDir: string): ConfigBundle {
       summonInterval: parseNum('bosses.csv', r.lineNum, 'summonInterval', d.summonInterval),
       attackInterval: parseNum('bosses.csv', r.lineNum, 'attackInterval', d.attackInterval),
       projSpeed: parseNum('bosses.csv', r.lineNum, 'projSpeed', d.projSpeed),
-      maxPhases: d.maxPhases !== undefined ? (parseNum('bosses.csv', r.lineNum, 'maxPhases', d.maxPhases) as 1 | 2 | 3) : 2,
+      maxPhases: d.maxPhases !== undefined ? (parseNum('bosses.csv', r.lineNum, 'maxPhases', d.maxPhases) as 1 | 2 | 3 | 4) : 2,
       phase2HpPct: d.phase2HpPct !== undefined ? parseNum('bosses.csv', r.lineNum, 'phase2HpPct', d.phase2HpPct) : 0.58,
-      phase3HpPct: d.phase3HpPct !== undefined ? parseNum('bosses.csv', r.lineNum, 'phase3HpPct', d.phase3HpPct) : 0.28,
+      phase3HpPct: d.phase3HpPct !== undefined ? parseNum('bosses.csv', r.lineNum, 'phase3HpPct', d.phase3HpPct) : 0.30,
+      phase4HpPct: d.phase4HpPct !== undefined ? parseNum('bosses.csv', r.lineNum, 'phase4HpPct', d.phase4HpPct) : 0.22,
       phase2Mechanic: d.phase2Mechanic || 'escort_phalanx',
       phase3Mechanic: d.phase3Mechanic || 'weakness_shield',
+      phase4Mechanic: d.phase4Mechanic || 'cross_laser',
       phase3ColorHex: d.phase3ColorHex || '#F59E0B'
     });
     if (!parsed.success) {

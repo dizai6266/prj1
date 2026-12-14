@@ -300,6 +300,8 @@ export interface SaveSnapshot {
   ultimateLevels: Record<UltimateMemeId, number>;
   /** v5.0: cumulative rewarded-ad watch progress per ad-unlockable hero */
   heroAdProgress: Partial<Record<HeroId, number>>;
+  /** v5.1: claimed 10-tier Naiwa Merit Milestones (奶学功勋) */
+  claimedMilestones: string[];
 }
 
 export const MAX_HERO_LEVEL = 15;
@@ -477,7 +479,8 @@ export function createInitialSave(): SaveSnapshot {
     bountyClaimedTiers: [],
     selectedUltimate: 'laugh',
     ultimateLevels: createInitialUltimateLevels(),
-    heroAdProgress: {}
+    heroAdProgress: {},
+    claimedMilestones: []
   };
 }
 
@@ -648,6 +651,10 @@ export function migrateSaveWithReport(raw: unknown, nowMs = 0): SaveMigrationRep
       ? Math.min(nowMs, srcRaw.freeSupply.lastClaimAtMs)
       : 0;
 
+  const claimedMilestones = Array.isArray(srcRaw.claimedMilestones)
+    ? Array.from(new Set(srcRaw.claimedMilestones.filter((m): m is string => typeof m === 'string' && m.length > 0)))
+    : [];
+
   // 5. Add refundedCoins directly to save.coins
   const merged: SaveSnapshot = {
     coins: baseCoins + refundedCoins,
@@ -696,7 +703,8 @@ export function migrateSaveWithReport(raw: unknown, nowMs = 0): SaveMigrationRep
     bountyClaimedTiers: Array.from(claimedSet).sort((a, b) => a - b),
     selectedUltimate,
     ultimateLevels,
-    heroAdProgress
+    heroAdProgress,
+    claimedMilestones
   };
 
   if (!isUltimateMemeUnlocked(merged, merged.selectedUltimate)) {
@@ -1376,24 +1384,30 @@ export function buyGoldHero(save: SaveSnapshot, heroId: HeroId): boolean {
 export function getAdHeroProgress(
   save: Readonly<SaveSnapshot>,
   heroId: HeroId
-): { watched: number; required: number; unlocked: boolean } {
+): { watched: number; required: number; unlocked: boolean; reqStage: number; stageLocked: boolean } {
   const cfg = ConfigRegistry.bundle.heroes[heroId];
   const required = Math.max(0, cfg?.unlockAdCount || 0);
+  const reqStage = Math.max(0, cfg?.unlockStageReq || 0);
   const unlocked = Boolean(save.heroes[heroId]?.unlocked);
+  const stageLocked = !unlocked && reqStage > 0 && save.unlockedStage <= reqStage && !save.clearedStages?.[reqStage];
   const watched = unlocked ? required : Math.max(0, Math.min(required, save.heroAdProgress?.[heroId] || 0));
-  return { watched, required, unlocked };
+  return { watched, required, unlocked, reqStage, stageLocked };
 }
 
 export function recordAdHeroWatch(
   save: SaveSnapshot,
   heroId: HeroId
-): { watched: number; required: number; unlockedNow: boolean } {
+): { watched: number; required: number; unlockedNow: boolean; stageLocked: boolean } {
   const cfg = ConfigRegistry.bundle.heroes[heroId];
   if (!cfg || cfg.unlockMode !== 'ad' || cfg.unlockAdCount <= 0) {
-    return { watched: 0, required: 0, unlockedNow: false };
+    return { watched: 0, required: 0, unlockedNow: false, stageLocked: false };
+  }
+  const prog = getAdHeroProgress(save, heroId);
+  if (prog.stageLocked) {
+    return { watched: prog.watched, required: prog.required, unlockedNow: false, stageLocked: true };
   }
   if (save.heroes[heroId]?.unlocked) {
-    return { watched: cfg.unlockAdCount, required: cfg.unlockAdCount, unlockedNow: false };
+    return { watched: cfg.unlockAdCount, required: cfg.unlockAdCount, unlockedNow: false, stageLocked: false };
   }
   if (!save.heroAdProgress) save.heroAdProgress = {};
   const next = Math.min(cfg.unlockAdCount, (save.heroAdProgress[heroId] || 0) + 1);
@@ -1406,5 +1420,69 @@ export function recordAdHeroWatch(
     }
     unlockedNow = true;
   }
-  return { watched: next, required: cfg.unlockAdCount, unlockedNow };
+  return { watched: next, required: cfg.unlockAdCount, unlockedNow, stageLocked: false };
+}
+
+// ============================================================================
+// v5.1 10-Tier「奶学功勋」Long-Term Campaign Milestones (S10 -> S300)
+// ============================================================================
+
+export interface NaiwaMilestoneDef {
+  id: string;
+  reqClearStage: number;
+  title: string;
+  citizenBadge: string;
+  coins: number;
+  crates: number;
+  allStarUp?: boolean;
+  rewardNote: string;
+}
+
+export const NAIWA_MILESTONES: readonly NaiwaMilestoneDef[] = [
+  { id: 'ms_s10', reqClearStage: 10, title: '池塘发声·我是奶蛙', citizenBadge: '无证大笑见习生', coins: 600, crates: 2, rewardNote: '600币 + 2奶盒' },
+  { id: 'ms_s30', reqClearStage: 30, title: '街头派单·意义不明', citizenBadge: '路边发传单专员', coins: 1800, crates: 3, rewardNote: '1.8K币 + 3奶盒' },
+  { id: 'ms_s60', reqClearStage: 60, title: '黄桃战备·糖水入魂', citizenBadge: '黄桃罐头品鉴官', coins: 4500, crates: 4, rewardNote: '4.5K币 + 4奶盒' },
+  { id: 'ms_s100', reqClearStage: 100, title: '百关笑穿·绝不叛变', citizenBadge: '世蛙会编外元老', coins: 12000, crates: 5, allStarUp: true, rewardNote: '12K币 + 5奶盒 + 全队★+1' },
+  { id: 'ms_s130', reqClearStage: 130, title: '深渊蹦迪·别笑超频', citizenBadge: '捧腹思想研究员', coins: 22000, crates: 5, rewardNote: '22K币 + 5奶盒' },
+  { id: 'ms_s160', reqClearStage: 160, title: '胶带封嘴·物理静音', citizenBadge: '银胶带纪律委员', coins: 36000, crates: 6, rewardNote: '36K币 + 6奶盒' },
+  { id: 'ms_s200', reqClearStage: 200, title: '二卷屠神·小七吃撑', citizenBadge: '深渊安迪大师兄', coins: 65000, crates: 6, allStarUp: true, rewardNote: '65K币 + 6奶盒 + 全队★+1' },
+  { id: 'ms_s240', reqClearStage: 240, title: '星海化缘·流动立牌', citizenBadge: '奶托邦街头先知', coins: 95000, crates: 7, rewardNote: '95K币 + 7奶盒' },
+  { id: 'ms_s270', reqClearStage: 270, title: '五重战神·今夜星光', citizenBadge: '五重战神大祭司', coins: 140000, crates: 7, rewardNote: '140K币 + 7奶盒' },
+  { id: 'ms_s300', reqClearStage: 300, title: '终焉大笑·真我奶蛙', citizenBadge: '创世捧腹至尊蛙', coins: 250000, crates: 8, allStarUp: true, rewardNote: '250K币 + 8奶盒 + 全队★+1' }
+];
+
+export function isMilestoneReached(save: Readonly<SaveSnapshot>, ms: NaiwaMilestoneDef): boolean {
+  return save.unlockedStage > ms.reqClearStage || Boolean(save.clearedStages?.[ms.reqClearStage]);
+}
+
+export function getClaimableMilestoneCount(save: Readonly<SaveSnapshot>): number {
+  const claimed = new Set(save.claimedMilestones ?? []);
+  let n = 0;
+  for (const ms of NAIWA_MILESTONES) {
+    if (!claimed.has(ms.id) && isMilestoneReached(save, ms)) n++;
+  }
+  return n;
+}
+
+export function claimNaiwaMilestone(
+  save: SaveSnapshot,
+  milestoneId: string
+): { ok: boolean; def?: NaiwaMilestoneDef } {
+  const def = NAIWA_MILESTONES.find((m) => m.id === milestoneId);
+  if (!def) return { ok: false };
+  if (!save.claimedMilestones) save.claimedMilestones = [];
+  if (save.claimedMilestones.includes(def.id) || !isMilestoneReached(save, def)) {
+    return { ok: false };
+  }
+  save.claimedMilestones.push(def.id);
+  save.coins += def.coins;
+  save.armory.pendingCrates += def.crates;
+  if (def.allStarUp) {
+    for (const hid of ALL_HERO_IDS) {
+      if (save.heroes[hid]?.unlocked && save.heroes[hid].level < MAX_HERO_LEVEL) {
+        save.heroes[hid].level = Math.min(MAX_HERO_LEVEL, save.heroes[hid].level + 1);
+      }
+    }
+  }
+  return { ok: true, def };
 }

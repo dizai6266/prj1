@@ -265,8 +265,8 @@ export interface BossState {
   demonTier: number;
   phaseArmorTimer: number;
   phaseLocksTriggered: number;
-  /** v5.0 Data-driven 1/2/3 phase Boss state machine & Phase-3 Weakness Break Shield */
-  maxPhases: 1 | 2 | 3;
+  /** v5.1 Flexible 1/2/3/4-phase Boss state machine & Phase-3 Weakness Break Shield */
+  maxPhases: 1 | 2 | 3 | 4;
   weakShieldHp: number;
   weakShieldMaxHp: number;
   weakShieldTimer: number;
@@ -402,8 +402,8 @@ export class CombatWorld {
   public bossSilenceTimer = 0;
   public tapeSilenceCooldown = 0;
   public peachCanCount = 0;
-  // v4.9.3 True Boss Phase 2/3, Dynamic Mid-Stage Random Encounters, Orbiting Milk-Eggs & Vamp Shield!
-  public bossPhase: 1 | 2 | 3 = 1;
+  // v5.1 Flexible 1/2/3/4-Phase Boss Ecology, Dynamic Mid-Stage Random Encounters, Orbiting Milk-Eggs & Vamp Shield!
+  public bossPhase: 1 | 2 | 3 | 4 = 1;
   public bossPhaseBannerTimer = 0;
   public bossPhaseBannerText = '';
   public laneMirror = false;
@@ -844,45 +844,77 @@ export class CombatWorld {
 
   private triggerBossPhaseMechanic(
     mechanic: 'none' | 'escort_phalanx' | 'cross_laser' | 'meteor_rain' | 'homing_swarm' | 'gravity_vortex' | 'weakness_shield',
-    phaseNum: 2 | 3
+    phaseNum: 2 | 3 | 4
   ): string {
     const bCfg = ConfigRegistry.bundle.bosses[this.boss.bossId];
-    const heavyDmg = phaseNum === 3 ? 3 : 2;
-    const spd = Math.min(380, bCfg.projSpeed * (phaseNum === 3 ? 1.12 : 1.0));
+    const heavyDmg = phaseNum >= 3 ? 3 : 2;
+    const spd = Math.min(395, bCfg.projSpeed * (phaseNum === 4 ? 1.2 : phaseNum === 3 ? 1.12 : 1.0));
     switch (mechanic) {
       case 'escort_phalanx':
         this.spawnMonster('crab', 0, this.stage.summonHp * 1.35, -36, this.boss.y + 44);
         this.spawnMonster('crab', 1, this.stage.summonHp * 1.35, 36, this.boss.y + 44);
-        return phaseNum === 3 ? '三阶段铁壁王卫 · 双盾压阵!' : '二阶段觉醒 · 铁壁护卫阵召唤!';
+        return phaseNum === 4
+          ? '四阶段破防 · 我才是真奶蛙! 铁壁保镖贴脸!'
+          : phaseNum === 3
+            ? '三阶段摇人 · 双盾保镖封路收过路费!'
+            : '二阶段急眼 · 摇俩铁壁保镖来撑腰!';
       case 'cross_laser':
         this.spawnEnemyHazard('laser_col', this.squadX, 400, 44, 0, heavyDmg, 0.85, 0.36);
         this.spawnEnemyHazard('laser_row', ROAD_CENTER, Math.max(360, Math.min(PLAYFIELD_H - 120, this.squadY)), 38, 0, heavyDmg, 0.92, 0.34);
-        return phaseNum === 3 ? '三阶段死光扫射 · 十字激光解禁!' : '二阶段觉醒 · 十字激光封锁!';
+        return phaseNum === 4
+          ? '四阶段超频 · 五重战神红温激光十字糊脸!'
+          : phaseNum === 3
+            ? '三阶段红温 · 十字激光扫射不讲武德!'
+            : '二阶段开大 · 激光井字格画地为牢!';
       case 'meteor_rain':
         this.spawnEnemyHazard('meteor_ring', this.squadX, this.squadY, 0, 54, heavyDmg, 0.92, 0.28);
         this.spawnEnemyHazard('meteor_ring', ROAD_LEFT + 72, 460, 0, 50, heavyDmg, 1.05, 0.28);
         this.spawnEnemyHazard('meteor_ring', ROAD_RIGHT - 72, 540, 0, 50, heavyDmg, 1.15, 0.28);
-        return phaseNum === 3 ? '三阶段灭世陨星 · 寻找安全缝隙!' : '二阶段觉醒 · 陨石天降轰炸!';
+        if (phaseNum === 4) {
+          this.spawnEnemyHazard('meteor_ring', ROAD_CENTER, 390, 0, 58, heavyDmg, 1.22, 0.28);
+        }
+        return phaseNum === 4
+          ? '四阶段终焉 · 今夜星光闪闪 · 陨石天降糊脸!'
+          : phaseNum === 3
+            ? '三阶段掀桌 · 满屏陨石雨快找缝钻!'
+            : '二阶段破防 · 暴躁老哥天降陨石!';
       case 'homing_swarm':
-        this.fireBossHomingSalvo(this.boss, phaseNum === 3 ? 4 : 3, spd * 0.72, 1);
+        this.fireBossHomingSalvo(this.boss, phaseNum === 4 ? 5 : phaseNum === 3 ? 4 : 3, spd * 0.72, 1);
         this.spawnMonster(bCfg.summonType, 0, this.stage.summonHp * 1.1, -24, this.boss.y + 42);
         this.spawnMonster(bCfg.summonType, 1, this.stage.summonHp * 1.1, 24, this.boss.y + 42);
-        return phaseNum === 3 ? '三阶段追魂蜂群 · 全屏导弹追踪!' : '二阶段觉醒 · 追踪蜂群齐射!';
+        return phaseNum === 4
+          ? '四阶段锁头 · 魔神追魂传单导弹全屏追着塞!'
+          : phaseNum === 3
+            ? '三阶段粘人 · 追踪蜂群死缠烂打!'
+            : '二阶段急眼 · 追踪导弹追着屁股咬!';
       case 'gravity_vortex':
-        this.fireBossSpiralCurtain(this.boss, phaseNum === 3 ? 14 : 10, spd * 0.78, 1);
+        this.fireBossSpiralCurtain(this.boss, phaseNum === 4 ? 16 : phaseNum === 3 ? 14 : 10, spd * 0.78, 1);
         this.spawnEnemyHazard('meteor_ring', ROAD_CENTER, 520, 0, 62, heavyDmg, 0.96, 0.3);
-        return phaseNum === 3 ? '三阶段奇点坍缩 · 星环黑洞降临!' : '二阶段觉醒 · 奇点引力风暴!';
+        if (phaseNum === 4) {
+          this.spawnEnemyHazard('laser_col', this.squadX, 400, 44, 0, heavyDmg, 0.88, 0.36);
+        }
+        return phaseNum === 4
+          ? '四阶段终焉 · 别笑了再笑黑洞要把屏幕吸干了!'
+          : phaseNum === 3
+            ? '三阶段坍缩 · 奇点大笑黑洞吸魂!'
+            : '二阶段整活 · 抽象引力螺旋洗脑!';
       case 'weakness_shield':
         this.boss.weakShieldMaxHp = Math.max(200, Math.round(this.boss.maxHp * 0.12));
         this.boss.weakShieldHp = this.boss.weakShieldMaxHp;
         this.boss.weakShieldTimer = 6.5;
         this.spawnMonster(bCfg.summonType, 0, this.stage.summonHp * 1.1, -28, this.boss.y + 42);
         this.spawnMonster(bCfg.summonType, 1, this.stage.summonHp * 1.1, 28, this.boss.y + 42);
-        return '三阶段终焉破防盾 · 6秒内击碎虚弱魔王!';
+        return phaseNum === 4
+          ? '四阶段嘴硬护盾 · 6秒内撕烂它的倔强防线!'
+          : '三阶段嘴硬护盾 · 6秒击碎让它笑岔气!';
       default:
         this.spawnMonster(bCfg.summonType, 0, this.stage.summonHp * 1.15, -24, this.boss.y + 42);
         this.spawnMonster(bCfg.summonType, 1, this.stage.summonHp * 1.15, 24, this.boss.y + 42);
-        return phaseNum === 3 ? '三阶段终焉 · 全弹幕灭世!' : '二阶段觉醒 · 狂暴形态解放!';
+        return phaseNum === 4
+          ? '四阶段终焉 · 五重战神·大笑魔神撕破剧本!'
+          : phaseNum === 3
+            ? '三阶段彻底红温 · 全屏弹幕不讲道理!'
+            : '二阶段急眼了 · 狂暴形态直接开演!';
     }
   }
 
@@ -906,9 +938,9 @@ export class CombatWorld {
         this.boss.telegraphTimer = 0;
         for (const bp of this.bossProjectiles) bp.active = false;
         this.bossPhaseBannerTimer = 2.0;
-        this.bossPhaseBannerText = '破防虚弱! 3.2秒晕眩 · 全队伤害+50%!';
+        this.bossPhaseBannerText = '银胶带破防! 魔王笑岔气3.2秒 · 全队伤害+50%!';
         this.events.push('EXPLOSION', this.boss.x, this.boss.y, 165, true, 'abyss_dragon');
-        this.events.push('GATE_UPGRADED', this.boss.x, this.boss.y - 24, 50, true, 'abyss_dragon', '破防虚弱 +50%!');
+        this.events.push('GATE_UPGRADED', this.boss.x, this.boss.y - 24, 50, true, 'abyss_dragon', '笑岔气破防 +50%!');
       } else {
         // While shield holds, 35% damage still chips Boss HP cleanly
         effRaw *= 0.35;
@@ -917,16 +949,23 @@ export class CombatWorld {
 
     let dealt = Math.max(0, Math.min(this.boss.hp, effRaw));
 
-    // Mandatory Data-Driven 1/2/3-Phase Lock Gate (prevents over-geared squads from skipping Phase 2 or Phase 3!)
+    // Mandatory Data-Driven 1/2/3/4-Phase Lock Gate (prevents over-geared squads from skipping Phase 2, 3, or 4!)
     if (!this.isBountyMode) {
       const bCfg = ConfigRegistry.bundle.bosses[this.boss.bossId];
       const maxPhases = this.boss.maxPhases;
       const hasFirstLock = maxPhases >= 2;
       const hasSecondLock = maxPhases >= 3;
+      const hasThirdLock = maxPhases >= 4;
       const p2Pct = bCfg.phase2HpPct || 0.58;
       const p3Pct = bCfg.phase3HpPct || 0.28;
+      const p4Pct = bCfg.phase4HpPct || 0.22;
       if (this.boss.phaseArmorTimer > 0) {
-        const floorPct = this.boss.phaseLocksTriggered === 1 ? Math.max(p3Pct + 0.06, 0.38) : 0.14;
+        const floorPct =
+          this.boss.phaseLocksTriggered === 1
+            ? Math.max(p3Pct + 0.05, 0.36)
+            : this.boss.phaseLocksTriggered === 2 && hasThirdLock
+              ? Math.max(p4Pct + 0.04, 0.24)
+              : 0.1;
         const floorHp = Math.max(1, Math.round(this.boss.maxHp * floorPct));
         if (this.boss.hp - dealt < floorHp) {
           dealt = Math.max(0, this.boss.hp - floorHp);
@@ -959,6 +998,20 @@ export class CombatWorld {
           this.bossPhaseBannerText = this.triggerBossPhaseMechanic(bCfg.phase3Mechanic, 3);
           this.events.push('BOSS_ENRAGED', this.boss.x, this.boss.y, lockHp2);
           this.events.push('AOE_RING', this.boss.x, this.boss.y, 180, true, 'mecha');
+        }
+      } else if (hasThirdLock && this.boss.phaseLocksTriggered === 2) {
+        const lockHp3 = Math.max(1, Math.round(this.boss.maxHp * p4Pct));
+        if (this.boss.hp - dealt <= lockHp3) {
+          dealt = Math.max(0, this.boss.hp - lockHp3);
+          this.boss.phaseLocksTriggered = 3;
+          this.boss.phaseArmorTimer = 0.9;
+          this.bossPhase = 4;
+          this.boss.attackTimer = 0.16;
+          for (const bp of this.bossProjectiles) bp.active = false;
+          this.bossPhaseBannerTimer = 2.8;
+          this.bossPhaseBannerText = this.triggerBossPhaseMechanic(bCfg.phase4Mechanic, 4);
+          this.events.push('BOSS_ENRAGED', this.boss.x, this.boss.y, lockHp3);
+          this.events.push('AOE_RING', this.boss.x, this.boss.y, 205, true, 'cosmos_god');
         }
       }
     }
@@ -2048,26 +2101,26 @@ export class CombatWorld {
       const roll = Math.floor(this.rng.nextFloat() * 5);
       const baseHp = Math.max(25, this.stage.summonHp);
       if (roll === 0) {
-        this.midEventBannerText = '突发变局 · 财迷蛙大暴走!';
+        this.midEventBannerText = '突发抽象 · 财迷蛙集体翘班狂奔!';
         for (let i = 0; i < 5; i++) {
           this.spawnMonster('golden_thief', (i % 2) as 0 | 1, baseHp * 0.9, (i - 2) * 26, -24 - i * 24);
         }
       } else if (roll === 1) {
-        this.midEventBannerText = '突发变局 · 红线冲锋突袭!';
+        this.midEventBannerText = '突发抽象 · 暴暴蛙红线碰瓷冲锋!';
         for (let i = 0; i < 4; i++) {
           this.spawnMonster(i % 2 === 0 ? 'beetle' : 'monkey_imp', (i % 2) as 0 | 1, baseHp * 1.1, (i - 1.5) * 32, -26 - i * 26);
         }
       } else if (roll === 2) {
-        this.midEventBannerText = '突发变局 · 双子铁壁精英!';
+        this.midEventBannerText = '突发抽象 · 双子铁壁蛙路边拦车!';
         this.spawnMonster('crab', 0, baseHp * 2.1, 0, -34);
         this.spawnMonster('crab', 1, baseHp * 2.1, 0, -34);
       } else if (roll === 3) {
-        this.midEventBannerText = '突发变局 · 异兽弹幕狂潮!';
+        this.midEventBannerText = '突发抽象 · 精神污染弹幕大联欢!';
         for (let i = 0; i < 4; i++) {
           this.spawnMonster(i % 2 === 0 ? 'void_cultist' : 'shroom', (i % 2) as 0 | 1, baseHp * 1.05, (i - 1.5) * 34, -28 - i * 24);
         }
       } else {
-        this.midEventBannerText = '突发变局 · 天降黄金空投!';
+        this.midEventBannerText = '突发抽象 · 世蛙会手滑掉了黄金罐头!';
         for (const br of this.barrels) {
           if (!br.active) {
             br.active = true;
@@ -2128,14 +2181,19 @@ export class CombatWorld {
       const stageBoost = Math.min(26, Math.floor((this.isBountyMode ? this.save.unlockedStage : this.stage.id) * 0.22));
       const weaveSpd = Math.min(126, baseWeave + stageBoost);
       const targetY = this.isBountyMode ? 148 : 155;
-      // Data-driven Boss Phase Count (1 on S1 tutorial, 2 on early/regular bosses, 3 on Dark Overlords & Vol.2-3 major bosses!)
-      const computedMaxPhases: 1 | 2 | 3 = this.isBountyMode
-        ? 3
+      // v5.1 Flexible 1/2/3/4-Phase Boss Ecology:
+      // 1-phase quick fights (S1 & early slimes/shrooms), 2-phase classic enrage, 3-phase Overlords, 4-phase Apex Laughing Demon Kings!
+      const computedMaxPhases: 1 | 2 | 3 | 4 = this.isBountyMode
+        ? 4
         : this.stage.id === 1
           ? 1
-          : chapter >= 11 && (this.stage.id % 5 === 0 || isDark)
-            ? 3
-            : bCfg.maxPhases || (isDark && chapter >= 4 ? 3 : 2);
+          : bCfg.maxPhases === 4
+            ? 4
+            : bCfg.maxPhases === 1
+              ? 1
+              : chapter >= 11 && isDark
+                ? (Math.max(3, bCfg.maxPhases) as 1 | 2 | 3 | 4)
+                : bCfg.maxPhases;
       this.bossEntered = false;
       this.bossMarchY = targetY;
       this.boss.active = true;
@@ -2549,17 +2607,19 @@ export class CombatWorld {
     if (this.gearBonuses.frostDuration > 0 || this.rogueFrostStacks > 0 || kind === 'astro' || kind === 'dj') {
       target.chillTimer = Math.max(target.chillTimer, Math.max(kind === 'astro' || kind === 'dj' ? 2.1 : 1.8, this.gearBonuses.frostDuration));
     }
-    // Reaper Execute Bonus (+45% damage vs low-HP monsters < 35% HP!)
+    // Reaper Execute Bonus (+45% damage vs low-HP monsters < 35% HP!) with purple crescent flash
     if (isMonster && kind === 'reaper') {
       const mSlot = target as MonsterSlot;
       if (mSlot.hp < mSlot.maxHp * 0.35) {
         finalDmg *= 1.45;
+        this.events.push('AOE_RING', target.x, target.y, 34, false, 'reaper');
       }
     }
-    // Caishen Ingot Coin Drop Bonus on hit!
+    // Caishen Ingot Coin Drop Bonus on hit with visible gold coin burst!
     if (kind === 'caishen' && this.rng.nextFloat() < 0.24) {
       const cBonus = Math.max(1, Math.round(this.getStageCoinUnit() * 0.55));
       this.runCoins += cBonus;
+      this.events.push('COIN_PICKUP', target.x, target.y - 8, cBonus, false, 'caishen');
     }
     // 《奶国杀》大笑传染弹 (direct card OR egg_cyclone combo): 22% chance to trigger contagious belly-laugh stun!
     if (
@@ -2939,10 +2999,11 @@ export class CombatWorld {
     const baseDmg = this.getMetaBaseDamage();
     const overloadMult = calcOverloadDamageMult(this.totalFrogCount, this.frogs.length);
     const overdriveRate = this.overdriveTimer > 0 ? 1.45 : 1.0;
+    const djAuraRate = this.hasHeroInSquad('dj') ? 1.08 : 1.0;
     const effRateMult = this.softCapMult(this.runRateMult);
     const globalRate = Math.max(
       0.1,
-      getMetaFireRateMult(this.save) * this.lineupSynergy.rateMult * effRateMult * overdriveRate
+      getMetaFireRateMult(this.save) * this.lineupSynergy.rateMult * effRateMult * overdriveRate * djAuraRate
     );
 
     for (const frog of this.frogs) {
@@ -2959,13 +3020,13 @@ export class CombatWorld {
         }
       }
 
-      if (frog.type === 'angel' && cfg.shieldCooldown > 0) {
+      if (cfg.shieldCooldown > 0) {
         frog.skillTimer -= dt;
         if (frog.skillTimer <= 0) {
           frog.skillTimer = cfg.shieldCooldown;
           if (this.shieldCharges < 3) {
             this.shieldCharges++;
-            this.events.push('SHIELD_GAINED', this.squadX, this.squadY, this.shieldCharges, true, 'angel');
+            this.events.push('SHIELD_GAINED', this.squadX, this.squadY, this.shieldCharges, true, frog.type);
           }
         }
       }
@@ -3874,10 +3935,10 @@ export class CombatWorld {
           : 1;
     const normalDmg = this.isBountyMode && (bs.demonTier >= 5 || bs.bountyPhase >= 3) ? 2 : 1;
 
-    // v4.9.3 TRUE BOSS PHASE 2 & PHASE 3 SIGNATURE OVERDRIVE PATTERNS!
-    // Every 2nd cycle in Phase 2 (or every cycle in Phase 3!) unleashes an unmistakable Phase-2/3 arena overdrive combo!
-    if (!this.isBountyMode && (this.bossPhase >= 2 && (this.bossPhase === 3 || stepIdx % 2 === 1))) {
-      const arms = this.bossPhase === 3 ? 12 : 8;
+    // v5.1 TRUE BOSS PHASE 2 / 3 / 4 SIGNATURE OVERDRIVE PATTERNS!
+    // Every 2nd cycle in Phase 2 (or every cycle in Phase 3/4!) unleashes an unmistakable arena overdrive combo!
+    if (!this.isBountyMode && (this.bossPhase >= 2 && (this.bossPhase >= 3 || stepIdx % 2 === 1))) {
+      const arms = this.bossPhase === 4 ? 16 : this.bossPhase === 3 ? 12 : 8;
       const spinOffset = stepIdx * 0.48;
       for (let i = 0; i < arms; i++) {
         const ang = spinOffset + (i / arms) * Math.PI * 2;
@@ -3886,14 +3947,20 @@ export class CombatWorld {
           bs.y + 16,
           bs.x + Math.cos(ang) * 180,
           bs.y + 16 + Math.sin(ang) * 180,
-          spd * 0.86,
+          spd * (this.bossPhase === 4 ? 0.92 : 0.86),
           8,
           0,
           'spiral',
           normalDmg
         );
       }
-      if (this.bossPhase === 3) {
+      if (this.bossPhase === 4) {
+        // Phase 4 Apex Laughing Demon King: Cross Lasers + Homing Finisher + Targeted Meteor!
+        this.spawnEnemyHazard('laser_col', this.squadX, 400, 44, 0, heavyDmg, 0.86, 0.36);
+        this.spawnEnemyHazard('laser_row', ROAD_CENTER, Math.max(360, Math.min(PLAYFIELD_H - 120, this.squadY)), 38, 0, heavyDmg, 0.96, 0.34);
+        this.fireBossProjectile(bs.x - 24, bs.y + 24, this.squadX, this.squadY, spd * 0.84, 8, 0, 'homing', normalDmg, 2.1, 2.0);
+        this.fireBossProjectile(bs.x + 24, bs.y + 24, this.squadX, this.squadY, spd * 0.84, 8, 0, 'homing', normalDmg, 2.1, 2.0);
+      } else if (this.bossPhase === 3) {
         // Phase 3 Final Desperation: Cross Crimson Laser + Targeted Meteor Strike!
         this.spawnEnemyHazard('laser_col', this.squadX, 400, 44, 0, heavyDmg, 0.88, 0.36);
         this.spawnEnemyHazard('meteor_ring', ROAD_CENTER + (stepIdx % 2 === 0 ? -90 : 90), this.squadY - 40, 0, 56, heavyDmg, 0.92, 0.28);

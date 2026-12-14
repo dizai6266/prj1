@@ -38,6 +38,9 @@ export type HeroUnlockMode = z.infer<typeof HeroUnlockModeSchema>;
 export const HeroFactionSchema = z.enum(['basic', 'arcane', 'kungfu', 'cyber', 'omni']);
 export type HeroFaction = z.infer<typeof HeroFactionSchema>;
 
+export const HeroClassSchema = z.enum(['striker', 'aoe', 'control', 'support']);
+export type HeroClass = z.infer<typeof HeroClassSchema>;
+
 export const MonsterIdSchema = z.enum([
   'slime',
   'shroom',
@@ -155,6 +158,7 @@ export const HeroConfigSchema = z.object({
   unlockStageReq: z.number().int().min(0).default(0),
   unlockAdCount: z.number().int().min(0).default(0),
   faction: HeroFactionSchema.default('basic'),
+  heroClass: HeroClassSchema.default('striker'),
   unlockCost: z.number().int().min(0),
   baseUpgradeCost: z.number().int().positive(),
   upgradeCostGrowth: z.number().min(1.05).max(3.0),
@@ -204,11 +208,13 @@ export const BossConfigSchema = z.object({
   summonInterval: z.number().min(1.5).max(15),
   attackInterval: z.number().min(0.6).max(10),
   projSpeed: z.number().min(100).max(600),
-  maxPhases: z.union([z.literal(1), z.literal(2), z.literal(3)]).default(2),
-  phase2HpPct: z.number().min(0.3).max(0.8).default(0.58),
-  phase3HpPct: z.number().min(0.12).max(0.45).default(0.28),
+  maxPhases: z.union([z.literal(1), z.literal(2), z.literal(3), z.literal(4)]).default(2),
+  phase2HpPct: z.number().min(0.3).max(0.85).default(0.58),
+  phase3HpPct: z.number().min(0.12).max(0.6).default(0.32),
+  phase4HpPct: z.number().min(0.08).max(0.35).default(0.22),
   phase2Mechanic: BossPhaseMechanicSchema.default('escort_phalanx'),
   phase3Mechanic: BossPhaseMechanicSchema.default('weakness_shield'),
+  phase4Mechanic: BossPhaseMechanicSchema.default('cross_laser'),
   phase3ColorHex: z.string().regex(/^#[0-9A-Fa-f]{6}$/).default('#F59E0B')
 });
 export type BossConfig = z.infer<typeof BossConfigSchema>;

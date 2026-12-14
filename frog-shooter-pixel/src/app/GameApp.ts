@@ -1,6 +1,7 @@
 import { ConfigRegistry, getBountyStageId, isBountyStageId } from '../config/ConfigRegistry';
 import {
   BossId,
+  HeroClass,
   HeroId,
   MAX_CAMPAIGN_CHAPTER,
   MAX_CAMPAIGN_STAGE,
@@ -57,6 +58,7 @@ import {
   calcOverloadDamageMult,
   canBuyGoldHero,
   claimFreeSupply,
+  claimNaiwaMilestone,
   claimPatrolRewards,
   computeLineupSynergies,
   computePatrolRewards,
@@ -65,6 +67,7 @@ import {
   FREE_SUPPLY_FULL_CHARGES,
   getAdHeroProgress,
   getBountyTierThreshold,
+  getClaimableMilestoneCount,
   getEliteSquadAtkBonus,
   getFreeSupplyPreview,
   getHeroCost,
@@ -81,12 +84,14 @@ import {
   getUpgradeCost,
   HERO_FACTION_MAP,
   isArmorySlotUnlocked,
+  isMilestoneReached,
   isTechUpgradeUnlocked,
   isUltimateMemeUnlocked,
   MAX_HERO_LEVEL,
   MAX_LINEUP_SLOTS,
   MAX_ULTIMATE_LEVEL,
   migrateSaveWithReport,
+  NAIWA_MILESTONES,
   normalizeSaveSnapshot,
   PATROL_MAX_SECONDS,
   sanitizeLineup,
@@ -324,6 +329,13 @@ const FACTION_TAG_META: Record<
   }
 };
 
+const HERO_CLASS_META: Record<HeroClass, { label: string; colorHex: string }> = {
+  striker: { label: '强攻', colorHex: '#FB7185' },
+  aoe: { label: '群攻', colorHex: '#FBBF24' },
+  control: { label: '控场', colorHex: '#67E8F9' },
+  support: { label: '辅助', colorHex: '#4ADE80' }
+};
+
 const HERO_CODEX_META: Record<HeroId, { rarity: string; skillLine1: string; skillLine2: string }> = {
   basic: {
     rarity: '初始新兵',
@@ -381,44 +393,44 @@ const HERO_CODEX_META: Record<HeroId, { rarity: string; skillLine1: string; skil
     skillLine2: '极速连射并加速全队表情包大招充能'
   },
   caishen: {
-    rarity: '金币特招·传说',
-    skillLine1: '双发金元宝穿透聚财 · 命中额外爆出金币',
-    skillLine2: '高暴击倍率，刷图攒钱与凑功夫羁绊两不误'
+    rarity: '市集特邀·传说',
+    skillLine1: '双发金元宝穿透聚财 · 命中24%爆出额外金币',
+    skillLine2: '高暴击与打金辅助兼具，奶国市集招徕头牌'
   },
   kungfu: {
-    rarity: '金币特招·传说',
-    skillLine1: '超高速三连双截棍气波 · 全队顶尖出手频次',
+    rarity: '市集特邀·传说',
+    skillLine1: '超高速三连双截棍旋风波 · 全队顶尖出手频次',
     skillLine2: '轻松灌爆射击门与近身潮水怪，爆发手感极爽'
   },
   dj: {
-    rarity: '金币特招·传说',
-    skillLine1: '三向扩散霓虹音浪脉冲 · 范围减速敌群',
-    skillLine2: '命中触发跨道电音电链，控场清杂兼顾赛博羁绊'
+    rarity: '市集特邀·传说',
+    skillLine1: '三向扩散霓虹音浪脉冲 · 范围减速+跨道电链',
+    skillLine2: '自带全队+8%攻速光环，控场兼顾节奏增幅'
   },
   thor: {
-    rarity: '金币特招·神话',
+    rarity: '市集特邀·神话',
     skillLine1: '天降雷神之锤4穿透重击 · 炸开巨额雷暴圈',
     skillLine2: '附带4连跳高频雷链，二卷深渊异界攻坚王牌'
   },
   dino: {
-    rarity: '福利特邀·史诗',
+    rarity: '同好传单·史诗',
     skillLine1: '三向炽焰暴龙吐息穿透3敌 · 满屏高额灼烧',
-    skillLine2: '看3次广告免费永久入队，零氪前期清潮神蛙'
+    skillLine2: '第8关开放世蛙会同好传单，积攒6份永久入籍'
   },
   neko_astro: {
-    rarity: '福利特邀·传说',
+    rarity: '同好传单·传说',
     skillLine1: '双发高弹射星光猫爪 · 附带连锁星电跳弹',
-    skillLine2: '每9秒自动生成护盾，看5次广告免费永久入队'
+    skillLine2: '每9秒自动生成护盾，第25关起派发10份传单入籍'
   },
   reaper: {
-    rarity: '福利特邀·神话',
+    rarity: '同好传单·神话',
     skillLine1: '巨型回旋死神镰刀5穿透往返双倍切割',
-    skillLine2: '对血量低于35%怪物与魔王触发+45%斩杀伤害'
+    skillLine2: '对低于35%血量敌人与魔王触发+45%紫焰斩杀'
   },
   abyss_dragon: {
     rarity: '二卷终极·至尊',
     skillLine1: '双龙交错穿透龙息 · 兼备爆燃/电链与周期圣盾',
-    skillLine2: '对三阶段Boss破防盾伤害×1.6，200关荣誉化身'
+    skillLine2: '对多阶段魔王破防盾伤害×1.6，200关荣誉化身'
   },
   cosmos_god: {
     rarity: '三卷创世·神格',
@@ -470,6 +482,7 @@ export class GameApp {
   private showPatrolModal = false;
   private showTrialsModal = false;
   private showUltModal = false;
+  private showMilestoneModal = false;
   private detailHeroId: HeroId | null = null;
   private showStageSelectModal = false;
   private stageSelectChapter = 1;
@@ -504,7 +517,7 @@ export class GameApp {
   );
   private lobbyFireTimer = 0.22;
   private lobbyFlipTimer = 0;
-  private lobbyCheerText = '呱！点我后空翻冲鸭！';
+  private lobbyCheerText = '我是奶蛙！点我后空翻冲鸭！';
 
   // Armory 3x4 Workbench Drag-and-Drop State
   private readonly armoryGridRects: BoxRect[] = Array.from({ length: ARMORY_GRID_SIZE }, () => ({
@@ -769,6 +782,7 @@ export class GameApp {
       this.showPatrolModal ||
       this.showTrialsModal ||
       this.showUltModal ||
+      this.showMilestoneModal ||
       this.detailHeroId !== null ||
       this.showStageSelectModal
     );
@@ -869,6 +883,7 @@ export class GameApp {
     this.showPatrolModal = false;
     this.showTrialsModal = false;
     this.showUltModal = false;
+    this.showMilestoneModal = false;
     this.showSettingsModal = false;
     this.detailHeroId = null;
     this.showStageSelectModal = false;
@@ -1403,12 +1418,12 @@ export class GameApp {
     this.world.pickRogueSkill(skillId);
     this.platform.playSfx('upgrade');
 
-    // Step 3 Onboarding: First time picking a Roguelike skill, gift 100% Ultimate charge so player immediately tries Active Ultimate!
+    // Step 3 Onboarding: First time picking a Naiwa Insight card, gift 100% Ultimate charge so player immediately tries Active Ultimate!
     if (wasFirstUltGuidePending && this.world.ultCastCount === 0) {
       this.world.ultCharge = 100;
-      this.showToast(`已习得【${def.title}】！右下角表情包大招已充满！`);
+      this.showToast(`领悟奶学心得【${def.title}】！右下角表情包大招已充满！`);
     } else {
-      this.showToast(`肉鸽强化：${def.title}！`);
+      this.showToast(`奶学顿悟：${def.title}！`);
     }
   }
 
@@ -1513,13 +1528,13 @@ export class GameApp {
     const ch = Math.max(1, Math.min(MAX_CAMPAIGN_CHAPTER, Math.ceil(this.save.unlockedStage / 10)));
     const goldRushId = 9000 + ch;
     this.beginRunForStage(goldRushId, true, false);
-    this.showToast(`进入第 ${ch} 阶暴富淘金窟！尽情割草刷金币与装备盲盒！`);
+    this.showToast(`进入第 ${ch} 阶黄金奶工矿洞！尽情横扫财迷蛙赢金币与潘多拉奶盒！`);
   }
 
   private startBountyBattle(): void {
     const bountyId = getBountyStageId(this.save.unlockedStage);
     this.beginRunForStage(bountyId, false, true);
-    this.showToast('进入魔王悬赏桩！45秒极限叠门轰杀冲段位！');
+    this.showToast('进入大笑魔神试炼！45秒极限叠门轰杀冲段位！');
   }
 
   private retreatAndSettleToLobby(): void {
@@ -1546,7 +1561,7 @@ export class GameApp {
     this.screenMode = 'lobby';
     if (earnedCoins > 0 || earnedCrates > 0) {
       this.showToast(
-        `已安全撤退：带回 +${formatCompactNum(earnedCoins)}币${earnedCrates > 0 ? ' +1盲盒' : ''}！`
+        `已安全撤退：带回 +${formatCompactNum(earnedCoins)}币${earnedCrates > 0 ? ' +1奶盒' : ''}！`
       );
     } else {
       this.showToast('已安全返回营地');
@@ -2482,7 +2497,8 @@ export class GameApp {
   }
 
   /**
-   * 为全部 10 款特殊百变奶蛙锚定专属 Additive 发光道具特效（原皮持枪奶蛙 basic 保持清爽零光效！）
+   * 为全部 19 款特殊百变奶蛙锚定像素级校准的 Additive 发光道具特效（原皮持枪奶蛙 basic 保持清爽零光效！）
+   * 全部坐标均经 20x 接触表逐帧像素测绘校准（含悟空紧箍咒 (4,-31)、特工激光枪口 (-19,-7) 等全部 19 只！）
    */
   private enqueueHeroPropGlows(
     hid: HeroId,
@@ -2503,58 +2519,58 @@ export class GameApp {
     const toWorldX = (lx: number, ly: number) => cx + lx * scX * cosR - ly * scY * sinR;
     const toWorldY = (lx: number, ly: number) => cy + lx * scX * sinR + ly * scY * cosR;
 
-    const pulse = 0.72 + 0.28 * Math.sin(t * 7.5 + seedOff * 2.1);
+    const pulse = 0.76 + 0.24 * Math.sin(t * 7.5 + seedOff * 2.1);
 
     if (hid === 'angel') {
-      const hx = toWorldX(-1, -25);
-      const hy = toWorldY(-1, -25);
-      this.pushPropGlow('vfx_glow_orb', hx, hy, 42 * sc * pulse, 28 * sc * pulse, rot, 1.0, 0.88, 0.32, 0.62);
-      this.pushPropGlow('vfx_halo_glow', hx, hy, 30 * sc, 14 * sc, rot, 1.0, 0.96, 0.72, 0.92 * pulse);
+      const hx = toWorldX(-2, -31);
+      const hy = toWorldY(-2, -31);
+      this.pushPropGlow('vfx_glow_orb', hx, hy, 40 * sc * pulse, 24 * sc * pulse, rot, 1.0, 0.88, 0.32, 0.62);
+      this.pushPropGlow('vfx_halo_glow', hx, hy, 28 * sc, 12 * sc, rot, 1.0, 0.96, 0.72, 0.92 * pulse);
 
-      const lx = toWorldX(-18, -4);
-      const ly = toWorldY(-18, -4);
-      const rx = toWorldX(18, -4);
-      const ry = toWorldY(18, -4);
-      this.pushPropGlow('vfx_glow_orb', lx, ly, 22 * sc, 22 * sc, 0, 1.0, 0.92, 0.55, 0.32);
-      this.pushPropGlow('vfx_glow_orb', rx, ry, 22 * sc, 22 * sc, 0, 1.0, 0.92, 0.55, 0.32);
+      const lx = toWorldX(-16, -13);
+      const ly = toWorldY(-16, -13);
+      const rx = toWorldX(15, -13);
+      const ry = toWorldY(15, -13);
+      this.pushPropGlow('vfx_glow_orb', lx, ly, 20 * sc, 20 * sc, 0, 1.0, 0.92, 0.55, 0.32);
+      this.pushPropGlow('vfx_glow_orb', rx, ry, 20 * sc, 20 * sc, 0, 1.0, 0.92, 0.55, 0.32);
 
       const spT1 = (t * 1.4 + seedOff) % 1;
       const spT2 = (t * 1.4 + seedOff + 0.5) % 1;
       this.pushPropGlow(
         'vfx_sparkle_4pt',
         lx - 3,
-        ly - spT1 * 18 * sc,
-        13 * sc,
-        13 * sc,
+        ly - spT1 * 16 * sc,
+        12 * sc,
+        12 * sc,
         t * 2,
         1.0,
         0.95,
         0.55,
-        Math.sin(spT1 * Math.PI) * 0.95
+        Math.sin(spT1 * Math.PI) * 0.92
       );
       this.pushPropGlow(
         'vfx_sparkle_4pt',
         rx + 3,
-        ry - spT2 * 18 * sc,
-        12 * sc,
-        12 * sc,
+        ry - spT2 * 16 * sc,
+        11 * sc,
+        11 * sc,
         -t * 2,
         1.0,
         1.0,
         0.85,
-        Math.sin(spT2 * Math.PI) * 0.9
+        Math.sin(spT2 * Math.PI) * 0.88
       );
     } else if (hid === 'devil') {
-      const px = toWorldX(-18, -14);
-      const py = toWorldY(-18, -14);
+      const px = toWorldX(-21, -24);
+      const py = toWorldY(-21, -24);
       const flicker = 0.82 + 0.26 * Math.sin(t * 21 + seedOff * 5);
-      this.pushPropGlow('vfx_glow_orb', px, py, 38 * sc * flicker, 38 * sc * flicker, 0, 1.0, 0.28, 0.12, 0.72);
+      this.pushPropGlow('vfx_glow_orb', px, py, 36 * sc * flicker, 36 * sc * flicker, 0, 1.0, 0.28, 0.12, 0.72);
       this.pushPropGlow(
         'vfx_flame_wisp',
         px,
         py - 4 * sc,
-        16 * sc,
-        22 * sc * flicker,
+        15 * sc,
+        20 * sc * flicker,
         rot + Math.sin(t * 17 + seedOff) * 0.14,
         1.0,
         0.85,
@@ -2565,44 +2581,44 @@ export class GameApp {
       this.pushPropGlow(
         'vfx_glow_orb',
         px + Math.sin(t * 9 + seedOff) * 5 * sc,
-        py - 8 * sc - emT * 18 * sc,
-        10 * sc * (1 - emT * 0.5),
-        10 * sc * (1 - emT * 0.5),
+        py - 8 * sc - emT * 16 * sc,
+        9 * sc * (1 - emT * 0.5),
+        9 * sc * (1 - emT * 0.5),
         0,
         1.0,
         0.65,
         0.18,
         Math.sin(emT * Math.PI) * 0.9
       );
-      this.pushPropGlow('vfx_glow_orb', toWorldX(-6, -21), toWorldY(-6, -21), 12 * sc, 12 * sc, 0, 1.0, 0.25, 0.2, 0.42);
-      this.pushPropGlow('vfx_glow_orb', toWorldX(6, -21), toWorldY(6, -21), 12 * sc, 12 * sc, 0, 1.0, 0.25, 0.2, 0.42);
+      this.pushPropGlow('vfx_glow_orb', toWorldX(-5, -29), toWorldY(-5, -29), 11 * sc, 11 * sc, 0, 1.0, 0.25, 0.2, 0.45);
+      this.pushPropGlow('vfx_glow_orb', toWorldX(8, -29), toWorldY(8, -29), 11 * sc, 11 * sc, 0, 1.0, 0.25, 0.2, 0.45);
     } else if (hid === 'wukong') {
-      // Golden circlet headband glint aligned right on top of Wukong's forehead circlet (4, -25) + staff tip flares!
-      const bandX = toWorldX(4, -25);
-      const bandY = toWorldY(4, -25);
-      this.pushPropGlow('vfx_halo_glow', bandX, bandY, 24 * sc, 9 * sc, rot, 1.0, 0.88, 0.28, 0.86 * pulse);
-      this.pushPropGlow('vfx_sparkle_4pt', bandX, bandY - 2 * sc, 13 * sc, 13 * sc, t * 3 + seedOff, 1.0, 0.96, 0.55, 0.92);
+      // Pixel-verified golden circlet crown right on top of Wukong's headband (4, -31) + staff tips (-20,-14) & (13,6)!
+      const bandX = toWorldX(4, -31);
+      const bandY = toWorldY(4, -31);
+      this.pushPropGlow('vfx_halo_glow', bandX, bandY, 22 * sc, 8 * sc, rot, 1.0, 0.88, 0.28, 0.88 * pulse);
+      this.pushPropGlow('vfx_sparkle_4pt', bandX, bandY - 2 * sc, 12 * sc, 12 * sc, t * 3 + seedOff, 1.0, 0.96, 0.55, 0.94);
 
-      const tip1X = toWorldX(-19, -10);
-      const tip1Y = toWorldY(-19, -10);
-      const tip2X = toWorldX(17, 9);
-      const tip2Y = toWorldY(17, 9);
-      this.pushPropGlow('vfx_glow_orb', tip1X, tip1Y, 30 * sc * pulse, 30 * sc * pulse, 0, 1.0, 0.72, 0.14, 0.82);
-      this.pushPropGlow('vfx_sparkle_4pt', tip1X, tip1Y, 15 * sc, 15 * sc, t * 4.5, 1.0, 0.95, 0.45, 0.94);
-      this.pushPropGlow('vfx_glow_orb', tip2X, tip2Y, 24 * sc * pulse, 24 * sc * pulse, 0, 1.0, 0.68, 0.12, 0.72);
-      this.pushPropGlow('vfx_sparkle_4pt', tip2X, tip2Y, 12 * sc, 12 * sc, -t * 4.5, 1.0, 0.92, 0.4, 0.85);
+      const tip1X = toWorldX(-20, -14);
+      const tip1Y = toWorldY(-20, -14);
+      const tip2X = toWorldX(13, 6);
+      const tip2Y = toWorldY(13, 6);
+      this.pushPropGlow('vfx_glow_orb', tip1X, tip1Y, 28 * sc * pulse, 28 * sc * pulse, 0, 1.0, 0.72, 0.14, 0.82);
+      this.pushPropGlow('vfx_sparkle_4pt', tip1X, tip1Y, 14 * sc, 14 * sc, t * 4.5, 1.0, 0.95, 0.45, 0.94);
+      this.pushPropGlow('vfx_glow_orb', tip2X, tip2Y, 22 * sc * pulse, 22 * sc * pulse, 0, 1.0, 0.68, 0.12, 0.72);
+      this.pushPropGlow('vfx_sparkle_4pt', tip2X, tip2Y, 11 * sc, 11 * sc, -t * 4.5, 1.0, 0.92, 0.4, 0.85);
     } else if (hid === 'chef') {
-      // Flaming orange-red wok fire wisp + warm golden steam sparkle!
-      const wokX = toWorldX(-17, -3);
-      const wokY = toWorldY(-17, -3);
+      // Flaming orange-red wok fire wisp (-17, -4) + warm golden steam sparkle!
+      const wokX = toWorldX(-17, -4);
+      const wokY = toWorldY(-17, -4);
       const flamePulse = 0.84 + 0.24 * Math.sin(t * 19 + seedOff * 4);
-      this.pushPropGlow('vfx_glow_orb', wokX, wokY, 34 * sc * flamePulse, 28 * sc, 0, 1.0, 0.42, 0.12, 0.76);
+      this.pushPropGlow('vfx_glow_orb', wokX, wokY, 32 * sc * flamePulse, 26 * sc, 0, 1.0, 0.42, 0.12, 0.76);
       this.pushPropGlow(
         'vfx_flame_wisp',
         wokX,
         wokY - 7 * sc,
-        18 * sc,
-        22 * sc * flamePulse,
+        17 * sc,
+        21 * sc * flamePulse,
         rot + Math.sin(t * 14 + seedOff) * 0.15,
         1.0,
         0.78,
@@ -2613,9 +2629,9 @@ export class GameApp {
       this.pushPropGlow(
         'vfx_sparkle_4pt',
         wokX + Math.sin(t * 6 + seedOff) * 5 * sc,
-        wokY - 12 * sc - steamT * 18 * sc,
-        13 * sc,
-        13 * sc,
+        wokY - 12 * sc - steamT * 16 * sc,
+        12 * sc,
+        12 * sc,
         t * 2.4,
         1.0,
         0.92,
@@ -2623,73 +2639,75 @@ export class GameApp {
         Math.sin(steamT * Math.PI) * 0.92
       );
     } else if (hid === 'agent') {
+      // Pixel-verified sunglasses sweep (6, -27) + gun muzzle (-19, -7) & leftward laser!
       const sweep = Math.sin(t * 4.2 + seedOff * 2.3);
       if (sweep > 0.15) {
-        const gx = toWorldX(-3 + (sweep - 0.5) * 7, -13);
-        const gy = toWorldY(-3 + (sweep - 0.5) * 7, -13);
-        this.pushPropGlow('vfx_sparkle_4pt', gx, gy, 15 * sc, 12 * sc, 0, 0.42, 0.96, 1.0, (sweep - 0.15) * 1.1);
+        const gx = toWorldX(6 + (sweep - 0.5) * 6, -27);
+        const gy = toWorldY(6 + (sweep - 0.5) * 6, -27);
+        this.pushPropGlow('vfx_sparkle_4pt', gx, gy, 14 * sc, 11 * sc, 0, 0.42, 0.96, 1.0, (sweep - 0.15) * 1.1);
       }
-      const mx = toWorldX(-20, -3);
-      const my = toWorldY(-20, -3);
-      const laserEndX = toWorldX(-62, -3);
-      const laserEndY = toWorldY(-62, -3);
-      this.pushPropGlow('vfx_glow_orb', mx, my, (20 + recoil * 12) * sc, (20 + recoil * 12) * sc, 0, 0.2, 0.88, 1.0, 0.68);
-      this.pushPropLaser(mx, my, laserEndX, laserEndY, 1.8, 1.0, 0.18, 0.32, 0.45);
+      const mx = toWorldX(-19, -7);
+      const my = toWorldY(-19, -7);
+      const laserEndX = toWorldX(-62, -7);
+      const laserEndY = toWorldY(-62, -7);
+      this.pushPropGlow('vfx_glow_orb', mx, my, (19 + recoil * 12) * sc, (19 + recoil * 12) * sc, 0, 0.2, 0.88, 1.0, 0.68);
+      this.pushPropLaser(mx, my, laserEndX, laserEndY, 1.8, 1.0, 0.18, 0.32, 0.48);
     } else if (hid === 'pirate') {
-      // Warm brass cannon fuse spark + crimson eyepatch glint!
-      const fuseX = toWorldX(-18, -2);
-      const fuseY = toWorldY(-18, -2);
+      // Pixel-verified brass cannon muzzle (-17, -5) + crimson eyepatch (-1, -24)!
+      const fuseX = toWorldX(-17, -5);
+      const fuseY = toWorldY(-17, -5);
       const sparkFlicker = 0.78 + 0.3 * Math.sin(t * 24 + seedOff * 3.7);
-      this.pushPropGlow('vfx_glow_orb', fuseX, fuseY, 28 * sc * sparkFlicker, 28 * sc * sparkFlicker, 0, 1.0, 0.68, 0.18, 0.76);
-      this.pushPropGlow('vfx_sparkle_4pt', fuseX, fuseY - 3 * sc, 16 * sc * sparkFlicker, 16 * sc * sparkFlicker, t * 9, 1.0, 0.94, 0.48, 0.96);
+      this.pushPropGlow('vfx_glow_orb', fuseX, fuseY, 26 * sc * sparkFlicker, 26 * sc * sparkFlicker, 0, 1.0, 0.68, 0.18, 0.76);
+      this.pushPropGlow('vfx_sparkle_4pt', fuseX, fuseY - 3 * sc, 15 * sc * sparkFlicker, 15 * sc * sparkFlicker, t * 9, 1.0, 0.94, 0.48, 0.96);
 
-      const eyeX = toWorldX(5, -13);
-      const eyeY = toWorldY(5, -13);
-      this.pushPropGlow('vfx_glow_orb', eyeX, eyeY, 14 * sc, 14 * sc, 0, 1.0, 0.16, 0.28, 0.72 * pulse);
-      this.pushPropGlow('vfx_sparkle_4pt', eyeX, eyeY, 12 * sc, 10 * sc, 0, 1.0, 0.32, 0.42, 0.88 * pulse);
+      const eyeX = toWorldX(-1, -24);
+      const eyeY = toWorldY(-1, -24);
+      this.pushPropGlow('vfx_glow_orb', eyeX, eyeY, 13 * sc, 13 * sc, 0, 1.0, 0.16, 0.28, 0.72 * pulse);
+      this.pushPropGlow('vfx_sparkle_4pt', eyeX, eyeY, 11 * sc, 9 * sc, 0, 1.0, 0.32, 0.42, 0.88 * pulse);
     } else if (hid === 'wizard') {
-      const wx = toWorldX(-17, -13);
-      const wy = toWorldY(-17, -13);
-      this.pushPropGlow('vfx_glow_orb', wx, wy, 40 * sc * pulse, 40 * sc * pulse, 0, 0.78, 0.42, 1.0, 0.72);
-      this.pushPropGlow('vfx_glow_orb', wx, wy, 20 * sc, 20 * sc, 0, 0.45, 0.94, 1.0, 0.95);
+      // Pixel-verified arcane staff purple crystal orb (-18, -19)!
+      const wx = toWorldX(-18, -19);
+      const wy = toWorldY(-18, -19);
+      this.pushPropGlow('vfx_glow_orb', wx, wy, 38 * sc * pulse, 38 * sc * pulse, 0, 0.78, 0.42, 1.0, 0.72);
+      this.pushPropGlow('vfx_glow_orb', wx, wy, 19 * sc, 19 * sc, 0, 0.45, 0.94, 1.0, 0.95);
 
       const snapRot = Math.floor((t + seedOff) * 15) * 1.57;
-      this.pushPropGlow('vfx_lightning_mini', wx, wy, 22 * sc, 22 * sc, snapRot, 0.75, 0.96, 1.0, 0.92);
+      this.pushPropGlow('vfx_lightning_mini', wx, wy, 20 * sc, 20 * sc, snapRot, 0.75, 0.96, 1.0, 0.92);
 
       const orbAng = t * 3.4 + seedOff * 1.7;
       const ox = cx + Math.cos(orbAng) * 23 * sc;
-      const oy = cy - 6 * sc + Math.sin(orbAng) * 10 * sc;
-      this.pushPropGlow('vfx_sparkle_4pt', ox, oy, 13 * sc, 13 * sc, orbAng, 0.78, 0.62, 1.0, 0.85);
+      const oy = cy - 8 * sc + Math.sin(orbAng) * 10 * sc;
+      this.pushPropGlow('vfx_sparkle_4pt', ox, oy, 12 * sc, 12 * sc, orbAng, 0.78, 0.62, 1.0, 0.85);
     } else if (hid === 'pharaoh') {
-      // Radiant solar-gold & cyan Ankh scepter halo!
-      const ankhX = toWorldX(-17, -12);
-      const ankhY = toWorldY(-17, -12);
-      this.pushPropGlow('vfx_glow_orb', ankhX, ankhY, 38 * sc * pulse, 38 * sc * pulse, 0, 1.0, 0.84, 0.22, 0.76);
-      this.pushPropGlow('vfx_halo_glow', ankhX, ankhY, 26 * sc, 26 * sc, t * 2.2, 0.28, 0.95, 0.98, 0.92 * pulse);
-      this.pushPropGlow('vfx_glow_orb', ankhX, ankhY, 16 * sc, 16 * sc, 0, 1.0, 0.96, 0.62, 0.95);
+      // Pixel-verified Ankh loop (-17, -15) + golden cobra crown (3, -30)!
+      const ankhX = toWorldX(-17, -15);
+      const ankhY = toWorldY(-17, -15);
+      this.pushPropGlow('vfx_glow_orb', ankhX, ankhY, 36 * sc * pulse, 36 * sc * pulse, 0, 1.0, 0.84, 0.22, 0.76);
+      this.pushPropGlow('vfx_halo_glow', ankhX, ankhY, 24 * sc, 24 * sc, t * 2.2, 0.28, 0.95, 0.98, 0.92 * pulse);
+      this.pushPropGlow('vfx_glow_orb', ankhX, ankhY, 15 * sc, 15 * sc, 0, 1.0, 0.96, 0.62, 0.95);
 
-      const crownX = toWorldX(0, -21);
-      const crownY = toWorldY(0, -21);
-      this.pushPropGlow('vfx_sparkle_4pt', crownX, crownY, 13 * sc, 13 * sc, 0, 1.0, 0.9, 0.35, 0.88 * pulse);
+      const crownX = toWorldX(3, -30);
+      const crownY = toWorldY(3, -30);
+      this.pushPropGlow('vfx_sparkle_4pt', crownX, crownY, 13 * sc, 13 * sc, 0, 1.0, 0.9, 0.35, 0.9 * pulse);
     } else if (hid === 'astro') {
-      // Cyan-violet zero-G visor reflection & gravity-gun core pulse + orbiting sparkle!
-      const visX = toWorldX(-1, -13);
-      const visY = toWorldY(-1, -13);
-      this.pushPropGlow('vfx_glow_orb', visX, visY, 28 * sc, 20 * sc, rot, 0.38, 0.88, 1.0, 0.56 * pulse);
-      this.pushPropGlow('vfx_halo_glow', visX, visY - 2 * sc, 22 * sc, 11 * sc, rot, 0.72, 0.58, 1.0, 0.78);
+      // Pixel-verified helmet visor (3, -22) + gravity gun (-16, -6)!
+      const visX = toWorldX(3, -22);
+      const visY = toWorldY(3, -22);
+      this.pushPropGlow('vfx_glow_orb', visX, visY, 26 * sc, 18 * sc, rot, 0.38, 0.88, 1.0, 0.56 * pulse);
+      this.pushPropGlow('vfx_halo_glow', visX, visY - 2 * sc, 20 * sc, 10 * sc, rot, 0.72, 0.58, 1.0, 0.78);
 
-      const gunX = toWorldX(-18, 1);
-      const gunY = toWorldY(-18, 1);
-      this.pushPropGlow('vfx_glow_orb', gunX, gunY, (28 + recoil * 10) * sc * pulse, (28 + recoil * 10) * sc * pulse, 0, 0.55, 0.36, 1.0, 0.82);
-      this.pushPropGlow('vfx_glow_orb', gunX, gunY, 14 * sc, 14 * sc, 0, 0.38, 0.96, 1.0, 0.95);
+      const gunX = toWorldX(-16, -6);
+      const gunY = toWorldY(-16, -6);
+      this.pushPropGlow('vfx_glow_orb', gunX, gunY, (26 + recoil * 10) * sc * pulse, (26 + recoil * 10) * sc * pulse, 0, 0.55, 0.36, 1.0, 0.82);
+      this.pushPropGlow('vfx_glow_orb', gunX, gunY, 13 * sc, 13 * sc, 0, 0.38, 0.96, 1.0, 0.95);
 
       const satAng = t * 3.8 + seedOff * 2.0;
       this.pushPropGlow(
         'vfx_sparkle_4pt',
         cx + Math.cos(satAng) * 24 * sc,
-        cy - 4 * sc + Math.sin(satAng) * 11 * sc,
-        13 * sc,
-        13 * sc,
+        cy - 6 * sc + Math.sin(satAng) * 11 * sc,
+        12 * sc,
+        12 * sc,
         -satAng,
         0.48,
         0.96,
@@ -2697,21 +2715,100 @@ export class GameApp {
         0.92
       );
     } else if (hid === 'mecha') {
-      // Neon cyan chest arc-reactor glow + crimson-gold V-fin & shoulder thruster flares!
-      const coreX = toWorldX(0, 1);
-      const coreY = toWorldY(0, 1);
-      this.pushPropGlow('vfx_glow_orb', coreX, coreY, (24 + recoil * 8) * sc * pulse, (24 + recoil * 8) * sc * pulse, 0, 0.15, 0.94, 1.0, 0.88);
+      // Pixel-verified chest reactor (0, -8) + V-fin (0, -30) + shoulder thrusters (-18,-10)/(18,-10)!
+      const coreX = toWorldX(0, -8);
+      const coreY = toWorldY(0, -8);
+      this.pushPropGlow('vfx_glow_orb', coreX, coreY, (22 + recoil * 8) * sc * pulse, (22 + recoil * 8) * sc * pulse, 0, 0.15, 0.94, 1.0, 0.88);
 
-      const vfinX = toWorldX(0, -23);
-      const vfinY = toWorldY(0, -23);
-      this.pushPropGlow('vfx_sparkle_4pt', vfinX, vfinY, 16 * sc, 13 * sc, rot, 1.0, 0.82, 0.25, 0.94 * pulse);
+      const vfinX = toWorldX(0, -30);
+      const vfinY = toWorldY(0, -30);
+      this.pushPropGlow('vfx_sparkle_4pt', vfinX, vfinY, 15 * sc, 12 * sc, rot, 1.0, 0.82, 0.25, 0.94 * pulse);
 
-      const shLX = toWorldX(-19, -7);
-      const shLY = toWorldY(-19, -7);
-      const shRX = toWorldX(19, -7);
-      const shRY = toWorldY(19, -7);
-      this.pushPropGlow('vfx_flame_wisp', shLX, shLY, 14 * sc, 18 * sc * pulse, rot - 0.35, 1.0, 0.26, 0.42, 0.88);
-      this.pushPropGlow('vfx_flame_wisp', shRX, shRY, 14 * sc, 18 * sc * pulse, rot + 0.35, 0.22, 0.92, 1.0, 0.88);
+      const shLX = toWorldX(-18, -10);
+      const shLY = toWorldY(-18, -10);
+      const shRX = toWorldX(18, -10);
+      const shRY = toWorldY(18, -10);
+      this.pushPropGlow('vfx_flame_wisp', shLX, shLY, 13 * sc, 17 * sc * pulse, rot - 0.35, 1.0, 0.26, 0.42, 0.88);
+      this.pushPropGlow('vfx_flame_wisp', shRX, shRY, 13 * sc, 17 * sc * pulse, rot + 0.35, 0.22, 0.92, 1.0, 0.88);
+    } else if (hid === 'caishen') {
+      // Golden ingot (-17, -6) + jade ruyi wand (15, -13) + official hat jewel (0, -30)!
+      const ingX = toWorldX(-17, -6);
+      const ingY = toWorldY(-17, -6);
+      this.pushPropGlow('vfx_glow_orb', ingX, ingY, 30 * sc * pulse, 24 * sc * pulse, 0, 1.0, 0.84, 0.18, 0.78);
+      this.pushPropGlow('vfx_sparkle_4pt', ingX, ingY - 2 * sc, 14 * sc, 14 * sc, t * 4, 1.0, 0.96, 0.52, 0.96);
+      this.pushPropGlow('vfx_sparkle_4pt', toWorldX(15, -13), toWorldY(15, -13), 12 * sc, 12 * sc, -t * 3, 1.0, 0.88, 0.32, 0.88 * pulse);
+      this.pushPropGlow('vfx_glow_orb', toWorldX(0, -30), toWorldY(0, -30), 18 * sc, 14 * sc, 0, 1.0, 0.78, 0.2, 0.65 * pulse);
+    } else if (hid === 'kungfu') {
+      // Fighting headband (0, -29) + dual nunchuck chi sparks (-10, -3) & (4, -1)!
+      this.pushPropGlow('vfx_sparkle_4pt', toWorldX(0, -29), toWorldY(0, -29), 13 * sc, 11 * sc, rot, 1.0, 0.92, 0.42, 0.9 * pulse);
+      const n1X = toWorldX(-10, -3);
+      const n1Y = toWorldY(-10, -3);
+      const n2X = toWorldX(4, -1);
+      const n2Y = toWorldY(4, -1);
+      this.pushPropGlow('vfx_glow_orb', n1X, n1Y, (22 + recoil * 8) * sc * pulse, 22 * sc * pulse, 0, 1.0, 0.72, 0.18, 0.74);
+      this.pushPropGlow('vfx_glow_orb', n2X, n2Y, 18 * sc * pulse, 18 * sc * pulse, 0, 1.0, 0.84, 0.28, 0.68);
+    } else if (hid === 'dj') {
+      // Neon cyber visor (0, -25) + pulsing turntable blaster (-11, -5)!
+      const visX = toWorldX(0, -25);
+      const visY = toWorldY(0, -25);
+      this.pushPropGlow('vfx_halo_glow', visX, visY, 26 * sc, 10 * sc, rot, 0.18, 0.94, 1.0, 0.88 * pulse);
+      const tbX = toWorldX(-11, -5);
+      const tbY = toWorldY(-11, -5);
+      const beat = 0.82 + 0.28 * Math.abs(Math.sin(t * 10 + seedOff));
+      this.pushPropGlow('vfx_glow_orb', tbX, tbY, 28 * sc * beat, 22 * sc * beat, 0, 0.96, 0.28, 0.82, 0.76);
+      this.pushPropGlow('vfx_sparkle_4pt', tbX, tbY, 14 * sc * beat, 14 * sc * beat, t * 5, 0.28, 0.96, 1.0, 0.92);
+    } else if (hid === 'thor') {
+      // Mjolnir hammer crackling lightning (-19, -10) + winged helmet glint (0, -28)!
+      const hamX = toWorldX(-19, -10);
+      const hamY = toWorldY(-19, -10);
+      this.pushPropGlow('vfx_glow_orb', hamX, hamY, 34 * sc * pulse, 34 * sc * pulse, 0, 0.26, 0.86, 1.0, 0.8);
+      const snapRot = Math.floor((t + seedOff) * 16) * 1.57;
+      this.pushPropGlow('vfx_lightning_mini', hamX, hamY, 24 * sc, 24 * sc, snapRot, 0.65, 0.96, 1.0, 0.95);
+      this.pushPropGlow('vfx_sparkle_4pt', toWorldX(0, -28), toWorldY(0, -28), 14 * sc, 12 * sc, rot, 0.85, 0.96, 1.0, 0.9 * pulse);
+    } else if (hid === 'dino') {
+      // Blazing twin flame paws (-18, -14) & (18, -14) + hood crest (0, -29)!
+      const flick = 0.84 + 0.24 * Math.sin(t * 20 + seedOff * 4);
+      const pLX = toWorldX(-18, -14);
+      const pLY = toWorldY(-18, -14);
+      const pRX = toWorldX(18, -14);
+      const pRY = toWorldY(18, -14);
+      this.pushPropGlow('vfx_flame_wisp', pLX, pLY - 3 * sc, 14 * sc, 18 * sc * flick, rot - 0.15, 1.0, 0.48, 0.14, 0.92);
+      this.pushPropGlow('vfx_flame_wisp', pRX, pRY - 3 * sc, 14 * sc, 18 * sc * flick, rot + 0.15, 1.0, 0.56, 0.18, 0.92);
+      this.pushPropGlow('vfx_glow_orb', toWorldX(0, -29), toWorldY(0, -29), 18 * sc, 14 * sc, 0, 1.0, 0.42, 0.14, 0.55 * pulse);
+    } else if (hid === 'neko_astro') {
+      // Star-paw wand (-19, -14) + golden bell collar (0, -11)!
+      const wX = toWorldX(-19, -14);
+      const wY = toWorldY(-19, -14);
+      this.pushPropGlow('vfx_glow_orb', wX, wY, 30 * sc * pulse, 30 * sc * pulse, 0, 0.98, 0.48, 0.86, 0.78);
+      this.pushPropGlow('vfx_sparkle_4pt', wX, wY, 15 * sc, 15 * sc, t * 4, 1.0, 0.95, 0.55, 0.96);
+      this.pushPropGlow('vfx_glow_orb', toWorldX(0, -11), toWorldY(0, -11), 16 * sc, 16 * sc, 0, 1.0, 0.88, 0.28, 0.76 * pulse);
+    } else if (hid === 'reaper') {
+      // Glowing crescent scythe (-16, -16) + cyan chest soul lantern (7, -10)!
+      const scX2 = toWorldX(-16, -16);
+      const scY2 = toWorldY(-16, -16);
+      this.pushPropGlow('vfx_glow_orb', scX2, scY2, 34 * sc * pulse, 34 * sc * pulse, 0, 0.72, 0.25, 1.0, 0.8);
+      this.pushPropGlow('vfx_sparkle_4pt', scX2, scY2, 16 * sc, 16 * sc, t * 5, 0.88, 0.65, 1.0, 0.95);
+      const lanX = toWorldX(7, -10);
+      const lanY = toWorldY(7, -10);
+      this.pushPropGlow('vfx_glow_orb', lanX, lanY, 20 * sc * pulse, 20 * sc * pulse, 0, 0.22, 0.94, 0.96, 0.86);
+    } else if (hid === 'abyss_dragon') {
+      // Jade orb staff (-16, -18) + dragon crown (1, -33) + orbiting ember!
+      const orbX = toWorldX(-16, -18);
+      const orbY = toWorldY(-16, -18);
+      this.pushPropGlow('vfx_glow_orb', orbX, orbY, 38 * sc * pulse, 38 * sc * pulse, 0, 0.22, 0.96, 0.62, 0.84);
+      this.pushPropGlow('vfx_halo_glow', orbX, orbY, 24 * sc, 24 * sc, t * 3, 1.0, 0.42, 0.2, 0.88);
+      this.pushPropGlow('vfx_sparkle_4pt', toWorldX(1, -33), toWorldY(1, -33), 16 * sc, 14 * sc, rot, 1.0, 0.84, 0.28, 0.94 * pulse);
+    } else if (hid === 'cosmos_god') {
+      // Galaxy scepter (-15, -16) + floating star halo (2, -33) + twin orbiting stars!
+      const sepX = toWorldX(-15, -16);
+      const sepY = toWorldY(-15, -16);
+      this.pushPropGlow('vfx_glow_orb', sepX, sepY, 40 * sc * pulse, 40 * sc * pulse, 0, 0.52, 0.72, 1.0, 0.86);
+      this.pushPropGlow('vfx_sparkle_4pt', sepX, sepY, 17 * sc, 17 * sc, t * 5, 1.0, 0.95, 0.62, 0.98);
+      const hX = toWorldX(2, -33);
+      const hY = toWorldY(2, -33);
+      this.pushPropGlow('vfx_halo_glow', hX, hY, 34 * sc, 14 * sc, rot, 0.96, 0.86, 1.0, 0.92 * pulse);
+      const stAng = t * 4.2 + seedOff;
+      this.pushPropGlow('vfx_sparkle_4pt', cx + Math.cos(stAng) * 26 * sc, cy - 12 * sc + Math.sin(stAng) * 11 * sc, 13 * sc, 13 * sc, stAng, 0.48, 0.94, 1.0, 0.92);
     }
 
     // Universal Equipped Armory Elemental Visuals on Leading Special Frogs (basic already returned above)
@@ -2769,13 +2866,15 @@ export class GameApp {
       this.renderResultModal();
     }
 
-    // 3. Lobby Modals (Pond Patrol Chest, Trials Hall, Meme Ultimate Picker, Hero Detail Codex, Stage Selector, Settings)
+    // 3. Lobby Modals (Patrol, Trials, Meme Ultimate, 10-Tier Naiwa Milestones, Hero Codex, Stage Select, Settings)
     if (this.screenMode === 'lobby' && this.showPatrolModal) {
       this.renderPatrolModal();
     } else if (this.screenMode === 'lobby' && this.showTrialsModal) {
       this.renderTrialsModal();
     } else if (this.screenMode === 'lobby' && this.showUltModal) {
       this.renderUltPickerModal();
+    } else if (this.screenMode === 'lobby' && this.showMilestoneModal) {
+      this.renderMilestoneModal();
     } else if (this.screenMode === 'lobby' && this.detailHeroId !== null) {
       this.renderHeroDetailModal();
     } else if (this.screenMode === 'lobby' && this.showStageSelectModal) {
@@ -3121,7 +3220,7 @@ export class GameApp {
       const bs = w.boss;
       const bCfg = ConfigRegistry.bundle.bosses[bs.bossId];
       const isDarkHero = bCfg.bossTier === 'dark_hero';
-      const phaseScaleBoost = w.bossPhase === 3 ? 1.2 : w.bossPhase === 2 ? 1.12 : 1.0;
+      const phaseScaleBoost = w.bossPhase === 4 ? 1.26 : w.bossPhase === 3 ? 1.2 : w.bossPhase === 2 ? 1.12 : 1.0;
       const targetSpan = Math.round(
         (isDarkHero ? Math.max(134, bs.radius * 2.22) : Math.max(114, bs.radius * 2.15)) * phaseScaleBoost
       );
@@ -3182,8 +3281,10 @@ export class GameApp {
         b.drawSprite('vfx_shield_ring', bx, by + 4, armorSz, armorSz, 0.5, 0.5, -this.animTime * 5.2, 1.0, 0.85, 0.25, 0.94);
         this.pushPropGlow('vfx_glow_orb', bx, by + 4, armorSz * 1.15, armorSz * 1.15, 0, 0.35, 0.92, 1.0, 0.38);
       } else if (w.bossPhase >= 2 || bs.enraged) {
-        const ep = 1 + Math.sin(this.animTime * (w.bossPhase === 3 ? 18 : 14)) * 0.09;
-        const ringSz = targetSpan * (w.bossPhase === 3 ? 1.32 : 1.22) * ep;
+        const isP4 = w.bossPhase === 4;
+        const isP3 = w.bossPhase === 3;
+        const ep = 1 + Math.sin(this.animTime * (isP4 ? 22 : isP3 ? 18 : 14)) * 0.09;
+        const ringSz = targetSpan * (isP4 ? 1.42 : isP3 ? 1.32 : 1.22) * ep;
         b.drawSprite(
           'vfx_fire_ring',
           bx,
@@ -3192,10 +3293,10 @@ export class GameApp {
           ringSz,
           0.5,
           0.5,
-          this.animTime * (w.bossPhase === 3 ? 5.2 : 3.8),
+          this.animTime * (isP4 ? 6.5 : isP3 ? 5.2 : 3.8),
           1,
-          w.bossPhase === 3 ? 0.52 : 0.22,
-          w.bossPhase === 3 ? 0.14 : 0.48,
+          isP4 ? 0.22 : isP3 ? 0.52 : 0.22,
+          isP4 ? 0.92 : isP3 ? 0.14 : 0.48,
           0.95
         );
         if (w.bossPhase >= 2) {
@@ -3203,27 +3304,43 @@ export class GameApp {
             'vfx_shield_ring',
             bx,
             by + 4,
-            ringSz * 1.12,
-            ringSz * 1.12,
+            ringSz * 1.14,
+            ringSz * 1.14,
             0.5,
             0.5,
-            -this.animTime * 4.4,
-            w.bossPhase === 3 ? 1.0 : 0.95,
-            w.bossPhase === 3 ? 0.86 : 0.28,
-            w.bossPhase === 3 ? 0.2 : 0.92,
-            0.78
+            -this.animTime * (isP4 ? 5.6 : 4.4),
+            isP4 ? 1.0 : isP3 ? 1.0 : 0.95,
+            isP4 ? 0.88 : isP3 ? 0.86 : 0.28,
+            isP4 ? 0.28 : isP3 ? 0.2 : 0.92,
+            0.82
           );
+          if (isP4) {
+            b.drawSprite(
+              'vfx_ice_ring',
+              bx,
+              by + 4,
+              ringSz * 1.26,
+              ringSz * 1.26,
+              0.5,
+              0.5,
+              this.animTime * 4.8,
+              0.82,
+              0.24,
+              1.0,
+              0.68
+            );
+          }
           this.pushPropGlow(
             'vfx_glow_orb',
             bx,
             by + 2,
-            targetSpan * 1.45,
-            targetSpan * 1.45,
+            targetSpan * (isP4 ? 1.62 : 1.45),
+            targetSpan * (isP4 ? 1.62 : 1.45),
             0,
-            1.0,
-            w.bossPhase === 3 ? 0.55 : 0.22,
-            w.bossPhase === 3 ? 0.15 : 0.68,
-            0.34
+            isP4 ? 0.95 : 1.0,
+            isP4 ? 0.22 : isP3 ? 0.55 : 0.22,
+            isP4 ? 1.0 : isP3 ? 0.15 : 0.68,
+            isP4 ? 0.42 : 0.34
           );
         }
       }
@@ -3236,8 +3353,8 @@ export class GameApp {
         const hitRecoilY = hitRatio > 0 ? -hitRatio * 4.5 : 0;
         const chilled = bs.chillTimer > 0;
         const tintR = chilled ? 0.55 : 1.0;
-        const tintG = chilled ? 0.92 : w.bossPhase === 3 ? 0.62 : w.bossPhase === 2 ? 0.74 : bs.enraged && !isDarkHero ? 0.78 : 1.0;
-        const tintB = chilled ? 1.0 : w.bossPhase === 3 ? 0.58 : w.bossPhase === 2 ? 0.86 : bs.enraged && !isDarkHero ? 0.78 : 1.0;
+        const tintG = chilled ? 0.92 : w.bossPhase === 4 ? 0.52 : w.bossPhase === 3 ? 0.62 : w.bossPhase === 2 ? 0.74 : bs.enraged && !isDarkHero ? 0.78 : 1.0;
+        const tintB = chilled ? 1.0 : w.bossPhase === 4 ? 0.88 : w.bossPhase === 3 ? 0.58 : w.bossPhase === 2 ? 0.86 : bs.enraged && !isDarkHero ? 0.78 : 1.0;
         const maxSide = Math.max(1, fr.w, fr.h);
         const baseScale = targetSpan / maxSide;
         const breath = 1.0 + Math.sin(this.animTime * (bs.enraged ? 10.5 : 5.4)) * 0.03;
@@ -3382,7 +3499,7 @@ export class GameApp {
           const banY = Math.round(df.y + 42);
           b.drawNineSlice(df.isDarkHero ? 'ui_btn_purple' : 'ui_btn_gold', 95, banY - 22, 260, 44, 6, 2, 1, 1, 1, 0.95 * banA);
           b.drawLabel(
-            df.isDarkHero ? '魔王破灭 · 净化就绪!' : '首领击破 · 大获全胜!',
+            df.isDarkHero ? '笑破防了 · 当场感化入籍!' : '无了！首领已原地散架!',
             225,
             banY,
             18,
@@ -3478,14 +3595,74 @@ export class GameApp {
       }
     }
 
-    // Player Bullets (All 11 hero projectiles with graceful fallback)
+    // Player Bullets (v5.1 Upgraded Glowing Frog Energy Waves, Bespoke Trails, Spin & Laser Streaks!)
+    // Pass A: Crisp Additive Energy Wakes / Laser Streaks behind projectiles
+    b.setAdditive(true);
     for (const bul of w.bullets) {
       if (!bul.active) continue;
-      const rot = bul.vx !== 0 || bul.vy > 0 ? Math.atan2(bul.vx, -bul.vy) : 0;
-      const pKey = this.resolveSprite(`proj_${bul.kind}`, 'proj_basic');
+      const bx = bul.x + shakeX;
+      const by = bul.y + oy;
+      const spd = Math.hypot(bul.vx, bul.vy) || 540;
+      const nx = bul.vx / spd;
+      const ny = bul.vy / spd;
+      const k = bul.kind;
+      if (k === 'wukong') {
+        // Radiant golden crescent shockwave wake
+        b.drawLine(bx, by, bx - nx * 24, by - ny * 24, 10, 1.0, 0.72, 0.14, 0.42);
+        b.drawSprite('vfx_glow_orb', bx, by + 2, 34, 20, 0.5, 0.5, 0, 1.0, 0.84, 0.22, 0.48);
+      } else if (k === 'agent') {
+        // Sleek high-velocity cyan-white sniper rail beam
+        b.drawLine(bx, by - 4, bx - nx * 34, by - ny * 34, 5, 0.2, 0.92, 1.0, 0.65);
+        b.drawLine(bx, by - 4, bx - nx * 22, by - ny * 22, 2.2, 0.92, 0.98, 1.0, 0.85);
+      } else if (k === 'dj') {
+        // Pulsing neon magenta-cyan soundwave glow
+        const waveP = 1 + 0.18 * Math.sin(this.animTime * 28 + bul.y * 0.08);
+        b.drawSprite('vfx_glow_orb', bx, by, 28 * waveP, 18 * waveP, 0.5, 0.5, 0, 0.95, 0.28, 0.88, 0.45);
+      } else if (k === 'devil' || k === 'dino' || k === 'abyss_dragon') {
+        // Blazing flame / dragonfire wake
+        b.drawLine(bx, by, bx - nx * 24, by - ny * 24, 8, 1.0, 0.42, 0.12, 0.52);
+        b.drawSprite('vfx_glow_orb', bx, by, 26, 26, 0.5, 0.5, 0, 1.0, 0.55, 0.16, 0.42);
+      } else if (k === 'thor' || k === 'wizard' || k === 'astro' || k === 'cosmos_god' || k === 'neko_astro') {
+        // Arcane / cosmic / lightning streak
+        const isGoldBlue = k === 'cosmos_god' || k === 'thor';
+        b.drawLine(bx, by, bx - nx * 24, by - ny * 24, 6, isGoldBlue ? 0.35 : 0.72, isGoldBlue ? 0.88 : 0.45, 1.0, 0.52);
+        b.drawSprite('vfx_glow_orb', bx, by, 24, 24, 0.5, 0.5, 0, isGoldBlue ? 0.45 : 0.78, isGoldBlue ? 0.92 : 0.52, 1.0, 0.42);
+      } else if (k === 'reaper' || k === 'pharaoh') {
+        // Spinning crescent aura wake
+        const isReap = k === 'reaper';
+        b.drawSprite('vfx_glow_orb', bx, by, 30, 30, 0.5, 0.5, 0, isReap ? 0.78 : 1.0, isReap ? 0.26 : 0.85, isReap ? 1.0 : 0.22, 0.46);
+      } else if (k === 'caishen' || k === 'angel' || k === 'kungfu') {
+        // Warm golden chi / holy feather trail
+        b.drawLine(bx, by, bx - nx * 18, by - ny * 18, 5.5, 1.0, 0.88, 0.28, 0.46);
+      } else if (k === 'mecha' || k === 'pirate' || k === 'chef') {
+        // Rocket / cannon / chili exhaust streak
+        b.drawLine(bx, by, bx - nx * 18, by - ny * 18, 5, 1.0, 0.58, 0.22, 0.48);
+      } else {
+        // Basic frog: crisp, clean short cyan-yellow plasma streak (readable, zero clutter!)
+        b.drawLine(bx, by, bx - nx * 13, by - ny * 13, 3.6, 1.0, 0.92, 0.48, 0.36);
+      }
+    }
+    b.setAdditive(false);
+
+    // Pass B: Crisp Pixel-Art Projectile Sprites with Bespoke Rotation / Spin / Pulse
+    for (const bul of w.bullets) {
+      if (!bul.active) continue;
+      const k = bul.kind;
+      const isSpinner = k === 'pharaoh' || k === 'reaper' || k === 'kungfu' || k === 'thor';
+      const baseRot = bul.vx !== 0 || bul.vy > 0 ? Math.atan2(bul.vx, -bul.vy) : 0;
+      const rot = isSpinner ? this.animTime * (k === 'reaper' ? -18 : 16) : baseRot;
+      const pKey = this.resolveSprite(`proj_${k}`, 'proj_basic');
       const fr = b.getFrame(pKey);
       if (fr) {
-        b.drawSprite(pKey, bul.x + shakeX, bul.y + oy, fr.w * 1.25, fr.h * 1.25, 0.5, 0.5, rot);
+        const sc =
+          k === 'wukong'
+            ? 1.38
+            : k === 'dj'
+              ? 1.28 + 0.12 * Math.sin(this.animTime * 28 + bul.y * 0.08)
+              : k === 'reaper' || k === 'cosmos_god' || k === 'abyss_dragon'
+                ? 1.32
+                : 1.25;
+        b.drawSprite(pKey, bul.x + shakeX, bul.y + oy, fr.w * sc, fr.h * sc, 0.5, 0.5, rot);
       }
     }
 
@@ -4132,7 +4309,7 @@ export class GameApp {
       const mysPanel = this.resolveSprite('gate_mystery', 'ui_btn_purple');
       b.drawNineSlice(mysPanel, x, top, w, h, 6, 2, 1, 1, 1, 1, flash);
       const pulseAlpha = 0.82 + 0.18 * Math.sin(this.animTime * 9);
-      b.drawLabel('??? 赛博盲盒', x + w * 0.5, cy - 9, 18, '#FDE047', 'center', pulseAlpha);
+      b.drawLabel('??? 潘多拉奶门', x + w * 0.5, cy - 9, 18, '#FDE047', 'center', pulseAlpha);
 
       const totalDots = 3;
       const stepsLeft = Math.max(0, Math.min(totalDots, g.mysteryStepsLeft ?? totalDots));
@@ -4471,7 +4648,7 @@ export class GameApp {
       const armTabCenterX = startX + 1 * (tabW + gap) + tabW * 0.5;
       const bob = Math.sin(this.animTime * 8) * 5;
       b.drawNineSlice('ui_btn_gold', armTabCenterX - 96, navY - 46 + bob, 192, 34, 6, 1.5);
-      this.drawIconLabel('ui_anvil', '点此开盲盒合神装', armTabCenterX, navY - 29 + bob, 14, '#181425');
+      this.drawIconLabel('ui_anvil', '点此拆潘多拉奶盒合神装', armTabCenterX, navY - 29 + bob, 14, '#181425');
     }
   }
 
@@ -4559,13 +4736,13 @@ export class GameApp {
       } else if (isFirstClearPending) {
         this.drawIconLabel('ui_star', `首通圣光净化【${heroCfg.name} 免费升星 ★+1】`, 72, by + 37, 14, '#67E8F9', 'left');
       } else {
-        b.drawLabel(`已净化通关 · 复刷奖 +${formatCompactNum(stg.clearBonus)}币 + 盲盒`, 72, by + 37, 14, '#8FD18E', 'left');
+        b.drawLabel(`已感化通关 · 复刷奖 +${formatCompactNum(stg.clearBonus)}币 + 奶盒`, 72, by + 37, 14, '#8FD18E', 'left');
       }
     } else {
       const firstTotal = stg.clearBonus + stg.firstBonus;
       const rewardLine = isFirstClearPending
-        ? `首通大奖 +${formatCompactNum(firstTotal)}币 + 盲盒`
-        : `通关奖励 +${formatCompactNum(stg.clearBonus)}币 + 盲盒`;
+        ? `首通大奖 +${formatCompactNum(firstTotal)}币 + 潘多拉奶盒`
+        : `通关奖励 +${formatCompactNum(stg.clearBonus)}币 + 潘多拉奶盒`;
       b.drawLabel(rewardLine, 72, by + 37, 14, isFirstClearPending ? '#FDE047' : '#8FD18E', 'left');
     }
 
@@ -4646,10 +4823,17 @@ export class GameApp {
       }
     }
 
-    // Tap anywhere in Diorama center -> Fun 360° celebratory backflip + coin/cheer popup!
+    // Tap anywhere in Diorama center -> Fun 360° celebratory backflip + peak abstract 《奶蛙学》 cheer popup!
     this.registerButton('btn_naiwa_diorama', 88, dy + 16, 274, Math.max(100, dh - 52), () => {
       this.lobbyFlipTimer = 0.68;
-      const cheers = ['呱！全军后空翻冲鸭！', '圣光奶蛙请求出战！', '无空气墙随便走位！', '呱呱暴富 +1 币！'];
+      const cheers = [
+        '我是奶蛙！我才是奶蛙！',
+        '今夜星光闪闪，金币进兜满满！',
+        '路边塞传单意外捡到 +1 币！',
+        '别笑了再笑空气墙都要裂了！',
+        '银胶带封不住本蛙后空翻！',
+        '82年黄桃罐头就位，请求开席！'
+      ];
       this.lobbyCheerText = cheers[Math.floor(this.animTime * 13) % cheers.length];
       this.save.coins += 1;
       this.persistSave();
@@ -4664,38 +4848,68 @@ export class GameApp {
       b.drawBitmapNumber(fn.text, fn.x, fn.y, 2.2, fn.r, fn.g, fn.b, a, 'center');
     }
 
-    // Bottom of open-air diorama: Celebratory Cheer Pill while flipping, otherwise 1-tap Meme Ultimate Switcher Pill!
+    // Bottom of open-air diorama: Celebratory Cheer Pill while flipping, otherwise Meme Ultimate Switcher + 10-Tier 「奶学功勋」!
     if (this.lobbyFlipTimer > 0) {
       b.drawNineSlice('ui_panel_dark', 105, dy + dh - 34, 240, 30, 6, 1.5, 1, 1, 1, 0.86);
       b.drawLabel(this.lobbyCheerText, 225, dy + dh - 19, 14, '#FDE047');
     } else {
       const curUlt = ULTIMATE_MEME_DEFS[this.save.selectedUltimate] ?? ULTIMATE_MEME_DEFS.laugh;
-      const pillW = 246;
-      const pillH = 32;
-      const pillX = Math.round((this.viewW - pillW) * 0.5);
       const pillY = dy + dh - 34;
-      const pUltPill = this.registerButton('btn_diorama_ult_picker', pillX, pillY, pillW, pillH, () => {
+      const pillH = 32;
+      const ultPillX = 20;
+      const ultPillW = 232;
+      const pUltPill = this.registerButton('btn_diorama_ult_picker', ultPillX, pillY, ultPillW, pillH, () => {
         this.closeAllLobbyModals();
         this.showUltModal = true;
       });
-      b.drawNineSlice('ui_btn_purple', pillX, pillY + (pUltPill ? 1 : 0), pillW, pillH, 6, 1.5);
+      b.drawNineSlice('ui_btn_purple', ultPillX, pillY + (pUltPill ? 1 : 0), ultPillW, pillH, 6, 1.5);
       this.drawIconLabel(
         'ui_star',
-        `大招：${curUlt.name} [切换]`,
-        225,
+        `大招：${curUlt.name}`,
+        ultPillX + ultPillW * 0.5,
         pillY + pillH * 0.5 + (pUltPill ? 1 : 0),
-        14,
+        13,
         '#FFF9DB'
       );
+
+      // Right Pill: 10-Tier 「奶学功勋」 Milestones with live claimable red badge!
+      const msClaimable = getClaimableMilestoneCount(this.save);
+      const msPillX = 260;
+      const msPillW = 170;
+      const pMsPill = this.registerButton('btn_diorama_milestones', msPillX, pillY, msPillW, pillH, () => {
+        this.closeAllLobbyModals();
+        this.showMilestoneModal = true;
+      });
+      b.drawNineSlice(
+        msClaimable > 0 ? 'ui_btn_gold' : 'ui_panel_cyan',
+        msPillX,
+        pillY + (pMsPill ? 1 : 0),
+        msPillW,
+        pillH,
+        6,
+        1.5
+      );
+      this.drawIconLabel(
+        'ui_trophy',
+        msClaimable > 0 ? `奶学功勋(${msClaimable})` : '奶学功勋',
+        msPillX + msPillW * 0.5,
+        pillY + pillH * 0.5 + (pMsPill ? 1 : 0),
+        14,
+        msClaimable > 0 ? '#181425' : '#FFF9DB'
+      );
+      if (msClaimable > 0) {
+        b.drawNineSlice('ui_btn_red', msPillX + msPillW - 18, pillY - 6, 22, 20, 6, 1.5);
+        b.drawLabel(`${msClaimable}`, msPillX + msPillW - 7, pillY + 4, 13, '#FFFFFF');
+      }
     }
 
     // Floating Side Quick-Supply Orbs inside Diorama Margins (68x68px easy thumb buttons!)
-    const orbMidY = dy + Math.round(dh * 0.52);
+    const orbMidY = dy + Math.round(dh * 0.45);
     const nowMs = Date.now();
     const freeSupply = getFreeSupplyPreview(this.save, nowMs);
     const patrol = computePatrolRewards(this.save, nowMs);
 
-    // Top-Left Orb: Patrol Chest (68x68px, pulsing when ready!)
+    // Top-Left Orb: Flowing Standee Patrol (68x68px, pulsing when ready!)
     const lx = 12;
     const patrolOrbY = orbMidY - 74;
     const patrolPulse = patrol.ready ? Math.sin(this.animTime * 7.5) * 2 : 0;
@@ -4713,14 +4927,14 @@ export class GameApp {
       2
     );
     b.drawSprite('eq_crate', lx + 34, patrolOrbY + 20, 24, 24);
-    b.drawLabel('巡逻收益', lx + 34, patrolOrbY + 42, 13, '#FFFFFF');
+    b.drawLabel('街头化缘', lx + 34, patrolOrbY + 42, 13, '#FFFFFF');
     b.drawLabel(`+${formatCompactNum(patrol.coins)}`, lx + 34, patrolOrbY + 57, 13, '#FDE047');
     if (patrol.crates > 0 || patrol.ready) {
       b.drawNineSlice('ui_btn_red', lx + 48, patrolOrbY - 4, 22, 22, 6, 1.5);
       b.drawLabel(patrol.crates > 0 ? `${Math.min(99, patrol.crates)}` : '!', lx + 59, patrolOrbY + 7, 13, '#FFFFFF');
     }
 
-    // Bottom-Left Orb: Free Supply (68x68px, anchored to unlockedStage clearBonus with 3 full charges per stage/3min!)
+    // Bottom-Left Orb: 82-Year Peach Can Supply (68x68px, anchored to unlockedStage clearBonus!)
     const freeOrbY = orbMidY + 6;
     const pFree = this.registerButton('btn_orb_free_supply', lx, freeOrbY, 68, 68, () => {
       void this.platform.requestRewardedAd('lobby_free_coins').then((ok) => {
@@ -4731,23 +4945,23 @@ export class GameApp {
           const nextPreview = getFreeSupplyPreview(this.save, Date.now());
           const extra =
             nextPreview.fullChargesLeft > 0
-              ? `（本关全额剩余 ${nextPreview.fullChargesLeft}/${FREE_SUPPLY_FULL_CHARGES}）`
-              : '（推新关或3分钟后回满全额）';
-          this.showToast(`免费补给到账 +${formatCompactNum(claimed.coins)} 金币${extra}`);
+              ? `（本关满糖剩余 ${nextPreview.fullChargesLeft}/${FREE_SUPPLY_FULL_CHARGES} 罐）`
+              : '（推新关或3分钟后补满糖水）';
+          this.showToast(`撬开82年黄桃罐头！军饷 +${formatCompactNum(claimed.coins)} 币${extra}`);
         }
       });
     });
     b.drawNineSlice(freeSupply.diminished ? 'ui_panel_card' : 'ui_btn_gold', lx, freeOrbY + (pFree ? 2 : 0), 68, 68, 6, 2);
     b.drawSprite('vfx_coin', lx + 34, freeOrbY + 19, 22, 22);
     const freeTextHex = freeSupply.diminished ? '#CBD5E1' : '#181425';
-    b.drawLabel('免费补给', lx + 34, freeOrbY + 41, 13, freeTextHex);
+    b.drawLabel('黄桃罐头', lx + 34, freeOrbY + 41, 13, freeTextHex);
     b.drawLabel(`+${formatCompactNum(freeSupply.coins)}`, lx + 34, freeOrbY + 57, 13, freeSupply.diminished ? '#FDE047' : '#181425');
     if (freeSupply.fullChargesLeft > 0) {
       b.drawNineSlice('ui_btn_green', lx + 46, freeOrbY - 4, 24, 20, 6, 1.5);
       b.drawLabel(`${freeSupply.fullChargesLeft}`, lx + 58, freeOrbY + 6, 13, '#FFF9DB');
     }
 
-    // Right Orb(s): Crates xN (when pendingCrates > 0) & Pre-run Airdrop (68x68px)
+    // Right Orb(s): Pandora Milk Crates xN (when pendingCrates > 0) & Pre-run Airdrop (68x68px)
     const rx = this.viewW - 12 - 68;
     const crates = this.save.armory.pendingCrates;
     if (crates > 0) {
@@ -4755,7 +4969,7 @@ export class GameApp {
       const cPulse = Math.sin(this.animTime * 7.5) * 2;
       const pCrateOrb = this.registerButton('btn_orb_crates', rx, crateOrbY, 68, 68, () => {
         this.lobbyTab = 'armory';
-        this.showToast('点击下方【开盲盒】抽取神装！');
+        this.showToast('点击下方【拆奶盒】合成神装！');
       });
       b.drawNineSlice(
         'ui_panel_cyan',
@@ -4767,7 +4981,7 @@ export class GameApp {
         2
       );
       b.drawSprite('eq_crate', rx + 34, crateOrbY + 23, 28, 28);
-      b.drawLabel(`盲盒×${crates}`, rx + 34, crateOrbY + 52, 13, '#FFFFFF');
+      b.drawLabel(`奶盒×${crates}`, rx + 34, crateOrbY + 52, 13, '#FFFFFF');
       b.drawNineSlice('ui_btn_red', rx + 48, crateOrbY - 4, 22, 22, 6, 1.5);
       b.drawLabel(`${Math.min(99, crates)}`, rx + 59, crateOrbY + 7, 13, '#FFFFFF');
 
@@ -4791,7 +5005,7 @@ export class GameApp {
     });
     b.drawNineSlice('ui_btn_gold', trialsX, ctaY + (pTrials ? 2 : 0), trialsW, ctaH, 6, 2);
     this.drawIconLabel('ui_trophy', '历练副本', trialsX + trialsW * 0.5, ctaY + 26, 18, '#181425');
-    b.drawLabel('淘金 · 魔王悬赏', trialsX + trialsW * 0.5, ctaY + 52, 13, '#181425');
+    b.drawLabel('矿洞 · 魔神试炼', trialsX + trialsW * 0.5, ctaY + 52, 13, '#181425');
 
     // Right Campaign CTA (x = 168, w = 268, h = 74, ui_btn_green)
     const ctaX = 168;
@@ -5169,7 +5383,7 @@ export class GameApp {
       2
     );
     if (hasFreeCrate) {
-      this.drawIconLabel('ui_crate', `开盲盒(${arm.pendingCrates})`, 91, actionY + 30, 16, '#FFFFFF');
+      this.drawIconLabel('ui_crate', `拆奶盒(${arm.pendingCrates})`, 91, actionY + 30, 16, '#FFFFFF');
     } else {
       this.drawIconLabel(
         'ui_anvil',
@@ -5443,13 +5657,13 @@ export class GameApp {
       );
     }
 
-    // 1b. v5.0 4-Channel Hero Filter Pills (全部 / 净化 / 金币 / 广告) right below Synergy Bar
+    // 1b. v5.1 Abstract 《奶蛙学》 4-Channel Hero Filter Pills right below Synergy Bar
     const filterY = deckTop + 132;
     const filterSpecs: readonly { id: 'all' | 'purify' | 'gold' | 'ad'; label: string }[] = [
-      { id: 'all', label: `全部(${ConfigRegistry.bundle.heroOrder.length})` },
-      { id: 'purify', label: '净化收编' },
-      { id: 'gold', label: '金币直购' },
-      { id: 'ad', label: '广告白嫖' }
+      { id: 'all', label: `全员编籍(${ConfigRegistry.bundle.heroOrder.length})` },
+      { id: 'purify', label: '灵魂感化' },
+      { id: 'gold', label: '奶国黑市' },
+      { id: 'ad', label: '路边传单' }
     ];
     const fw = 98;
     const fg = 4;
@@ -5533,12 +5747,13 @@ export class GameApp {
         this.drawIconLabel('ui_lock', '未获取', 228, ry + 24, 14, '#94A3B8', 'left');
       }
 
-      // Line 2: Faction mini-tag next to Role Tag (13px)
+      // Line 2: 4-Class Tag + Faction + Role Tag (13px)
+      const cMeta = HERO_CLASS_META[cfg.heroClass ?? 'striker'];
       if (isUnlocked) {
-        b.drawLabel(`[${fMeta.label}·${cfg.roleTag}]`, 94, ry + 52, 13, fMeta.colorHex, 'left');
+        b.drawLabel(`[${cMeta.label}·${fMeta.label}] ${cfg.roleTag}`, 94, ry + 52, 13, cMeta.colorHex, 'left');
       } else {
-        const shortSkill = cfg.desc.length > 9 ? `${cfg.desc.slice(0, 9)}…` : cfg.desc;
-        b.drawLabel(`[${fMeta.label}·${cfg.roleTag}] ${shortSkill}`, 94, ry + 52, 13, '#94A3B8', 'left');
+        const shortSkill = cfg.desc.length > 8 ? `${cfg.desc.slice(0, 8)}…` : cfg.desc;
+        b.drawLabel(`[${cMeta.label}·${fMeta.label}] ${shortSkill}`, 94, ry + 52, 13, cMeta.colorHex, 'left');
       }
 
       // Line 3: DPS & Deployment status when unlocked vs Multi-channel Unlock Requirement when locked!
@@ -5561,8 +5776,8 @@ export class GameApp {
         this.drawIconLabel(
           'ui_coin',
           goldChk?.reason === 'stage_locked'
-            ? `通第${reqStg}关开放 · ${formatCompactNum(cfg.unlockCost)}币购`
-            : `金币直购 · ${formatCompactNum(cfg.unlockCost)}币永久入队`,
+            ? `通第${reqStg}关开市集 · ${formatCompactNum(cfg.unlockCost)}币`
+            : `奶国市集招徕 · ${formatCompactNum(cfg.unlockCost)}币`,
           94,
           ry + 80,
           13,
@@ -5572,15 +5787,17 @@ export class GameApp {
       } else if (unlockMode === 'ad' && adProg) {
         this.drawIconLabel(
           'ui_play',
-          `看广告免费领 · 进度 ${adProg.watched}/${adProg.required}`,
+          adProg.stageLocked
+            ? `通第${adProg.reqStage}关开启同好传单 (${adProg.required}份)`
+            : `派发同好传单 · 进度 ${adProg.watched}/${adProg.required}`,
           94,
           ry + 80,
           13,
-          '#67E8F9',
+          adProg.stageLocked ? '#94A3B8' : '#67E8F9',
           'left'
         );
       } else {
-        this.drawIconLabel('ui_spark', `通关第 ${pStage} 关净化魔王解锁`, 94, ry + 80, 13, '#F472B6', 'left');
+        this.drawIconLabel('ui_spark', `通关第 ${pStage} 关感化魔王入籍`, 94, ry + 80, 13, '#F472B6', 'left');
       }
 
       // Unlocked Hero Lineup Toggle Button (78x46px at x = 228, y = ry + 29, 14px font)
@@ -5641,24 +5858,29 @@ export class GameApp {
               if (chk.ok && buyGoldHero(this.save, hid)) {
                 this.persistSave();
                 this.platform.playSfx('upgrade');
-                this.showToast(`金币招募成功！【${cfg.name}】永久加入编队！`);
+                this.showToast(`市集招徕成功！【${cfg.name}】永久入籍编队！`);
               } else if (chk.reason === 'stage_locked') {
-                this.showToast(`通关第 ${chk.reqStage} 关后即可用 ${formatCompactNum(chk.cost)} 金币直购【${cfg.name}】！`);
+                this.showToast(`通关第 ${chk.reqStage} 关后即可在奶国市集招徕【${cfg.name}】！`);
               } else {
-                this.showToast(`金币不足（需 ${formatCompactNum(chk.cost)} 币招募【${cfg.name}】）`);
+                this.showToast(`金币不足（需 ${formatCompactNum(chk.cost)} 币招徕【${cfg.name}】）`);
               }
               return;
             }
             if (unlockMode === 'ad') {
+              const curAd = getAdHeroProgress(this.save, hid);
+              if (curAd.stageLocked) {
+                this.showToast(`通关第 ${curAd.reqStage} 关后开放【${cfg.name}】同好传单派发！`);
+                return;
+              }
               void this.platform.requestRewardedAd('hero_unlock').then((ok) => {
                 if (!ok) return;
                 const res = recordAdHeroWatch(this.save, hid);
                 this.persistSave();
                 this.platform.playSfx('upgrade');
                 if (res.unlockedNow) {
-                  this.showToast(`免费解锁成功！【${cfg.name}】永久加入编队！`);
+                  this.showToast(`同好感召成功！【${cfg.name}】永久入籍编队！`);
                 } else {
-                  this.showToast(`【${cfg.name}】广告进度 +1（${res.watched}/${res.required}），进度永久保存！`);
+                  this.showToast(`【${cfg.name}】同好传单 +1（${res.watched}/${res.required}），进度永久保存！`);
                 }
               });
               return;
@@ -5692,7 +5914,7 @@ export class GameApp {
           const canGold = goldChk?.ok === true;
           b.drawNineSlice(canGold ? 'ui_btn_gold' : 'ui_btn_gray', btnX, btnY, btnW, btnH, 6, 2);
           b.drawLabel(
-            goldChk?.reason === 'stage_locked' ? `通第${cfg.unlockStageReq}关` : '金币招募',
+            goldChk?.reason === 'stage_locked' ? `通第${cfg.unlockStageReq}关` : '市集招徕',
             btnX + btnW * 0.5,
             btnY + 18,
             15,
@@ -5700,13 +5922,18 @@ export class GameApp {
           );
           this.drawIconLabel('ui_coin', formatCompactNum(cfg.unlockCost), btnX + btnW * 0.5, btnY + 40, 14, canGold ? '#181425' : '#FDE047');
         } else if (unlockMode === 'ad' && adProg) {
-          b.drawNineSlice('ui_btn_purple', btnX, btnY, btnW, btnH, 6, 2);
-          this.drawIconLabel('ui_play', '广告免费领', btnX + btnW * 0.5, btnY + 18, 13, '#FDE047');
-          b.drawLabel(`进度 ${adProg.watched}/${adProg.required}`, btnX + btnW * 0.5, btnY + 40, 14, '#FFFFFF');
+          b.drawNineSlice(adProg.stageLocked ? 'ui_btn_gray' : 'ui_btn_purple', btnX, btnY, btnW, btnH, 6, 2);
+          if (adProg.stageLocked) {
+            this.drawIconLabel('ui_lock', `通第${adProg.reqStage}关`, btnX + btnW * 0.5, btnY + 18, 13, '#CBD5E1');
+            b.drawLabel(`传单×${adProg.required}`, btnX + btnW * 0.5, btnY + 40, 13, '#94A3B8');
+          } else {
+            this.drawIconLabel('ui_play', '派发传单', btnX + btnW * 0.5, btnY + 18, 14, '#FDE047');
+            b.drawLabel(`${adProg.watched}/${adProg.required}份`, btnX + btnW * 0.5, btnY + 40, 14, '#FFFFFF');
+          }
         } else {
           b.drawNineSlice('ui_btn_gray', btnX, btnY, btnW, btnH, 6, 2);
           this.drawIconLabel('ui_lock', '未获取', btnX + btnW * 0.5, btnY + 18, 16, '#CBD5E1');
-          b.drawLabel(`第${pStage}关解锁`, btnX + btnW * 0.5, btnY + 40, 13, '#94A3B8');
+          b.drawLabel(`第${pStage}关感化`, btnX + btnW * 0.5, btnY + 40, 13, '#94A3B8');
         }
       } else if (isMaxStar) {
         b.drawNineSlice('ui_panel_cyan', btnX, btnY, btnW, btnH, 6, 2);
@@ -5947,11 +6174,11 @@ export class GameApp {
     b.drawNineSlice('ui_panel_dark', midX, rowY + 1, midW, 44, 6, 1.5, 1, 1, 1, 0.72);
     const bountyRem = bountyRemSec;
     const topMidText = isBounty
-      ? `魔王悬赏 · ${bountyRemSec}s`
+      ? `大笑魔神试炼 · ${bountyRemSec}s`
       : this.isGoldRushRun
-        ? '暴富淘金窟'
+        ? '黄金奶工矿洞'
         : w.boss.active
-          ? '魔王决战'
+          ? '真假奶蛙决战'
           : `第 ${w.stage.id} 关`;
     const topMidIcon = isBounty ? 'ui_skull' : this.isGoldRushRun ? 'ui_coin' : w.boss.active ? 'ui_skull' : 'ui_map';
     const topMidColor = isBounty
@@ -6016,11 +6243,13 @@ export class GameApp {
       const phasePrefix =
         w.boss.phaseArmorTimer > 0
           ? '霸体转阶·'
-          : w.bossPhase === 3
-            ? '阶段III 终焉·'
-            : w.bossPhase === 2
-              ? '阶段II 狂暴·'
-              : '阶段I·';
+          : w.bossPhase === 4
+            ? '阶段IV 魔神·'
+            : w.bossPhase === 3
+              ? '阶段III 终焉·'
+              : w.bossPhase === 2
+                ? '阶段II 狂暴·'
+                : '阶段I·';
       this.drawIconLabel(
         bossIcon,
         `${phasePrefix}${w.boss.name}`,
@@ -6029,25 +6258,27 @@ export class GameApp {
         16,
         w.boss.phaseArmorTimer > 0
           ? '#67E8F9'
-          : w.bossPhase === 3
-            ? '#FDE047'
-            : w.bossPhase === 2
-              ? '#F472B6'
-              : isDarkHero
-                ? '#FDE047'
-                : '#FFA8A8'
+          : w.bossPhase === 4
+            ? '#E879F9'
+            : w.bossPhase === 3
+              ? '#FDE047'
+              : w.bossPhase === 2
+                ? '#F472B6'
+                : isDarkHero
+                  ? '#FDE047'
+                  : '#FFA8A8'
       );
 
-      // 18px Thick Health Bar with Phase-Lock Gold Notches & Phase 1/2/3 Color Shifts!
+      // 18px Thick Health Bar with Phase-Lock Gold Notches & Phase 1/2/3/4 Color Shifts!
       const barX = bx + 12;
       const barY = by + 26;
       const barW = 370;
       const barH = 18;
       b.drawRect(barX, barY, barW, barH, 0.07, 0.06, 0.1, 0.95);
       const hpPct = Math.max(0, Math.min(1, w.boss.hp / Math.max(1, w.boss.maxHp)));
-      const fillR = w.boss.phaseArmorTimer > 0 ? 1.0 : w.bossPhase === 3 ? 1.0 : w.bossPhase === 2 ? 0.96 : isDarkHero ? 0.95 : 1.0;
-      const fillG = w.boss.phaseArmorTimer > 0 ? 0.82 : w.bossPhase === 3 ? 0.48 : w.bossPhase === 2 ? 0.22 : isDarkHero ? 0.18 : 0.32;
-      const fillB = w.boss.phaseArmorTimer > 0 ? 0.2 : w.bossPhase === 3 ? 0.14 : w.bossPhase === 2 ? 0.62 : isDarkHero ? 0.52 : 0.25;
+      const fillR = w.boss.phaseArmorTimer > 0 ? 1.0 : w.bossPhase === 4 ? 0.92 : w.bossPhase === 3 ? 1.0 : w.bossPhase === 2 ? 0.96 : isDarkHero ? 0.95 : 1.0;
+      const fillG = w.boss.phaseArmorTimer > 0 ? 0.82 : w.bossPhase === 4 ? 0.22 : w.bossPhase === 3 ? 0.48 : w.bossPhase === 2 ? 0.22 : isDarkHero ? 0.18 : 0.32;
+      const fillB = w.boss.phaseArmorTimer > 0 ? 0.2 : w.bossPhase === 4 ? 0.98 : w.bossPhase === 3 ? 0.14 : w.bossPhase === 2 ? 0.62 : isDarkHero ? 0.52 : 0.25;
       b.drawRect(
         barX + 2,
         barY + 2,
@@ -6058,13 +6289,22 @@ export class GameApp {
         fillB,
         1
       );
-      // Draw data-driven Phase-Lock Notch markers & Phase Pips (1/2/3) on Boss HP bar!
+      // Draw data-driven Phase-Lock Notch markers & Phase Pips (1/2/3/4) on Boss HP bar!
       const maxP = w.boss.maxPhases || 2;
       for (let pi = 0; pi < maxP; pi++) {
         const pipX = bx + 382 - (maxP - pi) * 14;
         const pipY = by + 9;
         const filled = pi < maxP - (w.bossPhase - 1);
-        b.drawRect(pipX, pipY, 10, 10, filled ? 1.0 : 0.25, filled ? (w.bossPhase === 3 ? 0.85 : 0.35) : 0.28, filled ? 0.25 : 0.36, 0.96);
+        b.drawRect(
+          pipX,
+          pipY,
+          10,
+          10,
+          filled ? 1.0 : 0.25,
+          filled ? (w.bossPhase === 4 ? 0.35 : w.bossPhase === 3 ? 0.85 : 0.35) : 0.28,
+          filled ? (w.bossPhase === 4 ? 0.98 : 0.25) : 0.36,
+          0.96
+        );
       }
       if (maxP >= 2) {
         const n1x = Math.round(barX + 2 + (barW - 4) * (bCfg.phase2HpPct || 0.58));
@@ -6073,6 +6313,10 @@ export class GameApp {
       if (maxP >= 3) {
         const n2x = Math.round(barX + 2 + (barW - 4) * (bCfg.phase3HpPct || 0.28));
         b.drawRect(n2x - 1, barY + 1, 3, barH - 2, 1.0, 0.92, 0.3, 0.95);
+      }
+      if (maxP >= 4) {
+        const n3x = Math.round(barX + 2 + (barW - 4) * (bCfg.phase4HpPct || 0.22));
+        b.drawRect(n3x - 1, barY + 1, 3, barH - 2, 0.94, 0.45, 1.0, 0.98);
       }
       b.drawLabel(
         w.boss.stunVulnerabilityTimer > 0
@@ -6125,21 +6369,26 @@ export class GameApp {
     b.drawNineSlice('ui_panel_dark', cx, cy, cw, ch, 6, 1.5, 1, 1, 1, coinAlpha * 0.85);
     this.drawIconLabel('ui_coin', formatCompactNum(w.runCoins), cx + cw * 0.5, cy + ch * 0.5, 15, '#FDE047', 'center', 17, coinAlpha);
 
-    // 4b. v4.9.3 Boss Phase-2 / Phase-3 Transformation Arcade Banner & Dynamic Mid-Stage Twist Banner!
+    // 4b. v5.1 Boss Phase-2 / Phase-3 / Phase-4 Transformation Arcade Banner & Dynamic Mid-Stage Twist Banner!
     if (w.bossPhaseBannerTimer > 0 && w.boss.active) {
       const alpha = Math.min(1, w.bossPhaseBannerTimer * 2.2);
       const bY = topSafeY + 184;
+      const isP4 = w.bossPhase === 4;
       const isP3 = w.bossPhase === 3;
-      b.drawRect(0, bY, this.viewW, 74, isP3 ? 0.34 : 0.26, 0.04, isP3 ? 0.08 : 0.22, 0.88 * alpha);
-      b.drawRect(0, bY, this.viewW, 4, 1.0, isP3 ? 0.82 : 0.32, isP3 ? 0.16 : 0.62, alpha);
-      b.drawRect(0, bY + 70, this.viewW, 4, 1.0, isP3 ? 0.82 : 0.32, isP3 ? 0.16 : 0.62, alpha);
+      b.drawRect(0, bY, this.viewW, 74, isP4 ? 0.28 : isP3 ? 0.34 : 0.26, 0.04, isP4 ? 0.36 : isP3 ? 0.08 : 0.22, 0.9 * alpha);
+      b.drawRect(0, bY, this.viewW, 4, 1.0, isP4 ? 0.38 : isP3 ? 0.82 : 0.32, isP4 ? 0.98 : isP3 ? 0.16 : 0.62, alpha);
+      b.drawRect(0, bY + 70, this.viewW, 4, 1.0, isP4 ? 0.38 : isP3 ? 0.82 : 0.32, isP4 ? 0.98 : isP3 ? 0.16 : 0.62, alpha);
       this.drawIconLabel(
         'ui_bolt',
-        isP3 ? `三阶段终焉暴走 · ${w.boss.name}` : `二阶段狂暴觉醒 · ${w.boss.name}`,
+        isP4
+          ? `四阶段·五重战神暴走 · ${w.boss.name}`
+          : isP3
+            ? `三阶段终焉暴走 · ${w.boss.name}`
+            : `二阶段狂暴觉醒 · ${w.boss.name}`,
         225,
         bY + 24,
         19,
-        '#FDE047',
+        isP4 ? '#F0ABFC' : '#FDE047',
         'center',
         20,
         alpha
@@ -6235,9 +6484,9 @@ export class GameApp {
     this.drawIconLabel(
       'ui_pause',
       this.isBountyRun
-        ? '战术暂停 · 魔王悬赏桩'
+        ? '战术暂停 · 大笑魔神试炼'
         : this.isGoldRushRun
-          ? '战术暂停 · 暴富淘金窟'
+          ? '战术暂停 · 黄金奶工矿洞'
           : `战术暂停 · 第 ${w.stage.id} 关`,
       225,
       py + 34,
@@ -6257,11 +6506,11 @@ export class GameApp {
     b.drawLabel('本局金币', px + pw - 74, py + 79, 14, '#FFF9DB');
     b.drawLabel(formatCompactNum(w.runCoins), px + pw - 74, py + 101, 16, '#FDE047');
 
-    // Acquired Roguelike Skills Section
+    // Acquired Naiwa Insight Skills Section
     const skY = py + 124;
     const skH = 188;
     b.drawNineSlice('ui_panel_card', px + 14, skY, pw - 28, skH, 6, 1.5);
-    this.drawIconLabel('ui_spark', '已获肉鸽技能组合', 225, skY + 18, 16, '#FDE047');
+    this.drawIconLabel('ui_spark', '已领悟奶学心得', 225, skY + 18, 16, '#FDE047');
 
     const pickedList: { id: RogueSkillId; count: number }[] = [];
     if (ext.pickedSkills) {
@@ -6272,8 +6521,8 @@ export class GameApp {
     }
 
     if (pickedList.length === 0) {
-      b.drawLabel('暂未选取肉鸽技能', 225, skY + 86, 15, '#C0CBDC');
-      b.drawLabel('击杀掉落蓝钻升级选卡!', 225, skY + 114, 15, '#67E8F9');
+      b.drawLabel('暂未领悟奶学心得', 225, skY + 86, 15, '#C0CBDC');
+      b.drawLabel('推进关卡节点触发三选一顿悟!', 225, skY + 114, 15, '#67E8F9');
     } else {
       const colW = 172;
       const cellH = 34;
@@ -6353,11 +6602,11 @@ export class GameApp {
     const panelY = Math.round((this.viewH - panelH) * 0.5);
     b.drawNineSlice('ui_panel_dark', 14, panelY, 422, panelH, 6, 2);
     b.drawNineSlice('ui_btn_gold', 65, panelY - 18, 320, 38, 6, 2);
-    const waveTag = this.world.supplyMilestonesClaimed <= 1 ? '中场战备补给' : '决战前终极补给';
-    this.drawIconLabel('ui_spark', `${waveTag} · 12流派三选一`, 225, panelY + 1, 18, '#181425');
+    const waveTag = this.world.supplyMilestonesClaimed <= 1 ? '中场顿悟·奶学心得' : '决战前灵光一闪';
+    this.drawIconLabel('ui_spark', `${waveTag} · 12流派三选一`, 225, panelY + 1, 17, '#181425');
     const hasComboOption = choices.some((sid) => getComboPartnerHint(sid, ext.pickedSkills) !== null);
     b.drawLabel(
-      hasComboOption ? '已为你锁定「超武进化」必出槽位，点击高亮卡直接合成！' : '攻/控/战三大流派分桶刷新，一选即质变！',
+      hasComboOption ? '已为你锁死「超武合体」槽位，不点高亮卡血亏！' : '世蛙会内部绝密教材 · 攻/控/战三桶随机顿悟！',
       225,
       panelY + 38,
       13,
@@ -6411,7 +6660,7 @@ export class GameApp {
 
     b.drawNineSlice('ui_panel_dark', px, py, pw, ph, 6, 2);
     b.drawNineSlice('ui_panel_cyan', px + 24, py - 18, pw - 48, 38, 6, 2);
-    this.drawIconLabel('ui_chest', '池塘挂机巡逻箱', 225, py + 1, 20, '#FFF9DB');
+    this.drawIconLabel('ui_chest', '流动立牌街头化缘箱', 225, py + 1, 19, '#FFF9DB');
 
     const pClose = this.registerButton('btn_patrol_close', px + pw - 36, py - 18, 44, 44, () => {
       this.showPatrolModal = false;
@@ -6421,10 +6670,10 @@ export class GameApp {
 
     const p = computePatrolRewards(this.save, Date.now());
     b.drawLabel(
-      `每分钟 +${formatCompactNum(p.coinsPerMin)} 币 · 每30分 +1 盲盒`,
+      `每分钟 +${formatCompactNum(p.coinsPerMin)} 币 · 每30分 +1 潘多拉奶盒`,
       225,
       py + 46,
-      15,
+      14,
       '#A5F3FC'
     );
 
@@ -6455,7 +6704,7 @@ export class GameApp {
     this.drawIconLabel('ui_coin', `${formatCompactNum(p.coins)} 金币`, leftCx, boxY + 102, 18, '#FDE047');
 
     b.drawSprite('eq_crate', rightCx, boxY + 60, 38, 38);
-    this.drawIconLabel('ui_crate', `${p.crates} 装备盲盒`, rightCx, boxY + 102, 18, '#67E8F9');
+    this.drawIconLabel('ui_crate', `${p.crates} 潘多拉奶盒`, rightCx, boxY + 102, 17, '#67E8F9');
 
     // Bottom Action Row (h = 58px, 17px font)
     const canClaim = p.coins > 0 || p.crates > 0;
@@ -6465,14 +6714,14 @@ export class GameApp {
 
     const pClaim = this.registerButton('btn_patrol_claim', px + 22, btnY, btnW, btnH, () => {
       if (!canClaim) {
-        this.showToast('奶蛙正在努力巡逻中，稍后再来收菜吧！');
+        this.showToast('奶蛙立牌正在街头巡游中，稍后再来领打赏吧！');
         return;
       }
       const got = claimPatrolRewards(this.save, Date.now(), 1);
       this.persistSave();
       this.platform.playSfx('upgrade');
       this.showToast(
-        `巡逻收菜成功：+${formatCompactNum(got.coins)}币${got.crates > 0 ? ` +${got.crates}盲盒` : ''}！`
+        `立牌巡游收益到账：+${formatCompactNum(got.coins)}币${got.crates > 0 ? ` +${got.crates}奶盒` : ''}！`
       );
       this.showPatrolModal = false;
     });
@@ -6481,7 +6730,7 @@ export class GameApp {
 
     const pDouble = this.registerButton('btn_patrol_double', px + pw - 22 - btnW, btnY, btnW, btnH, () => {
       if (!canClaim) {
-        this.showToast('暂无可领取巡逻收益，请稍候再来！');
+        this.showToast('暂无可领取立牌打赏，请稍候再来！');
         return;
       }
       void this.platform.requestRewardedAd('lobby_free_coins').then((ok) => {
@@ -6490,7 +6739,7 @@ export class GameApp {
           this.persistSave();
           this.platform.playSfx('upgrade');
           this.showToast(
-            `双倍巡逻收益到账：+${formatCompactNum(got.coins)}币${got.crates > 0 ? ` +${got.crates}盲盒` : ''}！`
+            `双倍巡游收益到账：+${formatCompactNum(got.coins)}币${got.crates > 0 ? ` +${got.crates}奶盒` : ''}！`
           );
           this.showPatrolModal = false;
         }
@@ -6540,25 +6789,25 @@ export class GameApp {
 
     const ch = Math.max(1, Math.min(MAX_CAMPAIGN_CHAPTER, Math.ceil(this.save.unlockedStage / 10)));
 
-    // Card 1 (h = 148px): 暴富淘金窟
+    // Card 1 (h = 148px): 黄金奶工矿洞
     const c1Y = py + 62;
     b.drawNineSlice('ui_panel_card', px + 16, c1Y, pw - 32, 148, 6, 2);
     b.drawSprite('vfx_coin', px + 44, c1Y + 28, 26, 26);
-    b.drawLabel(`暴富淘金窟（第${ch}阶金库）`, px + 62, c1Y + 28, 18, '#FDE047', 'left');
-    b.drawLabel('34秒狂刷四足财迷蛙 · 2.8倍金币 + 保底1~2装备盲盒', 225, c1Y + 62, 14, '#E2E8F0');
+    b.drawLabel(`黄金奶工矿洞（第${ch}阶矿脉）`, px + 62, c1Y + 28, 18, '#FDE047', 'left');
+    b.drawLabel('34秒横扫四足财迷蛙 · 2.8倍金币 + 保底1~2潘多拉奶盒', 225, c1Y + 62, 13, '#E2E8F0');
 
     const pGold = this.registerButton('btn_trial_gold_rush', 153, c1Y + 84, 144, 52, () => {
       this.showTrialsModal = false;
       this.startGoldRushBattle();
     });
     b.drawNineSlice('ui_btn_gold', 153, c1Y + 84 + (pGold ? 2 : 0), 144, 52, 6, 2);
-    this.drawIconLabel('ui_coin', '进入淘金', 225, c1Y + 110 + (pGold ? 2 : 0), 17, '#181425');
+    this.drawIconLabel('ui_coin', '下井采金', 225, c1Y + 110 + (pGold ? 2 : 0), 17, '#181425');
 
-    // Card 2 (h = 170px): 魔王悬赏桩
+    // Card 2 (h = 170px): 大笑魔神试炼
     const c2Y = py + 224;
     b.drawNineSlice('ui_panel_card', px + 16, c2Y, pw - 32, 170, 6, 2);
-    this.drawIconLabel('ui_skull', `魔王悬赏桩（LV.${ch} 阶魔神）`, 225, c2Y + 24, 18, '#F472B6');
-    b.drawLabel('45秒高难魔神弹幕战 · 冲段位每章独立领盲盒', 225, c2Y + 52, 14, '#E2E8F0');
+    this.drawIconLabel('ui_skull', `大笑魔神试炼（LV.${ch} 阶魔神）`, 225, c2Y + 24, 18, '#F472B6');
+    b.drawLabel('45秒高难魔神弹幕战 · 冲段位每章独立领潘多拉奶盒', 225, c2Y + 52, 13, '#E2E8F0');
 
     const bestDmg = this.save.bountyBestDamage || 0;
     let nextRankName = BOUNTY_RANK_TIERS[0]?.name ?? '青铜见习';
@@ -6583,7 +6832,99 @@ export class GameApp {
       this.startBountyBattle();
     });
     b.drawNineSlice('ui_btn_purple', 153, c2Y + 104 + (pBounty ? 2 : 0), 144, 52, 6, 2);
-    this.drawIconLabel('ui_skull', '挑战悬赏', 225, c2Y + 130 + (pBounty ? 2 : 0), 17, '#FFF9DB');
+    this.drawIconLabel('ui_skull', '挑战魔神', 225, c2Y + 130 + (pBounty ? 2 : 0), 17, '#FFF9DB');
+  }
+
+  private renderMilestoneModal(): void {
+    const b = this.batcher;
+    b.drawRect(0, 0, this.viewW, this.viewH, 0.03, 0.04, 0.09, 0.88);
+
+    const pw = 420;
+    const ph = 556;
+    const px = Math.round((this.viewW - pw) * 0.5);
+    const py = Math.round((this.viewH - ph) * 0.5);
+
+    this.registerButton('btn_milestone_backdrop', 0, 0, this.viewW, this.viewH, () => {
+      this.showMilestoneModal = false;
+    });
+    this.registerButton('btn_milestone_panel', px, py, pw, ph, () => {});
+
+    b.drawNineSlice('ui_panel_dark', px, py, pw, ph, 6, 2);
+    b.drawNineSlice('ui_panel_cyan', px + 14, py + 12, pw - 74, 44, 6, 2);
+    this.drawIconLabel('ui_trophy', '奶学功勋 · 十阶远征碑', px + 14 + (pw - 74) * 0.5, py + 34, 18, '#FFF9DB');
+
+    const pClose = this.registerButton('btn_milestone_close', px + pw - 54, py + 12, 44, 44, () => {
+      this.showMilestoneModal = false;
+    });
+    b.drawNineSlice('ui_btn_red', px + pw - 54, py + 12 + (pClose ? 2 : 0), 44, 44, 6, 1.5);
+    b.drawLabel('✕', px + pw - 32, py + 34 + (pClose ? 2 : 0), 18, '#FFFFFF');
+
+    const claimedCnt = (this.save.claimedMilestones || []).length;
+    b.drawLabel(
+      `当前进度：第 ${this.save.unlockedStage} 关  ·  已领功勋 ${claimedCnt}/${NAIWA_MILESTONES.length}`,
+      225,
+      py + 72,
+      14,
+      '#67E8F9'
+    );
+
+    // 2 columns x 5 rows = ALL 10 Milestones visible cleanly at once (zero scroll clutter, >= 13px fonts!)
+    const colW = 192;
+    const rowH = 86;
+    const gapX = 10;
+    const gapY = 8;
+    const startX = px + Math.round((pw - (colW * 2 + gapX)) * 0.5);
+    const startY = py + 88;
+
+    for (let i = 0; i < NAIWA_MILESTONES.length; i++) {
+      const m = NAIWA_MILESTONES[i];
+      const col = i % 2;
+      const row = Math.floor(i / 2);
+      const cx = startX + col * (colW + gapX);
+      const cy = startY + row * (rowH + gapY);
+
+      const reached = isMilestoneReached(this.save, m);
+      const claimed = (this.save.claimedMilestones || []).includes(m.id);
+      const canClaim = reached && !claimed;
+
+      b.drawNineSlice(canClaim ? 'ui_panel_cyan' : 'ui_panel_card', cx, cy, colW, rowH, 6, 1.5);
+      b.drawLabel(`S${m.reqClearStage}·${m.title}`, cx + 8, cy + 16, 13, claimed ? '#8FD18E' : '#FDE047', 'left');
+      b.drawLabel(`${m.rewardNote}`, cx + 8, cy + 37, 13, '#E2E8F0', 'left');
+
+      const btnX = cx + 10;
+      const btnY = cy + 51;
+      const btnW = colW - 20;
+      const btnH = 28;
+      const pMs = this.registerButton(`btn_claim_ms_${m.id}`, btnX, btnY, btnW, btnH, () => {
+        if (claimed) return;
+        if (!reached) {
+          this.showToast(`通关第 ${m.reqClearStage} 关获封【${m.citizenBadge}】即可领功勋！`);
+          return;
+        }
+        const res = claimNaiwaMilestone(this.save, m.id);
+        if (res.ok && res.def) {
+          this.persistSave();
+          this.platform.playSfx('upgrade');
+          this.showToast(`获封【${res.def.citizenBadge}】：${res.def.rewardNote}！`);
+        }
+      });
+      b.drawNineSlice(
+        canClaim ? 'ui_btn_gold' : claimed ? 'ui_btn_green' : 'ui_btn_gray',
+        btnX,
+        btnY + (pMs ? 1 : 0),
+        btnW,
+        btnH,
+        6,
+        1.5
+      );
+      b.drawLabel(
+        canClaim ? '领功勋+领证' : claimed ? `✓ ${m.citizenBadge}` : `通第 ${m.reqClearStage} 关解锁`,
+        btnX + btnW * 0.5,
+        btnY + 14 + (pMs ? 1 : 0),
+        13,
+        canClaim ? '#181425' : '#FFFFFF'
+      );
+    }
   }
 
   private renderUltPickerModal(): void {
@@ -6842,15 +7183,16 @@ export class GameApp {
       this.drawIconLabel('ui_crown', '队长', boxX + boxW - 50, boxY + 21, 13, '#181425');
     }
 
-    // Hero Name (22px #FDE047) & Rarity/Faction Badge (14px)
+    // Hero Name (22px #FDE047) & Class / Rarity / Faction Badge (14px)
+    const dClassMeta = HERO_CLASS_META[cfg.heroClass ?? 'striker'];
     b.drawLabel(cfg.name, 225, py + 262, 22, '#FDE047');
     this.drawIconLabel(
       fMeta.iconKey,
-      `${codex.rarity} · ${fMeta.fullName} · ${cfg.roleTag}`,
+      `[${dClassMeta.label}] ${codex.rarity} · ${fMeta.fullName} · ${cfg.roleTag}`,
       225,
       py + 286,
-      14,
-      fMeta.colorHex
+      13,
+      dClassMeta.colorHex
     );
 
     // Unlock Status / Source (14px)
@@ -6860,13 +7202,13 @@ export class GameApp {
     if (hid === 'basic') {
       this.drawIconLabel('ui_star', `初始解锁 · Lv.${lv}/${HERO_MAX_STAR}`, 225, py + 308, 14, '#8FD18E');
     } else if (isUnlocked) {
-      this.drawIconLabel('ui_star', `已解锁 · Lv.${lv}/${HERO_MAX_STAR}`, 225, py + 308, 14, '#4ADE80');
+      this.drawIconLabel('ui_star', `已入籍 · Lv.${lv}/${HERO_MAX_STAR}`, 225, py + 308, 14, '#4ADE80');
     } else if (dUnlockMode === 'gold') {
       this.drawIconLabel(
         'ui_coin',
         dGoldChk?.reason === 'stage_locked'
-          ? `通关第 ${cfg.unlockStageReq} 关开放 · ${formatCompactNum(cfg.unlockCost)} 金币直购`
-          : `金币直购解锁 · 需 ${formatCompactNum(cfg.unlockCost)} 金币`,
+          ? `通关第 ${cfg.unlockStageReq} 关开放奶国市集 · ${formatCompactNum(cfg.unlockCost)} 币`
+          : `奶国市集招徕 · 需 ${formatCompactNum(cfg.unlockCost)} 金币`,
         225,
         py + 308,
         14,
@@ -6875,14 +7217,16 @@ export class GameApp {
     } else if (dUnlockMode === 'ad' && dAdProg) {
       this.drawIconLabel(
         'ui_play',
-        `看广告免费永久领 · 当前进度 ${dAdProg.watched}/${dAdProg.required}`,
+        dAdProg.stageLocked
+          ? `通关第 ${dAdProg.reqStage} 关开放同好传单（共需 ${dAdProg.required} 份）`
+          : `派发世蛙会同好传单 · 进度 ${dAdProg.watched}/${dAdProg.required}`,
         225,
         py + 308,
         14,
-        '#67E8F9'
+        dAdProg.stageLocked ? '#94A3B8' : '#67E8F9'
       );
     } else {
-      this.drawIconLabel('ui_lock', `未获取 · 通关第 ${unlockStage} 关净化解锁`, 225, py + 308, 14, '#F472B6');
+      this.drawIconLabel('ui_lock', `未获取 · 通关第 ${unlockStage} 关感化入籍`, 225, py + 308, 14, '#F472B6');
     }
 
     // Complete Concrete Numeric Stats Panel (all >= 13px)
@@ -7012,9 +7356,9 @@ export class GameApp {
         if (canGold && buyGoldHero(this.save, hid)) {
           this.persistSave();
           this.platform.playSfx('upgrade');
-          this.showToast(`金币招募成功！【${cfg.name}】永久加入编队！`);
+          this.showToast(`市集招徕成功！【${cfg.name}】永久入籍编队！`);
         } else if (dGoldChk?.reason === 'stage_locked') {
-          this.showToast(`通关第 ${cfg.unlockStageReq} 关后即可用 ${formatCompactNum(cfg.unlockCost)} 金币直购！`);
+          this.showToast(`通关第 ${cfg.unlockStageReq} 关后即可在奶国市集招徕！`);
         } else {
           this.showToast(`金币不足（需 ${formatCompactNum(cfg.unlockCost)} 币）`);
         }
@@ -7023,8 +7367,8 @@ export class GameApp {
       this.drawIconLabel(
         'ui_coin',
         dGoldChk?.reason === 'stage_locked'
-          ? `通第 ${cfg.unlockStageReq} 关开放 · ${formatCompactNum(cfg.unlockCost)} 币招募`
-          : `立即招募 · ${formatCompactNum(cfg.unlockCost)} 金币`,
+          ? `通第 ${cfg.unlockStageReq} 关开放 · ${formatCompactNum(cfg.unlockCost)} 币招徕`
+          : `市集招徕 · ${formatCompactNum(cfg.unlockCost)} 金币`,
         225,
         btnY + 25 + (pGoldBuy ? 1 : 0),
         16,
@@ -7032,26 +7376,32 @@ export class GameApp {
       );
     } else if (dUnlockMode === 'ad' && dAdProg) {
       const pAdBuy = this.registerButton('btn_detail_ad_unlock', px + 18, btnY, pw - 36, btnH, () => {
+        if (dAdProg.stageLocked) {
+          this.showToast(`通关第 ${dAdProg.reqStage} 关后即可派发【${cfg.name}】同好传单！`);
+          return;
+        }
         void this.platform.requestRewardedAd('hero_unlock').then((ok) => {
           if (!ok) return;
           const res = recordAdHeroWatch(this.save, hid);
           this.persistSave();
           this.platform.playSfx('upgrade');
           if (res.unlockedNow) {
-            this.showToast(`免费解锁成功！【${cfg.name}】永久加入编队！`);
+            this.showToast(`同好感召成功！【${cfg.name}】永久入籍编队！`);
           } else {
-            this.showToast(`【${cfg.name}】广告进度 +1（${res.watched}/${res.required}）！`);
+            this.showToast(`【${cfg.name}】同好传单 +1（${res.watched}/${res.required}）！`);
           }
         });
       });
-      b.drawNineSlice('ui_btn_purple', px + 18, btnY + (pAdBuy ? 1 : 0), pw - 36, btnH, 6, 2);
+      b.drawNineSlice(dAdProg.stageLocked ? 'ui_btn_gray' : 'ui_btn_purple', px + 18, btnY + (pAdBuy ? 1 : 0), pw - 36, btnH, 6, 2);
       this.drawIconLabel(
-        'ui_play',
-        `看广告免费领（进度 ${dAdProg.watched}/${dAdProg.required}）`,
+        dAdProg.stageLocked ? 'ui_lock' : 'ui_play',
+        dAdProg.stageLocked
+          ? `通关第 ${dAdProg.reqStage} 关开启同好传单`
+          : `派发同好传单（进度 ${dAdProg.watched}/${dAdProg.required}）`,
         225,
         btnY + 25 + (pAdBuy ? 1 : 0),
         16,
-        '#FDE047'
+        dAdProg.stageLocked ? '#CBD5E1' : '#FDE047'
       );
     } else {
       const pLock = this.registerButton('btn_detail_locked', px + 18, btnY, pw - 36, btnH, () => {
@@ -7331,14 +7681,14 @@ export class GameApp {
     const cy = Math.round(this.viewH * 0.5) - 148;
     b.drawNineSlice('ui_panel_dark', 26, cy, 398, 296, 6, 2);
     b.drawNineSlice('ui_btn_red', 100, cy - 18, 250, 38, 6, 2);
-    this.drawIconLabel('ui_skull', '差一点就反杀了！', 225, cy + 1, 19, '#FFFFFF');
+    this.drawIconLabel('ui_skull', '差点就笑到最后了！', 225, cy + 1, 19, '#FFFFFF');
 
     const bossPct = w.boss.active ? Math.max(1, Math.round((w.boss.hp / w.boss.maxHp) * 100)) : 25;
     b.drawLabel(
-      w.boss.active ? `大魔王仅剩 ${bossPct}% 血量！` : '距离关底大魔王仅一步之遥！',
+      w.boss.active ? `大魔王就剩 ${bossPct}% 血还在嘴硬！` : '离关底大魔王就差临门一脚了！',
       225,
       cy + 52,
-      20,
+      19,
       '#FDE047'
     );
     b.drawBitmapNumber(`${Math.ceil(this.nearMissTimer)}S`, 225, cy + 108, 4.2, 1, 0.35, 0.35, 1);
@@ -7355,7 +7705,7 @@ export class GameApp {
             this.world.ultCharge = 100;
             this.screenMode = 'playing';
             this.platform.playSfx('upgrade');
-            this.showToast('满编复活 + 表情包大招已充满！');
+            this.showToast('仰卧起坐复活成功！表情包大招已充满！');
           }
         })
         .finally(() => {
@@ -7363,10 +7713,10 @@ export class GameApp {
         });
     });
     b.drawNineSlice('ui_btn_gold', 44, cy + 158 + (pRev ? 2 : 0), 362, 64, 6, 2);
-    this.drawIconLabel('ui_play', '满编复活 + 充满表情包大招', 225, cy + 190, 20, '#181425');
+    this.drawIconLabel('ui_play', '仰卧起坐满血复活 + 满格大招', 225, cy + 190, 19, '#181425');
 
     this.registerButton('btn_skip_revive', 125, cy + 236, 200, 44, () => this.settleRun(false));
-    b.drawLabel('放弃并结算战利品 ›', 225, cy + 258, 15, '#8B9BB4');
+    b.drawLabel('算了躺平领盒饭 ›', 225, cy + 258, 15, '#8B9BB4');
   }
 
   private renderPurificationCutscene(): void {
@@ -7383,10 +7733,10 @@ export class GameApp {
     // Top Ceremony Title Banner (>=16px)
     const bannerHeadline =
       t < 1.35
-        ? `圣光净化 · 正在驱散【${bossCfg.name}】`
+        ? `思想感化 · 把【${bossCfg.name}】拉回奶国！`
         : ps.wasNewUnlock
-          ? `圣光净化！解锁【${heroCfg.name}】`
-          : `圣光共鸣！【${heroCfg.name}】免费升至 ★Lv.${ps.newLevel}`;
+          ? `我是奶蛙！【${heroCfg.name}】当场入籍！`
+          : `捧腹共鸣！【${heroCfg.name}】原地顿悟升至 ★Lv.${ps.newLevel}`;
     b.drawNineSlice('ui_btn_gold', 22, this.topHudY + 24, 406, 42, 6, 2);
     this.drawIconLabel(t < 1.35 || ps.wasNewUnlock ? 'ui_spark' : 'ui_star', bannerHeadline, 225, this.topHudY + 45, 16, '#181425');
 
@@ -7543,7 +7893,7 @@ export class GameApp {
       b.drawNineSlice('ui_panel_dark', 22, cy, 406, panelH, 6, 2);
 
       b.drawNineSlice('ui_btn_purple', 85, cy - 18, 280, 38, 6, 2);
-      this.drawIconLabel('ui_trophy', '魔王悬赏结算！', 225, cy + 1, 22, '#FDE047');
+      this.drawIconLabel('ui_trophy', '大笑魔神试炼结算！', 225, cy + 1, 21, '#FDE047');
 
       const summary = this.lastBountySummary;
       const dmgLabel = `${formatCompactNum(this.lastBountyDamage)}${summary?.isNewRecord ? '  新纪录!' : ''}`;
@@ -7555,7 +7905,7 @@ export class GameApp {
       b.drawNineSlice('ui_panel_cyan', 58, cy + 68, 334, 32, 6, 1.5);
       this.drawIconLabel(
         'ui_crown',
-        newlyCount > 0 ? `段位【${rankName}】· 新解锁 ${newlyCount} 档首通奖!` : `达成悬赏段位【${rankName}】`,
+        newlyCount > 0 ? `段位【${rankName}】· 新解锁 ${newlyCount} 档首通奖!` : `达成试炼段位【${rankName}】`,
         225,
         cy + 84,
         14,
@@ -7565,20 +7915,20 @@ export class GameApp {
       // Stats Box
       const shownCoins = this.tripleClaimed ? this.lastSettleCoins * 3 : this.lastSettleCoins;
       b.drawNineSlice('ui_panel_card', 38, cy + 110, 374, 84, 6, 2);
-      b.drawLabel('悬赏金币', 100, cy + 132, 14, '#FDE047');
+      b.drawLabel('试炼金币', 100, cy + 132, 14, '#FDE047');
       b.drawLabel(`+${formatCompactNum(shownCoins)}`, 100, cy + 166, 20, '#FDE047');
 
-      b.drawLabel('装备盲盒', 225, cy + 132, 14, '#67E8F9');
+      b.drawLabel('潘多拉奶盒', 225, cy + 132, 14, '#67E8F9');
       b.drawLabel(`+${this.lastDroppedCrates}`, 225, cy + 166, 20, '#67E8F9');
 
-      b.drawLabel('肉鸽等级', 350, cy + 132, 14, '#A7F3D0');
+      b.drawLabel('奶学造诣', 350, cy + 132, 14, '#A7F3D0');
       b.drawLabel(`LV.${w.runLevel}`, 350, cy + 166, 20, '#A7F3D0');
 
       // Highlight newly unlocked milestone rewards OR distance to next rank
       if (summary && summary.newlyUnlockedTiers.length > 0) {
         this.drawIconLabel(
           'ui_spark',
-          `里程碑首达额外奖 +${formatCompactNum(summary.milestoneCoins)}币 · 共获 +${summary.totalCrates}盲盒!`,
+          `段位首达额外奖 +${formatCompactNum(summary.milestoneCoins)}币 · 共获 +${summary.totalCrates}奶盒!`,
           225,
           cy + 210,
           14,
@@ -7595,7 +7945,7 @@ export class GameApp {
           '#A5F3FC'
         );
       } else {
-        this.drawIconLabel('ui_star', '已制霸全悬赏段位！去奶蛙图鉴调羁绊继续冲榜！', 225, cy + 210, 14, '#FDE047');
+        this.drawIconLabel('ui_star', '已制霸全试炼段位！去奶蛙图鉴调羁绊继续冲榜！', 225, cy + 210, 14, '#FDE047');
       }
 
       // 3x Ad Multiplier CTA (re-entrancy protected!)
@@ -7612,7 +7962,7 @@ export class GameApp {
                 this.save.armory.pendingCrates += 1;
                 this.persistSave();
                 this.platform.playSfx('upgrade');
-                this.showToast(`三倍悬赏金币 (+${formatCompactNum(this.lastSettleCoins * 3)}) +1盲盒到账！`);
+                this.showToast(`三倍试炼金币 (+${formatCompactNum(this.lastSettleCoins * 3)}) +1奶盒到账！`);
               }
             })
             .finally(() => {
@@ -7622,11 +7972,11 @@ export class GameApp {
       }
       b.drawNineSlice(this.tripleClaimed ? 'ui_btn_gray' : 'ui_btn_gold', 38, cy + 230, 374, 60, 6, 2);
       if (this.tripleClaimed) {
-        b.drawLabel('✓ 已领三倍悬赏金币 + 额外盲盒', 225, cy + 260, 18, '#FFFFFF');
+        b.drawLabel('✓ 已领三倍试炼金币 + 额外奶盒', 225, cy + 260, 18, '#FFFFFF');
       } else {
         this.drawIconLabel(
           'ui_play',
-          `三倍领取 (+${formatCompactNum(this.lastSettleCoins * 3)}币 + 1盲盒)`,
+          `三倍领取 (+${formatCompactNum(this.lastSettleCoins * 3)}币 + 1奶盒)`,
           225,
           cy + 260,
           18,
@@ -7657,33 +8007,33 @@ export class GameApp {
 
     if (isGoldRush) {
       b.drawNineSlice('ui_btn_gold', 95, cy - 18, 260, 38, 6, 2);
-      this.drawIconLabel('ui_coin', '淘金大丰收！', 225, cy + 1, 22, '#181425');
+      this.drawIconLabel('ui_coin', '矿洞采金大丰收！', 225, cy + 1, 21, '#181425');
       b.drawLabel(
-        win ? '击破终极金库魔王！满载金币与双倍盲盒归来！' : '淘金满载而归！海量金币与保底盲盒已入库！',
+        win ? '击破终极金库魔王！满载金币与双倍奶盒归来！' : '矿洞采金满载而归！海量金币与保底奶盒已入库！',
         225,
         cy + 42,
-        15,
+        14,
         '#FFF9DB'
       );
-      this.drawIconLabel('ui_chest', `保底收获装备盲盒 +${this.lastDroppedCrates}（已存入兵工厂）`, 225, cy + 70, 14, '#4ADE80');
+      this.drawIconLabel('ui_chest', `保底收获潘多拉奶盒 +${this.lastDroppedCrates}（已存入兵工厂）`, 225, cy + 70, 14, '#4ADE80');
     } else {
       b.drawNineSlice(win ? 'ui_btn_green' : 'ui_btn_red', 105, cy - 18, 240, 38, 6, 2);
-      this.drawIconLabel(win ? 'ui_trophy' : 'ui_wule_frog', win ? '突击大捷！' : '无了！暂时撤退', 225, cy + 1, 22, '#FFFFFF');
+      this.drawIconLabel(win ? 'ui_trophy' : 'ui_wule_frog', win ? '大笑通关！' : '无了！当场躺平', 225, cy + 1, 22, '#FFFFFF');
 
       const bareName = w.stage.name.replace(/^第\d+关[·\s-]*/, '');
       b.drawLabel(
-        win ? `成功攻克 第${w.stage.id}关·${bareName}` : '无了！被反派暴揍了，回兵工厂合神装复仇！',
+        win ? `第${w.stage.id}关·${bareName} 已笑穿！反派怀疑蛙生！` : '无了！被打成表情包了，回兵工厂拆奶盒复仇！',
         225,
         cy + 42,
-        15,
+        14,
         '#FFF9DB'
       );
       if (this.lastDroppedCrates > 0) {
-        this.drawIconLabel('ui_chest', `掉落装备盲盒 +${this.lastDroppedCrates}（已存入兵工厂）`, 225, cy + 70, 14, '#4ADE80');
+        this.drawIconLabel('ui_chest', `掉落潘多拉奶盒 +${this.lastDroppedCrates}（已存入兵工厂）`, 225, cy + 70, 14, '#4ADE80');
       } else if (w.trialHeroUsed && !this.save.heroes[w.trialHeroUsed].unlocked) {
         const th = ConfigRegistry.bundle.heroes[w.trialHeroUsed].name;
         const pStg = HERO_PURIFY_STAGE[w.trialHeroUsed] ?? 2;
-        b.drawLabel(`本局试用的【${th}】通关第${pStg}关净化即可永久收编！`, 225, cy + 70, 14, '#FDE047');
+        b.drawLabel(`本局试用的【${th}】通关第${pStg}关感化即可永久入籍！`, 225, cy + 70, 14, '#FDE047');
       }
     }
 
@@ -7692,7 +8042,7 @@ export class GameApp {
     b.drawLabel('消灭怪物', 100, cy + 114, 14, '#C0CBDC');
     b.drawLabel(`${w.runKills}`, 100, cy + 148, 20, '#FFFFFF');
 
-    b.drawLabel('肉鸽等级', 225, cy + 114, 14, '#67E8F9');
+    b.drawLabel('奶学造诣', 225, cy + 114, 14, '#67E8F9');
     b.drawLabel(`LV.${w.runLevel}`, 225, cy + 148, 20, '#67E8F9');
 
     b.drawLabel('本局金币', 350, cy + 114, 14, '#FDE047');
@@ -7713,7 +8063,7 @@ export class GameApp {
               this.save.armory.pendingCrates += 1;
               this.persistSave();
               this.platform.playSfx('upgrade');
-              this.showToast(`三倍金币 (+${formatCompactNum(this.lastSettleCoins * 3)}) +1盲盒到账！`);
+              this.showToast(`三倍金币 (+${formatCompactNum(this.lastSettleCoins * 3)}) +1奶盒到账！`);
             }
           })
           .finally(() => {
@@ -7723,11 +8073,11 @@ export class GameApp {
     }
     b.drawNineSlice(this.tripleClaimed ? 'ui_btn_gray' : 'ui_btn_gold', 38, cy + 192, 374, 60, 6, 2);
     if (this.tripleClaimed) {
-      b.drawLabel('✓ 已领三倍金币 + 额外盲盒', 225, cy + 222, 18, '#FFFFFF');
+      b.drawLabel('✓ 已领三倍金币 + 额外奶盒', 225, cy + 222, 18, '#FFFFFF');
     } else {
       const tripleLabel = isGoldRush
-        ? `三倍金币收割 (+${formatCompactNum(this.lastSettleCoins * 3)}币 + 1盲盒)`
-        : `三倍领取 (+${formatCompactNum(this.lastSettleCoins * 3)}币 + 1盲盒)`;
+        ? `三倍金币收割 (+${formatCompactNum(this.lastSettleCoins * 3)}币 + 1奶盒)`
+        : `三倍领取 (+${formatCompactNum(this.lastSettleCoins * 3)}币 + 1奶盒)`;
       this.drawIconLabel('ui_play', tripleLabel, 225, cy + 222, isGoldRush ? 17 : 18, '#181425');
     }
 
@@ -7995,13 +8345,13 @@ export class GameApp {
 
     // Right: WARNING badge + Boss Name + Purification / Combat Callout
     const tx = cardX + 112;
-    const tagText = isDark ? 'WARNING · 黑化大魔王降临' : 'WARNING · 巨型首领来袭';
+    const tagText = isDark ? '世蛙会红头预警 · 真假奶蛙来袭' : '街头突发 · 抽象变异首领挡道';
     this.drawIconLabel(isDark ? 'ui_skull' : 'ui_bolt', tagText, tx, bandY + 24, 14, isDark ? '#FDE047' : '#FDA4AF', 'left', 16, alpha);
     b.drawLabel(bi.bossName, tx, bandY + 55, 20, '#FFFFFF', 'left', alpha);
     const subText =
       isDark && bi.purifyHeroName
-        ? `击败净化收编【${bi.purifyHeroName}】！`
-        : '全军集火 · 击溃首领赢取大奖！';
+        ? `打服当场感化入籍【${bi.purifyHeroName}】！`
+        : '全军集火 · 把它笑到原地散架！';
     b.drawLabel(subText, tx, bandY + 84, 14, isDark ? '#67E8F9' : '#FDE047', 'left', alpha);
   }
 
@@ -8014,7 +8364,7 @@ export class GameApp {
     this.drawAnimatedNaiwa('basic', 225, cy + 72, 1.0, 1.2, 0, 50, 0);
     this.drawAnimatedNaiwa('devil', 290, cy + 72, 1.0, 2.4, 0, 50, 0);
     this.flushPropGlows();
-    this.drawIconLabel('ui_play', '激励视频空投补给中...', 225, cy + 132, 18, '#FDE047');
+    this.drawIconLabel('ui_play', '世蛙会红头文件·街头狂塞意义不明传单中...', 225, cy + 132, 15, '#FDE047');
     b.drawLabel(`${this.adOverlay.remainSec.toFixed(1)} 秒后自动发放奖励`, 225, cy + 162, 15, '#8FD18E');
   }
 }
