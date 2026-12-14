@@ -565,17 +565,25 @@ export class PixelBatcher {
     colorHex = '#FFFFFF',
     align: 'center' | 'left' | 'right' = 'center',
     alpha = 1,
-    strokePx = 3
+    strokePx = 3,
+    maxWidth?: number
   ): void {
     if (!text) return;
     const entry = this.labelCache.getOrBake(text, fontPx, colorHex, strokePx);
-    const ox = align === 'center' ? -entry.w * 0.5 : align === 'right' ? -entry.w : 0;
-    const oy = -entry.h * 0.5;
+    let drawW = entry.w;
+    let drawH = entry.h;
+    if (maxWidth && maxWidth > 0 && drawW > maxWidth) {
+      const s = maxWidth / drawW;
+      drawW = maxWidth;
+      drawH = entry.h * Math.max(0.76, s);
+    }
+    const ox = align === 'center' ? -drawW * 0.5 : align === 'right' ? -drawW : 0;
+    const oy = -drawH * 0.5;
     this.pushRawQuad(
       x + ox, y + oy,
-      x + ox + entry.w, y + oy,
-      x + ox + entry.w, y + oy + entry.h,
-      x + ox, y + oy + entry.h,
+      x + ox + drawW, y + oy,
+      x + ox + drawW, y + oy + drawH,
+      x + ox, y + oy + drawH,
       entry.u0, entry.v0, entry.u1, entry.v1,
       1, 1, 1, alpha, 0, 1
     );

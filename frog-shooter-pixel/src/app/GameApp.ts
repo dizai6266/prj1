@@ -291,9 +291,9 @@ const STAGE_TIER_LABEL: Record<StageTier, string> = {
 };
 
 const HERO_MAX_STAR = MAX_HERO_LEVEL;
-const WARDROBE_CARD_H = 104;
-const WARDROBE_CARD_STRIDE = 112;
-const WARDROBE_DECK_HEADER_H = 180;
+const WARDROBE_CARD_H = 108;
+const WARDROBE_CARD_STRIDE = 114;
+const WARDROBE_DECK_HEADER_H = 194;
 
 const FACTION_TAG_META: Record<
   'basic' | 'arcane' | 'martial' | 'cyber' | 'omni',
@@ -691,6 +691,7 @@ export class GameApp {
   );
   private lobbyFireTimer = 0.22;
   private lobbyFlipTimer = 0;
+  private readonly lobbyHeroRecoil: number[] = [0, 0, 0, 0];
   private lobbyCheerText = '我是奶蛙！点我后空翻冲鸭！';
 
   // Armory 3x4 Workbench Drag-and-Drop State
@@ -1092,12 +1093,15 @@ export class GameApp {
     color: string,
     align: 'left' | 'center' | 'right' = 'center',
     iconSize = Math.max(16, fontPx + 2),
-    alpha = 1
+    alpha = 1,
+    maxWidth?: number
   ): void {
     const b = this.batcher;
     const gap = 4;
     const entry = b.labelCache.getOrBake(text, fontPx, color, 3);
-    const totalW = iconSize + gap + entry.w;
+    const availTextW = maxWidth && maxWidth > 0 ? Math.max(24, maxWidth - iconSize - gap) : undefined;
+    const fittedTextW = availTextW ? Math.min(entry.w, availTextW) : entry.w;
+    const totalW = iconSize + gap + fittedTextW;
     let startX = x;
     if (align === 'center') {
       startX = x - totalW * 0.5;
@@ -1105,7 +1109,7 @@ export class GameApp {
       startX = x - totalW;
     }
     this.drawPixelIcon(iconKey, startX + iconSize * 0.5, y, iconSize, 1, 1, 1, alpha);
-    b.drawLabel(text, startX + iconSize + gap, y, fontPx, color, 'left', alpha);
+    b.drawLabel(text, startX + iconSize + gap, y, fontPx, color, 'left', alpha, 3, availTextW);
   }
 
   private resolveBossSprite(bossId: BossId, frameBit: number): string {
@@ -2527,17 +2531,17 @@ export class GameApp {
 
   private getDioramaHeroList(): HeroId[] {
     const lineup = sanitizeLineup(this.save);
-    const unlocked = ConfigRegistry.bundle.heroOrder.filter((id) => this.save.heroes[id]?.unlocked);
-    const ordered: HeroId[] = [...lineup];
-    for (const id of unlocked) {
-      if (!ordered.includes(id)) ordered.push(id);
-    }
-    return ordered.length > 0 ? ordered : ['basic'];
+    return lineup.length > 0 ? lineup.slice(0, MAX_LINEUP_SLOTS) : ['basic'];
   }
 
   private updateLobbyDiorama(dt: number): void {
     if (this.lobbyFlipTimer > 0) {
       this.lobbyFlipTimer = Math.max(0, this.lobbyFlipTimer - dt);
+    }
+    for (let i = 0; i < this.lobbyHeroRecoil.length; i++) {
+      if (this.lobbyHeroRecoil[i] > 0) {
+        this.lobbyHeroRecoil[i] = Math.max(0, this.lobbyHeroRecoil[i] - dt * 4.8);
+      }
     }
     this.squadWalkPhase += dt * 7.2;
 
@@ -2566,12 +2570,14 @@ export class GameApp {
       const shooterIdx = Math.floor(this.animTime * 7) % heroList.length;
       const hid = heroList[shooterIdx] ?? 'basic';
       const pos = this.getDioramaHeroPos(shooterIdx, heroList.length, centerGroundY);
-      const swayX = Math.sin(this.animTime * 2.1) * 14;
+      if (shooterIdx < this.lobbyHeroRecoil.length) {
+        this.lobbyHeroRecoil[shooterIdx] = 0.85;
+      }
 
       for (const lb of this.lobbyBullets) {
         if (!lb.active) {
           lb.active = true;
-          lb.x = pos.x + swayX;
+          lb.x = pos.x;
           lb.y = pos.y - 24;
           lb.vy = -340;
           lb.kind = hid;
@@ -3326,10 +3332,10 @@ export class GameApp {
       const dc = Math.max(1, b.drawCallsThisFrame || 1);
       const ty =
         this.screenMode === 'lobby'
-          ? this.topHudY + 48
+          ? this.getLobbyLayout().navY - 28
           : this.viewH - this.bottomPad - 36;
-      b.drawNineSlice('ui_panel_dark', 12, ty, 172, 26, 6, 1.5, 1, 1, 1, 0.78);
-      b.drawLabel(`${this.fps}FPS · ${dc}DC · ${this.currentDpr.toFixed(1)}x`, 98, ty + 13, 13, '#67E8F9');
+      b.drawNineSlice('ui_panel_dark', 12, ty, 172, 24, 6, 1.5, 1, 1, 1, 0.78);
+      b.drawLabel(`${this.fps}FPS · ${dc}DC · ${this.currentDpr.toFixed(1)}x`, 98, ty + 12, 13, '#67E8F9', 'center', 1, 3, 158);
     }
 
     // 5. Simulated Rewarded Ad Overlay & Cinematic Boss Entrance Intro (100% WebGL)
@@ -3353,18 +3359,18 @@ export class GameApp {
       const hasTopCombatBar = this.world.boss.active || this.isBountyRun || this.world.isBountyMode;
       const toastFont = this.toast.text.length > 22 ? 14 : 15;
       if (inCombat) {
-        // Coin pill is fixed at topHudY + (hasTopCombatBar ? 122 : 66) with h = 32 (bottom = 154 or 98).
-        // Place compact battle toast cleanly below with 10px breathing room -> zero overlap & zero HUD jitter!
-        const toastY = this.topHudY + (hasTopCombatBar ? 164 : 108);
+        // Coin pill is fixed at topHudY + (hasTopCombatBar ? 140 : 66) with h = 32 (bottom = 172 or 98).
+        // Place compact battle toast cleanly below with 8px breathing room -> zero overlap & zero HUD jitter!
+        const toastY = this.topHudY + (hasTopCombatBar ? 178 : 108);
         const toastH = 34;
         const estW = Math.min(416, Math.max(192, Math.round(this.toast.text.length * (toastFont * 0.96) + 38)));
         const toastX = Math.round((this.viewW - estW) * 0.5);
         b.drawNineSlice('ui_panel_dark', toastX, toastY, estW, toastH, 6, 1.5, 1, 1, 1, alpha * 0.88);
-        b.drawLabel(this.toast.text, 225, toastY + toastH * 0.5, toastFont, '#FDE047', 'center', alpha);
+        b.drawLabel(this.toast.text, 225, toastY + toastH * 0.5, toastFont, '#FDE047', 'center', alpha, 3, estW - 20);
       } else {
         const toastY = this.topHudY + 54;
         b.drawNineSlice('ui_panel_dark', 14, toastY, 422, 40, 6, 2, 1, 1, 1, alpha * 0.94);
-        b.drawLabel(this.toast.text, 225, toastY + 20, this.toast.text.length > 24 ? 14 : 16, '#FDE047', 'center', alpha);
+        b.drawLabel(this.toast.text, 225, toastY + 20, this.toast.text.length > 24 ? 14 : 16, '#FDE047', 'center', alpha, 3, 400);
       }
     }
 
@@ -4843,8 +4849,9 @@ export class GameApp {
       const t = this.animTime * 3.0;
       const hx = ROAD_CENTER + Math.sin(t) * 95;
       const hy = sqY - 35 + Math.sin(t * 2) * 42;
-      b.drawNineSlice('ui_panel_dark', 16, sqY + 42, 418, 36, 6, 1.5, 1, 1, 1, 0.9);
-      this.drawIconLabel('ui_spark', '新手第1步：按住全屏任意方向走位（无空气墙！）', 225, sqY + 60, 14, '#FDE047');
+      const guideY = Math.min(this.viewH - this.bottomPad - 46, sqY + 42);
+      b.drawNineSlice('ui_panel_dark', 16, guideY, 418, 36, 6, 1.5, 1, 1, 1, 0.9);
+      this.drawIconLabel('ui_spark', '新手第1步：按住全屏任意方向走位（无空气墙！）', 225, guideY + 18, 14, '#FDE047', 'center', 16, 1, 398);
       b.drawSprite('ui_hand', hx + 8, hy + 10, 30, 32);
     }
 
@@ -4884,7 +4891,7 @@ export class GameApp {
       const mysPanel = this.resolveSprite('gate_mystery', 'ui_btn_purple');
       b.drawNineSlice(mysPanel, x, top, w, h, 6, 2, 1, 1, 1, 1, flash);
       const pulseAlpha = 0.82 + 0.18 * Math.sin(this.animTime * 9);
-      b.drawLabel('??? 潘多拉奶门', x + w * 0.5, cy - 9, 18, '#FDE047', 'center', pulseAlpha);
+      b.drawLabel('??? 潘多拉奶门', x + w * 0.5, cy - 9, 18, '#FDE047', 'center', pulseAlpha, 3, w - 12);
 
       const totalDots = 3;
       const stepsLeft = Math.max(0, Math.min(totalDots, g.mysteryStepsLeft ?? totalDots));
@@ -4975,16 +4982,19 @@ export class GameApp {
             : 'hero_basic_0';
         const fr = b.getFrame(spKey);
         if (fr) {
-          b.drawSprite(spKey, x + 28, isMaxed ? cy - 3 : cy + 4, fr.w * 0.72, fr.h * 0.72);
+          const hSc = w < 145 ? 0.58 : 0.72;
+          b.drawSprite(spKey, x + (w < 145 ? 24 : 28), isMaxed ? cy - 3 : cy + 4, fr.w * hSc, fr.h * hSc);
         }
         const hName = ConfigRegistry.bundle.heroes[g.heroType]?.name ?? '百变蛙';
+        const hTextX = x + (w < 145 ? 46 : 52);
+        const hMaxW = Math.max(44, w - (w < 145 ? 52 : 58));
         if (isPromote) {
           const pct = Math.max(25, Math.round(g.value || 40));
-          b.drawLabel(`觉醒晋升${pct}%`, x + 52, isMaxed ? cy - 16 : cy - 11, 13, '#FDE047', 'left');
-          b.drawLabel(hName, x + 52, isMaxed ? cy + 2 : cy + 10, 15, '#FFF9DB', 'left');
+          b.drawLabel(`觉醒晋升${pct}%`, hTextX, isMaxed ? cy - 16 : cy - 11, 13, '#FDE047', 'left', 1, 3, hMaxW);
+          b.drawLabel(hName, hTextX, isMaxed ? cy + 2 : cy + 10, 15, '#FFF9DB', 'left', 1, 3, hMaxW);
         } else {
-          b.drawLabel('召唤助战', x + 54, isMaxed ? cy - 16 : cy - 10, 13, isMaxed ? '#FDE047' : '#FFF9DB', 'left');
-          b.drawLabel(hName, x + 54, isMaxed ? cy + 2 : cy + 11, 15, isMaxed ? '#FFF9DB' : '#FDE047', 'left');
+          b.drawLabel('召唤助战', hTextX, isMaxed ? cy - 16 : cy - 10, 13, isMaxed ? '#FDE047' : '#FFF9DB', 'left', 1, 3, hMaxW);
+          b.drawLabel(hName, hTextX, isMaxed ? cy + 2 : cy + 11, 15, isMaxed ? '#FFF9DB' : '#FDE047', 'left', 1, 3, hMaxW);
         }
       } else {
         const sign = g.value > 0 ? '+' : '';
@@ -5044,14 +5054,14 @@ export class GameApp {
           b.drawLabel('魔王破甲', x + w * 0.5, titleY, 14, '#FDE047', 'center');
           b.drawBitmapNumber(`+${valText}%`, x + w * 0.5, numY, isMaxed ? 2.05 : 2.15, 1, 0.88, 0.42, 1, 'center');
         } else if (g.kind === 'frenzy') {
-          b.drawLabel(isMaxed ? '无损狂暴终伤' : '狂暴终伤(-20%蛙)', x + w * 0.5, titleY, 13, isMaxed ? '#FDE047' : '#FCA5A5', 'center');
+          b.drawLabel(isMaxed ? '无损狂暴终伤' : '狂暴终伤(-20%蛙)', x + w * 0.5, titleY, 13, isMaxed ? '#FDE047' : '#FCA5A5', 'center', 1, 3, w - 12);
           b.drawBitmapNumber(`+${valText}%`, x + w * 0.5, numY, isMaxed ? 2.05 : 2.15, 1, isMaxed ? 0.95 : 0.78, isMaxed ? 0.42 : 0.78, 1, 'center');
         }
       }
 
       if (isMaxed && (g.lockHp ?? 0) <= 0) {
         b.drawRect(x + 10, top + h - 19, w - 20, 14, 0.05, 0.14, 0.22, 0.78);
-        b.drawLabel('★MAX 满级穿透', x + w * 0.5, top + h - 12, 13, pulse > 0.45 ? '#FDE047' : '#67E8F9', 'center');
+        b.drawLabel('★MAX 满级穿透', x + w * 0.5, top + h - 12, 13, pulse > 0.45 ? '#FDE047' : '#67E8F9', 'center', 1, 3, w - 22);
       } else if (g.shootable && (g.lockHp ?? 0) <= 0) {
         const bx = x + 14;
         const bw = w - 28;
@@ -5074,7 +5084,7 @@ export class GameApp {
       const barY = top - 22;
       b.drawNineSlice('ui_panel_dark', x + 2, barY, w - 4, 22, 6, 1.5);
       b.drawRect(x + 6, barY + 4, (w - 12) * lockPct, 14, 0.95, 0.62, 0.14, 0.92);
-      this.drawIconLabel('ui_lock', `击碎铁锁 ${formatCompactNum(Math.ceil(lockHp))}`, x + w * 0.5, barY + 11, 14, '#FFF9DB');
+      this.drawIconLabel('ui_lock', `击碎铁锁 ${formatCompactNum(Math.ceil(lockHp))}`, x + w * 0.5, barY + 11, 13, '#FFF9DB', 'center', 14, 1, w - 12);
     }
   }
 
@@ -5099,19 +5109,20 @@ export class GameApp {
     // Middle-Left Coin Pill & Combat Power Pill (expands cleanly on native Android APK where capsule is hidden!)
     const hasCapsule = (this.platform.getViewportMetrics().capsuleRect?.width ?? 0) > 0;
     const rightLimit = hasCapsule ? Math.min(this.viewW - 108, this.capsuleLeftX) : this.viewW - 10;
-    const availW = Math.max(220, rightLimit - 68);
+    const availW = Math.max(180, rightLimit - 68);
     const coinW = Math.floor((availW - 6) * 0.49);
     const pwrW = availW - 6 - coinW;
+    const pillFont = coinW < 110 ? 14 : 16;
 
-    // Coin Pill (16px crisp gold text + ui_coin pixel icon)
+    // Coin Pill (crisp gold text + ui_coin pixel icon)
     b.drawNineSlice('ui_panel_dark', 68, y, coinW, h, 6, 2);
-    this.drawIconLabel('ui_coin', formatCompactNum(this.save.coins), 68 + coinW * 0.5, y + 22, 16, '#FDE047');
+    this.drawIconLabel('ui_coin', formatCompactNum(this.save.coins), 68 + coinW * 0.5, y + 22, pillFont, '#FDE047', 'center', pillFont + 2, 1, coinW - 12);
 
-    // Combat Power Pill (16px crisp cyan text + ui_bolt pixel icon)
+    // Combat Power Pill (crisp cyan text + ui_bolt pixel icon)
     const pwrX = 68 + coinW + 6;
     const power = calcCombatPower(this.save);
     b.drawNineSlice('ui_panel_dark', pwrX, y, pwrW, h, 6, 2);
-    this.drawIconLabel('ui_bolt', formatCompactNum(power), pwrX + pwrW * 0.5, y + 22, 16, '#67E8F9');
+    this.drawIconLabel('ui_bolt', formatCompactNum(power), pwrX + pwrW * 0.5, y + 22, pillFont, '#67E8F9', 'center', pillFont + 2, 1, pwrW - 12);
 
     // Simulated Mini-Game Capsule indicator ONLY on Web preview (hidden on native Android APK!)
     if (this.platform.platformId === 'web' && hasCapsule) {
@@ -5217,7 +5228,7 @@ export class GameApp {
       }
     }
 
-    // Step 4 Tutorial Pointer on Armory tab when returning to Battle Tab with unmerged crates!
+    // Step 4 Tutorial Pointer cleanly ABOVE the Battle CTA row (zero overlap with CTA buttons!)
     if (
       this.lobbyTab === 'battle' &&
       !this.save.tutorial.mergedFirstGear &&
@@ -5225,9 +5236,12 @@ export class GameApp {
       armoryCount > 0
     ) {
       const armTabCenterX = startX + 1 * (tabW + gap) + tabW * 0.5;
-      const bob = Math.sin(this.animTime * 8) * 5;
-      b.drawNineSlice('ui_btn_gold', armTabCenterX - 96, navY - 46 + bob, 192, 34, 6, 1.5);
-      this.drawIconLabel('ui_anvil', '点此拆潘多拉奶盒合神装', armTabCenterX, navY - 29 + bob, 14, '#181425');
+      const bob = Math.sin(this.animTime * 8) * 4;
+      const tipW = 212;
+      const tipX = Math.max(12, armTabCenterX - tipW * 0.5);
+      const tipY = lay.ctaY - 42 + bob;
+      b.drawNineSlice('ui_btn_gold', tipX, tipY, tipW, 34, 6, 1.5);
+      this.drawIconLabel('ui_anvil', '去【兵工厂】拆奶盒合神装!', tipX + tipW * 0.5, tipY + 17, 14, '#181425', 'center', 16, 1, tipW - 14);
     }
   }
 
@@ -5271,14 +5285,14 @@ export class GameApp {
     });
     b.drawNineSlice('ui_panel_card', 76, cy + 4 + (pStageSel ? 1 : 0), 298, 56, 6, 1.5, 1, 1, 1, 0.72);
     const bareName = stg.name.replace(/^第\d+关[·\s-]*/, '');
-    const bannerLabel = `第 ${this.save.selectedStage} 关 · ${bareName} · 选关`;
-    const titleFont = bannerLabel.length > 15 ? 16 : 18;
-    this.drawIconLabel('ui_map', bannerLabel, 225, cy + 21 + (pStageSel ? 1 : 0), titleFont, '#FFF9DB');
+    const bannerLabel = `第${this.save.selectedStage}关 · ${bareName}`;
+    const titleFont = bannerLabel.length > 12 ? 14 : 16;
+    this.drawIconLabel('ui_map', bannerLabel, 225, cy + 21 + (pStageSel ? 1 : 0), titleFont, '#FFF9DB', 'center', titleFont + 2, 1, 276);
 
     const tierText = STAGE_TIER_LABEL[stg.tierTag] ?? '挑战';
     const pwrColor =
       power >= stg.recPower ? '#4ADE80' : power >= stg.recPower * 0.78 ? '#FB923C' : '#FF6B6B';
-    b.drawLabel(`[${tierText}] 推荐战力 ${formatCompactNum(stg.recPower)}`, 225, cy + 46 + (pStageSel ? 1 : 0), 14, pwrColor);
+    b.drawLabel(`[${tierText}] 推荐战力 ${formatCompactNum(stg.recPower)}`, 225, cy + 46 + (pStageSel ? 1 : 0), 14, pwrColor, 'center', 1, 3, 280);
 
     // 2. Boss & Holy Purification Preview Banner (h = 52px)
     const by = lay.bannerY;
@@ -5360,19 +5374,19 @@ export class GameApp {
       }
     }
 
-    // Deployed 4-Slot Lineup First + Captain Golden Crown Sparkle (skipped on basic hero!)
-    const swayX = Math.sin(this.animTime * 1.45) * 10;
-    const swayVelX = Math.cos(this.animTime * 1.45) * 14.5;
+    // Deployed 4-Slot Lineup standing proudly in formation with crisp per-hero gait + live firing recoil (zero sluggish sideways crawl!)
     const flipPct = this.lobbyFlipTimer > 0 ? this.lobbyFlipTimer / 0.68 : 0;
 
-    let capPosX = 225 + swayX;
+    let capPosX = 225;
     let capHeadTopY = centerGroundY - 46;
+    const baseShowScale = heroList.length > 3 ? 1.12 : 1.22;
     for (let i = 0; i < heroList.length; i++) {
       const hid = heroList[i];
       const pos = this.getDioramaHeroPos(i, heroList.length, centerGroundY);
-      const hTop = this.drawAnimatedNaiwa(hid, pos.x + swayX, pos.y, 1.22, i * 0.85, 0, swayVelX, 0, flipPct);
+      const hRecoil = this.lobbyHeroRecoil[i] ?? 0;
+      const hTop = this.drawAnimatedNaiwa(hid, pos.x, pos.y, baseShowScale, i * 0.95, hRecoil, 0, 0, flipPct);
       if (i === 0) {
-        capPosX = pos.x + swayX;
+        capPosX = pos.x;
         capHeadTopY = hTop;
         if (hid !== 'basic') {
           const cPulse = 0.8 + 0.2 * Math.sin(this.animTime * 6.5);
@@ -5470,7 +5484,7 @@ export class GameApp {
       );
       this.drawIconLabel(
         'ui_trophy',
-        msClaimable > 0 ? `奶学功勋(${msClaimable})` : '奶学功勋',
+        '奶学功勋',
         msPillX + msPillW * 0.5,
         pillY + pillH * 0.5 + (pMsPill ? 1 : 0),
         14,
@@ -5506,8 +5520,8 @@ export class GameApp {
       2
     );
     b.drawSprite('eq_crate', lx + 34, patrolOrbY + 20, 24, 24);
-    b.drawLabel('街头化缘', lx + 34, patrolOrbY + 42, 13, '#FFFFFF');
-    b.drawLabel(`+${formatCompactNum(patrol.coins)}`, lx + 34, patrolOrbY + 57, 13, '#FDE047');
+    b.drawLabel('街头化缘', lx + 34, patrolOrbY + 42, 13, '#FFFFFF', 'center', 1, 3, 60);
+    b.drawLabel(`+${formatCompactNum(patrol.coins)}`, lx + 34, patrolOrbY + 57, 13, '#FDE047', 'center', 1, 3, 60);
     if (patrol.crates > 0 || patrol.ready) {
       b.drawNineSlice('ui_btn_red', lx + 48, patrolOrbY - 4, 22, 22, 6, 1.5);
       b.drawLabel(patrol.crates > 0 ? `${Math.min(99, patrol.crates)}` : '!', lx + 59, patrolOrbY + 7, 13, '#FFFFFF');
@@ -5533,8 +5547,8 @@ export class GameApp {
     b.drawNineSlice(freeSupply.diminished ? 'ui_panel_card' : 'ui_btn_gold', lx, freeOrbY + (pFree ? 2 : 0), 68, 68, 6, 2);
     b.drawSprite('vfx_coin', lx + 34, freeOrbY + 19, 22, 22);
     const freeTextHex = freeSupply.diminished ? '#CBD5E1' : '#181425';
-    b.drawLabel('黄桃罐头', lx + 34, freeOrbY + 41, 13, freeTextHex);
-    b.drawLabel(`+${formatCompactNum(freeSupply.coins)}`, lx + 34, freeOrbY + 57, 13, freeSupply.diminished ? '#FDE047' : '#181425');
+    b.drawLabel('黄桃罐头', lx + 34, freeOrbY + 41, 13, freeTextHex, 'center', 1, 3, 60);
+    b.drawLabel(`+${formatCompactNum(freeSupply.coins)}`, lx + 34, freeOrbY + 57, 13, freeSupply.diminished ? '#FDE047' : '#181425', 'center', 1, 3, 60);
     if (freeSupply.fullChargesLeft > 0) {
       b.drawNineSlice('ui_btn_green', lx + 46, freeOrbY - 4, 24, 20, 6, 1.5);
       b.drawLabel(`${freeSupply.fullChargesLeft}`, lx + 58, freeOrbY + 6, 13, '#FFF9DB');
@@ -5560,7 +5574,7 @@ export class GameApp {
         2
       );
       b.drawSprite('eq_crate', rx + 34, crateOrbY + 23, 28, 28);
-      b.drawLabel(`奶盒×${crates}`, rx + 34, crateOrbY + 52, 13, '#FFFFFF');
+      b.drawLabel(`奶盒×${Math.min(99, crates)}`, rx + 34, crateOrbY + 52, 13, '#FFFFFF', 'center', 1, 3, 60);
       b.drawNineSlice('ui_btn_red', rx + 48, crateOrbY - 4, 22, 22, 6, 1.5);
       b.drawLabel(`${Math.min(99, crates)}`, rx + 59, crateOrbY + 7, 13, '#FFFFFF');
 
@@ -5632,8 +5646,8 @@ export class GameApp {
     b.drawNineSlice(this.hasAdAirdrop ? 'ui_btn_green' : 'ui_btn_purple', rx, ry + (pDrop ? 2 : 0), 68, 68, 6, 2);
     const ultDef = ULTIMATE_MEME_DEFS[this.save.selectedUltimate] ?? ULTIMATE_MEME_DEFS.laugh;
     b.drawSprite(this.resolveSprite(ultDef.spriteKey, 'hero_basic_0'), rx + 34, ry + 20, 26, 26);
-    b.drawLabel(this.hasAdAirdrop ? '已挂载' : '战前空投', rx + 34, ry + 42, 13, '#FFF9DB');
-    b.drawLabel('+25%战力', rx + 34, ry + 57, 13, '#FDE047');
+    b.drawLabel(this.hasAdAirdrop ? '已挂载' : '战前空投', rx + 34, ry + 42, 13, '#FFF9DB', 'center', 1, 3, 60);
+    b.drawLabel('+25%攻', rx + 34, ry + 57, 13, '#FDE047', 'center', 1, 3, 60);
   }
 
   // ============================================================================
@@ -5691,7 +5705,7 @@ export class GameApp {
           this.pushPropGlow('vfx_glow_orb', ex + eqW * 0.5, eqY + 46, 48, 48, 0, rar.r, rar.g, rar.b, 0.48);
           this.pushPropGlow('vfx_sparkle_4pt', ex + eqW * 0.5 + 16, eqY + 32, 13, 13, this.animTime * 2.5 + i, rar.r, rar.g, rar.b, 0.85);
         }
-        b.drawLabel(`${rar.tierName} Lv.${eq.level}`, ex + eqW * 0.5, eqY + 75, 15, rar.colorHex);
+        b.drawLabel(`${rar.tierName} Lv.${eq.level}`, ex + eqW * 0.5, eqY + 75, 13, rar.colorHex, 'center', 1, 3, eqW - 14);
       } else {
         b.drawSprite(meta.spriteKey, ex + eqW * 0.5, eqY + 46, 32, 32, 0.5, 0.5, 0, 0.4, 0.45, 0.55, 0.5);
         b.drawLabel('待穿戴', ex + eqW * 0.5, eqY + 75, 14, '#64748B');
@@ -5738,8 +5752,8 @@ export class GameApp {
           ? `${selInfo.effectText.slice(0, maxStatChars - 1)}…`
           : selInfo.effectText;
 
-      b.drawLabel(selInfo.title, 58, stripY + 18, 14, '#FDE047', 'left');
-      b.drawLabel(shortStat, 58, stripY + 40, 13, '#A5F3FC', 'left');
+      b.drawLabel(selInfo.title, 58, stripY + 18, 13, '#FDE047', 'left', 1, 3, canQuickEquip ? 178 : 234);
+      b.drawLabel(shortStat, 58, stripY + 40, 13, '#A5F3FC', 'left', 1, 3, canQuickEquip ? 178 : 234);
 
       if (canQuickEquip) {
         const pEquip = this.registerButton('btn_armory_sel_equip', 244, stripY + 7, 66, 42, () => {
@@ -5801,41 +5815,53 @@ export class GameApp {
         `拆解+${formatCompactNum(disCoins)}`,
         disX + disW * 0.5,
         stripY + 28 + (pDis ? 1 : 0),
+        13,
+        '#FFF9DB',
+        'center',
         14,
-        '#FFF9DB'
+        1,
+        disW - 10
       );
     } else if (this.inspectedLine1) {
-      b.drawLabel(this.inspectedLine1, 225, stripY + 18, 15, '#FDE047');
-      b.drawLabel(this.inspectedLine2 || '点击装备可穿戴/拆解返币，拖拽同级装备即可合成！', 225, stripY + 40, 14, '#A5F3FC');
+      b.drawLabel(this.inspectedLine1, 225, stripY + 18, 14, '#FDE047', 'center', 1, 3, 396);
+      b.drawLabel(this.inspectedLine2 || '点击装备可穿戴/拆解返币，拖拽同级装备即可合成！', 225, stripY + 40, 13, '#A5F3FC', 'center', 1, 3, 396);
     } else if (bonuses.gearPowerBonus > 0) {
       b.drawLabel(
         `神装总加成：火力+${Math.round((bonuses.atkMult - 1) * 100)}% · 弹道+${bonuses.bonusPellets} · 暴击+${Math.round(bonuses.critChanceBonus * 100)}%`,
         225,
         stripY + 18,
-        15,
-        '#FDE047'
+        14,
+        '#FDE047',
+        'center',
+        1,
+        3,
+        396
       );
       b.drawLabel(
         `冰缓${Math.round(bonuses.frostSlowPct * 100)}% · 弹射+${bonuses.bounceCount} · 圣盾+${bonuses.startingShields} · 大招+${Math.round((bonuses.ultDamageMult - 1) * 100)}%`,
         225,
         stripY + 40,
-        14,
-        '#A5F3FC'
+        13,
+        '#A5F3FC',
+        'center',
+        1,
+        3,
+        396
       );
     } else {
-      this.drawIconLabel('ui_spark', `章节保底掉落 Lv.${minDropLv} · 最高可合至 Lv.${MAX_EQUIP_LEVEL} 不朽神装`, 225, stripY + 18, 14, '#FDE047');
-      b.drawLabel('点击装备可穿戴/拆解返币，拖拽两件同级装备合成升阶！', 225, stripY + 40, 14, '#E2E8F0');
+      this.drawIconLabel('ui_spark', `章节保底掉落 Lv.${minDropLv} · 最高可合至 Lv.${MAX_EQUIP_LEVEL} 不朽神装`, 225, stripY + 18, 14, '#FDE047', 'center', 16, 1, 396);
+      b.drawLabel('点击装备可穿戴/拆解返币，拖拽两件同级装备合成升阶！', 225, stripY + 40, 13, '#E2E8F0', 'center', 1, 3, 396);
     }
 
-    // 3. Enlarged 3 x 4 Drag-and-Drop Merge Workbench (98 x 94..104px cells, 44x44 icon, 15px Lv.X!)
+    // 3. Enlarged 3 x 4 Drag-and-Drop Merge Workbench (responsive height so never overlaps bottom actions!)
     const actionH = 60;
     const actionY = lay.deckY + lay.deckH - actionH - 8;
     const gridAreaTop = stripY + stripH + 6;
-    const gridAreaH = Math.max(292, actionY - gridAreaTop - 6);
+    const gridAreaH = Math.max(220, actionY - gridAreaTop - 6);
     const cellW = 98;
     const colGap = 6;
     const rowGap = 6;
-    const cellH = Math.min(104, Math.max(92, Math.floor((gridAreaH - rowGap * (ARMORY_GRID_ROWS - 1)) / ARMORY_GRID_ROWS)));
+    const cellH = Math.min(104, Math.max(70, Math.floor((gridAreaH - rowGap * (ARMORY_GRID_ROWS - 1)) / ARMORY_GRID_ROWS)));
     const totalGridH = cellH * ARMORY_GRID_ROWS + rowGap * (ARMORY_GRID_ROWS - 1);
     const gridStartY = gridAreaTop + Math.max(0, Math.floor((gridAreaH - totalGridH) * 0.5));
     const gridStartX = Math.round((this.viewW - (cellW * ARMORY_GRID_COLS + colGap * (ARMORY_GRID_COLS - 1))) * 0.5);
@@ -5894,8 +5920,12 @@ export class GameApp {
             `${rar.tierName} Lv.${cellItem.level}`,
             cx + cellW * 0.5,
             cy + cellH - 16,
-            15,
-            isMergeTarget ? '#181425' : rar.colorHex
+            13,
+            isMergeTarget ? '#181425' : rar.colorHex,
+            'center',
+            1,
+            3,
+            cellW - 14
           );
 
           if (isSelected) {
@@ -5962,15 +5992,19 @@ export class GameApp {
       2
     );
     if (hasFreeCrate) {
-      this.drawIconLabel('ui_crate', `拆奶盒(${arm.pendingCrates})`, 91, actionY + 30, 16, '#FFFFFF');
+      this.drawIconLabel('ui_crate', `拆奶盒(${arm.pendingCrates})`, 91, actionY + 30, 15, '#FFFFFF', 'center', 17, 1, 134);
     } else {
       this.drawIconLabel(
         'ui_anvil',
         `打造(${formatCompactNum(craftCost)})`,
         91,
         actionY + 30,
-        16,
-        this.save.coins >= craftCost ? '#181425' : '#FFFFFF'
+        15,
+        this.save.coins >= craftCost ? '#181425' : '#FFFFFF',
+        'center',
+        17,
+        1,
+        134
       );
     }
 
@@ -6119,11 +6153,11 @@ export class GameApp {
     const b = this.batcher;
     b.drawNineSlice('ui_panel_dark', 10, lay.deckY, 430, lay.deckH, 6, 2);
 
-    // 1. Sleek 132px 4-Slot Deployed Lineup & Faction Synergy Header Deck
+    // 1. Sleek 144px 4-Slot Deployed Lineup & Faction Synergy Header Deck (zero label/sprite collision!)
     const lineup = sanitizeLineup(this.save);
     const synergies = computeLineupSynergies(this.save);
     const deckTop = lay.deckY + 6;
-    const deckBoxH = 132;
+    const deckBoxH = 144;
     b.drawNineSlice('ui_panel_card', 16, deckTop, 418, deckBoxH, 6, 2);
 
     // Header Row (h = 30px): Left Codex title + [换大招] (84x30px) + Right [一键最强] (94x30px)
@@ -6134,7 +6168,10 @@ export class GameApp {
       deckTop + 18,
       15,
       '#FDE047',
-      'left'
+      'left',
+      17,
+      1,
+      218
     );
 
     const pSwapUlt = this.registerButton('btn_wardrobe_ult_picker', 246, deckTop + 4, 84, 30, () => {
@@ -6155,10 +6192,10 @@ export class GameApp {
     b.drawNineSlice('ui_btn_gold', 334, deckTop + 4 + (pAuto ? 1 : 0), 94, 30, 6, 1.5);
     this.drawIconLabel('ui_spark', '一键最强', 381, deckTop + 19 + (pAuto ? 1 : 0), 13, '#181425');
 
-    // 4 Enlarged Lineup Slots (76x62px each, gap = 8px)
-    const slotW = 76;
-    const slotH = 62;
-    const slotGap = 8;
+    // 4 Spacious Lineup Slots (86x74px each, gap = 6px) with scissor-clipped normalized sprites & crisp top/bottom badges!
+    const slotW = 86;
+    const slotH = 74;
+    const slotGap = 6;
     const slotStartX = Math.round((this.viewW - (slotW * MAX_LINEUP_SLOTS + slotGap * (MAX_LINEUP_SLOTS - 1))) * 0.5);
     const slotY = deckTop + 37;
 
@@ -6193,27 +6230,36 @@ export class GameApp {
         b.drawNineSlice('ui_panel_dark', sx, sy, slotW, slotH, 6, 1.5, 1, 1, 1, slotHero ? 0.96 : 0.72);
       }
 
+      if (slotHero) {
+        const lv = this.save.heroes[slotHero]?.level ?? 1;
+        const sAscTier = getHeroAscensionTier(lv);
+        const sTierScale = sAscTier === 3 ? 1.14 : sAscTier === 2 ? 1.1 : sAscTier === 1 ? 1.05 : 1.0;
+        const refFr = b.getFrame(`hero_${slotHero}_0`) ?? b.getFrame('hero_basic_0');
+        const tallBonus = slotHero === 'wukong' && sAscTier >= 1 ? 10 : 0;
+        const fitScale = (refFr ? Math.min(0.76, 36 / Math.max(46, refFr.h + tallBonus)) : 0.64) / sTierScale;
+        // Scissor-clip hero sprite strictly to middle portrait zone so plumes/wings NEVER overlap top/bottom badges!
+        b.setScissorLogical(sx + 3, sy + 18, slotW - 6, slotH - 34);
+        this.drawAnimatedNaiwa(slotHero, sx + slotW * 0.5, sy + 49, fitScale, s * 0.95, 0, 0, 0);
+        this.flushPropGlows();
+        b.clearScissor();
+
+        b.drawRect(sx + 14, sy + slotH - 16, slotW - 28, 14, 0.05, 0.08, 0.14, 0.9);
+        b.drawLabel(`★${lv}`, sx + slotW * 0.5, sy + slotH - 9, 13, isCapSlot ? '#FDE047' : '#FFF9DB');
+      } else {
+        b.drawLabel('+ 空位', sx + slotW * 0.5, sy + 44, 13, '#64748B');
+      }
+
+      // Draw crisp slot role header ON TOP with dark backing strip so text is 100% readable!
+      b.drawRect(sx + 4, sy + 2, slotW - 8, 16, 0.05, 0.08, 0.15, 0.78);
       if (isCapSlot) {
-        this.drawIconLabel('ui_crown', '队长', sx + slotW * 0.5, sy + 10, 13, '#FDE047', 'center', 14);
+        this.drawIconLabel('ui_crown', '队长', sx + slotW * 0.5, sy + 10, 13, '#FDE047', 'center', 13);
       } else {
         b.drawLabel(`主力${s + 1}`, sx + slotW * 0.5, sy + 10, 13, '#A5F3FC');
       }
-
-      if (slotHero) {
-        const refFr = b.getFrame(`hero_${slotHero}_0`) ?? b.getFrame('hero_basic_0');
-        const fitScale = refFr ? Math.min(0.95, 42 / Math.max(1, refFr.w, refFr.h)) : 0.78;
-        this.drawAnimatedNaiwa(slotHero, sx + slotW * 0.5, sy + 38, fitScale, s * 0.95, 0, 0, 0);
-        const lv = this.save.heroes[slotHero]?.level ?? 1;
-        b.drawRect(sx + 18, sy + slotH - 16, slotW - 36, 14, 0.05, 0.08, 0.14, 0.84);
-        b.drawLabel(`★${lv}`, sx + slotW * 0.5, sy + slotH - 9, 13, isCapSlot ? '#FDE047' : '#FFF9DB');
-      } else {
-        b.drawLabel('+ 空位', sx + slotW * 0.5, sy + 39, 13, '#64748B');
-      }
     }
-    this.flushPropGlows();
 
-    // Active Faction Bond Bar (h = 26px, 13px crisp text)
-    const bondY = deckTop + 102;
+    // Active Faction Bond Bar (h = 26px, 13px crisp text with auto-fit maxWidth)
+    const bondY = deckTop + 114;
     b.drawNineSlice('ui_panel_dark', 22, bondY, 406, 26, 6, 1.5);
     const activeBonds = synergies.activeBonds.filter((bd) => bd.tier >= 2);
     if (activeBonds.length > 0) {
@@ -6224,7 +6270,7 @@ export class GameApp {
         activeBonds.length === 1
           ? `${cleanName0}(${b0.count}): ${b0.desc}`
           : `${cleanName0}(${b0.count}) · ${cleanName1}(${activeBonds[1].count}) 双羁绊!`;
-      this.drawIconLabel(FACTION_TAG_META[b0.faction].iconKey, bondText, 225, bondY + 13, 13, b0.colorHex || '#FDE047');
+      this.drawIconLabel(FACTION_TAG_META[b0.faction].iconKey, bondText, 225, bondY + 13, 13, b0.colorHex || '#FDE047', 'center', 15, 1, 392);
     } else {
       this.drawIconLabel(
         'ui_spark',
@@ -6232,14 +6278,18 @@ export class GameApp {
         225,
         bondY + 13,
         13,
-        '#94A3B8'
+        '#94A3B8',
+        'center',
+        15,
+        1,
+        392
       );
     }
 
-    // 1b. v5.1 Abstract 《奶蛙学》 4-Channel Hero Filter Pills right below Synergy Bar
-    const filterY = deckTop + 132;
+    // 1b. v5.1 Abstract 《奶蛙学》 4-Channel Hero Filter Pills cleanly separated below Synergy Deck
+    const filterY = deckTop + deckBoxH + 4;
     const filterSpecs: readonly { id: 'all' | 'purify' | 'gold' | 'ad'; label: string }[] = [
-      { id: 'all', label: `全员编籍(${ConfigRegistry.bundle.heroOrder.length})` },
+      { id: 'all', label: `全部(${ConfigRegistry.bundle.heroOrder.length})` },
       { id: 'purify', label: '灵魂感化' },
       { id: 'gold', label: '奶国黑市' },
       { id: 'ad', label: '路边传单' }
@@ -6260,7 +6310,7 @@ export class GameApp {
         }
       });
       b.drawNineSlice(active ? 'ui_btn_gold' : 'ui_panel_dark', fx, filterY + (pF ? 1 : 0), fw, 32, 6, 1.5);
-      b.drawLabel(fs.label, fx + fw * 0.5, filterY + 16 + (pF ? 1 : 0), 13, active ? '#181425' : '#CBD5E1');
+      b.drawLabel(fs.label, fx + fw * 0.5, filterY + 16 + (pF ? 1 : 0), 13, active ? '#181425' : '#CBD5E1', 'center', 1, 3, fw - 10);
     }
 
     // 2. Scrollable 20-Naiwa Codex Roster below the 180px Deck
@@ -6295,50 +6345,71 @@ export class GameApp {
 
       // Clickable Portrait & Info Zone -> Opens Big Close-Up Hero Codex Modal (renderHeroDetailModal)
       if (cardInteractive) {
-        this.registerButton(`detail_hero_${hid}`, 20, ry + 6, isUnlocked ? 204 : 288, WARDROBE_CARD_H - 12, () => {
+        this.registerButton(`detail_hero_${hid}`, 20, ry + 6, isUnlocked ? 212 : 292, WARDROBE_CARD_H - 12, () => {
           this.closeAllLobbyModals();
           this.detailHeroId = hid;
         });
       }
 
-      // 64x64 Preview Frame: Animated + Prop Glow when unlocked (no glow for basic!); Silhouette + Lock when locked
-      b.drawNineSlice('ui_panel_dark', 24, ry + 14, 64, 64, 6, 1.5);
-      if (isUnlocked) {
-        this.drawAnimatedNaiwa(hid, 56, ry + 52, 1.0, i * 1.05, 0, 0, 0);
-      } else {
-        const spKey = b.getFrame(`hero_${hid}_0`) ? `hero_${hid}_0` : 'hero_basic_0';
-        const fr = b.getFrame(spKey);
-        b.drawSprite('shadow_oval', 56, ry + 67, 28, 9, 0.5, 0.5, 0, 1, 1, 1, 0.55);
-        if (fr) {
-          const bob = Math.abs(Math.sin(this.animTime * 2.6 + i)) * 1.6;
-          b.drawSprite(spKey, 56, Math.round(ry + 52 - bob), fr.w, fr.h, 0.5, 0.58, 0, 0.24, 0.25, 0.31, 0.96);
+      // 64x64 Preview Frame: Scissor-clipped & tier-normalized so plumes/wings NEVER escape portrait frame!
+      b.drawNineSlice('ui_panel_dark', 24, ry + 12, 64, 64, 6, 1.5);
+      const pTop = Math.max(contentY, ry + 14);
+      const pBot = Math.min(contentY + contentH, ry + 74);
+      if (pBot > pTop) {
+        b.setScissorLogical(26, pTop, 60, pBot - pTop);
+        if (isUnlocked) {
+          const cAscTier = getHeroAscensionTier(hs?.level || 1);
+          const cTierScale = cAscTier === 3 ? 1.14 : cAscTier === 2 ? 1.1 : cAscTier === 1 ? 1.05 : 1.0;
+          const pScale = (hid === 'wukong' && cAscTier >= 1 ? 0.68 : 0.78) / cTierScale;
+          this.drawAnimatedNaiwa(hid, 56, ry + 55, pScale, i * 1.05, 0, 0, 0);
+          this.flushPropGlows();
+        } else {
+          const spKey = b.getFrame(`hero_${hid}_0`) ? `hero_${hid}_0` : 'hero_basic_0';
+          const fr = b.getFrame(spKey);
+          b.drawSprite('shadow_oval', 56, ry + 65, 26, 8, 0.5, 0.5, 0, 1, 1, 1, 0.55);
+          if (fr) {
+            const bob = Math.abs(Math.sin(this.animTime * 2.6 + i)) * 1.5;
+            const sc = Math.min(0.84, 48 / Math.max(1, fr.w, fr.h));
+            b.drawSprite(spKey, 56, Math.round(ry + 52 - bob), fr.w * sc, fr.h * sc, 0.5, 0.58, 0, 0.24, 0.25, 0.31, 0.96);
+          }
+          this.drawPixelIcon('ui_lock', 76, ry + 64, 18);
         }
-        this.drawPixelIcon('ui_lock', 76, ry + 66, 20);
+        b.setScissorLogical(14, contentY, 422, contentH);
       }
       // Subtle crisp corner hint right below portrait
-      b.drawRect(24, ry + 80, 64, 17, 0.06, 0.14, 0.24, 0.9);
+      b.drawRect(24, ry + 79, 64, 18, 0.06, 0.14, 0.24, 0.92);
       b.drawLabel('点看详情', 56, ry + 88, 13, '#67E8F9');
 
-      // Line 1: Hero Name + ★Lv + Ascension Tier Tag (or ui_lock 未获取)
+      // Line 1 (TOP FULL-WIDTH ROW ABOVE BUTTONS, y = ry + 19): Hero Name + ★Lv + Ascension Tier Tag (330px wide — ZERO button collision!)
       const hTierDef = getHeroTierDef(hs?.level || 1);
       if (isUnlocked) {
         const tierSuffix = hTierDef.tier > 0 ? ` [${hTierDef.shortTag}]` : '';
-        b.drawLabel(`${cfg.name} ★${hs.level}${tierSuffix}`, 94, ry + 24, 15, hTierDef.tier > 0 ? hTierDef.colorHex : '#FDE047', 'left');
+        b.drawLabel(
+          `${cfg.name} ★${hs.level}${tierSuffix}`,
+          94,
+          ry + 19,
+          15,
+          hTierDef.tier > 0 ? hTierDef.colorHex : '#FDE047',
+          'left',
+          1,
+          3,
+          328
+        );
       } else {
-        b.drawLabel(cfg.name, 94, ry + 24, 17, '#CBD5E1', 'left');
-        this.drawIconLabel('ui_lock', '未获取', 228, ry + 24, 14, '#94A3B8', 'left');
+        b.drawLabel(cfg.name, 94, ry + 19, 16, '#CBD5E1', 'left', 1, 3, 210);
+        this.drawIconLabel('ui_lock', '未获取', 422, ry + 19, 13, '#94A3B8', 'right', 14);
       }
 
-      // Line 2: 4-Class Tag + Faction + Role Tag (13px)
+      // Line 2 (y = ry + 53): Class + Role Tag (strictly inside x = 94..230 when unlocked!)
       const cMeta = HERO_CLASS_META[cfg.heroClass ?? 'striker'];
       if (isUnlocked) {
-        b.drawLabel(`[${cMeta.label}·${fMeta.label}] ${cfg.roleTag}`, 94, ry + 52, 13, cMeta.colorHex, 'left');
+        b.drawLabel(`[${cMeta.label}·${fMeta.label}] ${cfg.roleTag}`, 94, ry + 53, 13, cMeta.colorHex, 'left', 1, 3, 136);
       } else {
         const shortSkill = cfg.desc.length > 8 ? `${cfg.desc.slice(0, 8)}…` : cfg.desc;
-        b.drawLabel(`[${cMeta.label}·${fMeta.label}] ${shortSkill}`, 94, ry + 52, 13, cMeta.colorHex, 'left');
+        b.drawLabel(`[${cMeta.label}·${fMeta.label}] ${shortSkill}`, 94, ry + 53, 13, cMeta.colorHex, 'left', 1, 3, 214);
       }
 
-      // Line 3: DPS & Deployment status when unlocked vs Multi-channel Unlock Requirement when locked!
+      // Line 3 (y = ry + 81): DPS & Deployment status when unlocked vs Multi-channel Unlock Requirement when locked!
       const unlockMode = cfg.unlockMode || 'purify';
       const goldChk = unlockMode === 'gold' ? canBuyGoldHero(this.save, hid) : null;
       const adProg = unlockMode === 'ad' ? getAdHeroProgress(this.save, hid) : null;
@@ -6348,46 +6419,55 @@ export class GameApp {
         b.drawLabel(
           `秒伤 ${dpsRatio}x · ${deployNote}`,
           94,
-          ry + 80,
+          ry + 81,
           13,
           isCaptain ? '#FDE047' : inLineup ? '#4ADE80' : '#94A3B8',
-          'left'
+          'left',
+          1,
+          3,
+          136
         );
       } else if (unlockMode === 'gold') {
         const reqStg = cfg.unlockStageReq || 1;
         this.drawIconLabel(
           'ui_coin',
           goldChk?.reason === 'stage_locked'
-            ? `通第${reqStg}关开市集 · ${formatCompactNum(cfg.unlockCost)}币`
-            : `奶国市集招徕 · ${formatCompactNum(cfg.unlockCost)}币`,
+            ? `第${reqStg}关开市集·${formatCompactNum(cfg.unlockCost)}`
+            : `市集招徕·${formatCompactNum(cfg.unlockCost)}币`,
           94,
-          ry + 80,
+          ry + 81,
           13,
           '#FDE047',
-          'left'
+          'left',
+          14,
+          1,
+          214
         );
       } else if (unlockMode === 'ad' && adProg) {
         this.drawIconLabel(
           'ui_play',
           adProg.stageLocked
-            ? `通第${adProg.reqStage}关开启同好传单 (${adProg.required}份)`
-            : `派发同好传单 · 进度 ${adProg.watched}/${adProg.required}`,
+            ? `第${adProg.reqStage}关开传单(${adProg.required}份)`
+            : `派发传单 ${adProg.watched}/${adProg.required}份`,
           94,
-          ry + 80,
+          ry + 81,
           13,
           adProg.stageLocked ? '#94A3B8' : '#67E8F9',
-          'left'
+          'left',
+          14,
+          1,
+          214
         );
       } else {
-        this.drawIconLabel('ui_spark', `通关第 ${pStage} 关感化魔王入籍`, 94, ry + 80, 13, '#F472B6', 'left');
+        this.drawIconLabel('ui_spark', `通第${pStage}关感化魔王入籍`, 94, ry + 81, 13, '#F472B6', 'left', 14, 1, 214);
       }
 
-      // Unlocked Hero Lineup Toggle Button (78x46px at x = 228, y = ry + 29, 14px font)
+      // Unlocked Hero Lineup Toggle Button BELOW Line 1 (74x48px at x = 236, y = ry + 41)
       if (isUnlocked) {
-        const depX = 228;
-        const depY = ry + 29;
-        const depW = 78;
-        const depH = 46;
+        const depX = 236;
+        const depY = ry + 41;
+        const depW = 74;
+        const depH = 48;
         let pDep = false;
         if (cardInteractive) {
           pDep = this.registerButton(`toggle_lineup_${hid}`, depX, depY, depW, depH, () => {
@@ -6415,23 +6495,27 @@ export class GameApp {
         const depColor = isCaptain ? '#181425' : inLineup ? '#FFFFFF' : '#4ADE80';
         b.drawNineSlice(depStyle, depX, depY + (pDep ? 1 : 0), depW, depH, 6, 1.5);
         if (isCaptain) {
-          this.drawIconLabel('ui_crown', '队长', depX + depW * 0.5, depY + depH * 0.5 + (pDep ? 1 : 0), 14, depColor);
+          this.drawIconLabel('ui_crown', '队长', depX + depW * 0.5, depY + depH * 0.5 + (pDep ? 1 : 0), 13, depColor, 'center', 14, 1, depW - 8);
         } else {
           b.drawLabel(
-            inLineup ? '✓已上阵' : '+ 上阵',
+            inLineup ? '已上阵' : '+ 上阵',
             depX + depW * 0.5,
             depY + depH * 0.5 + (pDep ? 1 : 0),
-            14,
-            depColor
+            13,
+            depColor,
+            'center',
+            1,
+            3,
+            depW - 8
           );
         }
       }
 
-      // 110 x 56px Right Action Button (Multi-Channel Unlock: Gold Buy / Ad Cumulative / Purify / ★15 Upgrade)
-      const btnX = 314;
-      const btnY = ry + 24;
-      const btnW = 110;
-      const btnH = 56;
+      // 108 x 52px Right Action Button BELOW Line 1 (x = 316, y = ry + 39)
+      const btnX = 316;
+      const btnY = ry + 39;
+      const btnW = 108;
+      const btnH = 52;
       if (cardInteractive) {
         this.registerButton(`buy_hero_${hid}`, btnX, btnY, btnW, btnH, () => {
           if (!isUnlocked) {
@@ -6509,28 +6593,32 @@ export class GameApp {
           b.drawLabel(
             goldChk?.reason === 'stage_locked' ? `通第${cfg.unlockStageReq}关` : '市集招徕',
             btnX + btnW * 0.5,
-            btnY + 18,
-            15,
-            canGold ? '#181425' : '#E2E8F0'
+            btnY + 17,
+            14,
+            canGold ? '#181425' : '#E2E8F0',
+            'center',
+            1,
+            3,
+            btnW - 10
           );
-          this.drawIconLabel('ui_coin', formatCompactNum(cfg.unlockCost), btnX + btnW * 0.5, btnY + 40, 14, canGold ? '#181425' : '#FDE047');
+          this.drawIconLabel('ui_coin', formatCompactNum(cfg.unlockCost), btnX + btnW * 0.5, btnY + 37, 13, canGold ? '#181425' : '#FDE047', 'center', 14, 1, btnW - 10);
         } else if (unlockMode === 'ad' && adProg) {
           b.drawNineSlice(adProg.stageLocked ? 'ui_btn_gray' : 'ui_btn_purple', btnX, btnY, btnW, btnH, 6, 2);
           if (adProg.stageLocked) {
-            this.drawIconLabel('ui_lock', `通第${adProg.reqStage}关`, btnX + btnW * 0.5, btnY + 18, 13, '#CBD5E1');
-            b.drawLabel(`传单×${adProg.required}`, btnX + btnW * 0.5, btnY + 40, 13, '#94A3B8');
+            this.drawIconLabel('ui_lock', `通第${adProg.reqStage}关`, btnX + btnW * 0.5, btnY + 17, 13, '#CBD5E1', 'center', 14, 1, btnW - 10);
+            b.drawLabel(`传单×${adProg.required}`, btnX + btnW * 0.5, btnY + 37, 13, '#94A3B8', 'center', 1, 3, btnW - 10);
           } else {
-            this.drawIconLabel('ui_play', '派发传单', btnX + btnW * 0.5, btnY + 18, 14, '#FDE047');
-            b.drawLabel(`${adProg.watched}/${adProg.required}份`, btnX + btnW * 0.5, btnY + 40, 14, '#FFFFFF');
+            this.drawIconLabel('ui_play', '派发传单', btnX + btnW * 0.5, btnY + 17, 13, '#FDE047', 'center', 14, 1, btnW - 10);
+            b.drawLabel(`${adProg.watched}/${adProg.required}份`, btnX + btnW * 0.5, btnY + 37, 13, '#FFFFFF', 'center', 1, 3, btnW - 10);
           }
         } else {
           b.drawNineSlice('ui_btn_gray', btnX, btnY, btnW, btnH, 6, 2);
-          this.drawIconLabel('ui_lock', '未获取', btnX + btnW * 0.5, btnY + 18, 16, '#CBD5E1');
-          b.drawLabel(`第${pStage}关感化`, btnX + btnW * 0.5, btnY + 40, 13, '#94A3B8');
+          this.drawIconLabel('ui_lock', '未获取', btnX + btnW * 0.5, btnY + 17, 14, '#CBD5E1', 'center', 14, 1, btnW - 10);
+          b.drawLabel(`第${pStage}关感化`, btnX + btnW * 0.5, btnY + 37, 13, '#94A3B8', 'center', 1, 3, btnW - 10);
         }
       } else if (isMaxStar) {
         b.drawNineSlice('ui_panel_cyan', btnX, btnY, btnW, btnH, 6, 2);
-        b.drawLabel(`★${HERO_MAX_STAR} 满阶`, btnX + btnW * 0.5, btnY + 28, 16, '#FDE047');
+        b.drawLabel(`★${HERO_MAX_STAR} 满阶`, btnX + btnW * 0.5, btnY + 26, 15, '#FDE047', 'center', 1, 3, btnW - 10);
       } else if (rowUpgChk?.isBreakthrough) {
         const btReady = rowUpgChk.ok;
         const btLocked = rowUpgChk.reason === 'stage_locked';
@@ -6538,15 +6626,19 @@ export class GameApp {
         b.drawLabel(
           btLocked ? `通第${rowUpgChk.reqStage}关` : `${rowUpgChk.nextTier}阶突破!`,
           btnX + btnW * 0.5,
-          btnY + 18,
+          btnY + 17,
           14,
-          btReady ? '#181425' : '#FDE047'
+          btReady ? '#181425' : '#FDE047',
+          'center',
+          1,
+          3,
+          btnW - 10
         );
-        this.drawIconLabel('ui_coin', formatCompactNum(cost), btnX + btnW * 0.5, btnY + 40, 14, btReady ? '#181425' : '#FFF9DB');
+        this.drawIconLabel('ui_coin', formatCompactNum(cost), btnX + btnW * 0.5, btnY + 37, 13, btReady ? '#181425' : '#FFF9DB', 'center', 14, 1, btnW - 10);
       } else {
         b.drawNineSlice(canBuy ? 'ui_btn_green' : 'ui_btn_gray', btnX, btnY, btnW, btnH, 6, 2);
-        b.drawLabel('升星强化', btnX + btnW * 0.5, btnY + 18, 16, '#FFFFFF');
-        this.drawIconLabel('ui_coin', formatCompactNum(cost), btnX + btnW * 0.5, btnY + 40, 15, '#FFF9DB');
+        b.drawLabel('升星强化', btnX + btnW * 0.5, btnY + 17, 15, '#FFFFFF', 'center', 1, 3, btnW - 10);
+        this.drawIconLabel('ui_coin', formatCompactNum(cost), btnX + btnW * 0.5, btnY + 37, 14, '#FFF9DB', 'center', 14, 1, btnW - 10);
       }
     }
 
@@ -6576,12 +6668,12 @@ export class GameApp {
     this.drawIconLabel('ui_flask', '军团科技实验室 · 永久强化全军基础战力', 225, lay.deckY + 22, 16, '#8FD18E');
 
     const order = ConfigRegistry.bundle.upgradeOrder;
-    const cardH = 118;
     const summaryH = 80;
     const summaryY = lay.deckY + lay.deckH - summaryH - 10;
     const listTop = lay.deckY + 44;
-    const availListH = Math.max(cardH * 3 + 16, summaryY - listTop - 8);
-    const gap = Math.min(18, Math.max(8, Math.floor((availListH - cardH * 3) / 2)));
+    const cardH = Math.min(118, Math.max(96, Math.floor((summaryY - listTop - 24) / 3)));
+    const availListH = Math.max(cardH * 3 + 12, summaryY - listTop - 8);
+    const gap = Math.min(18, Math.max(6, Math.floor((availListH - cardH * 3) / 2)));
 
     const fallbackIcons: Record<UpgradeId, string> = {
       atk: this.resolveSprite('tech_atk', 'vfx_fire_ring'),
@@ -6612,14 +6704,17 @@ export class GameApp {
         this.drawPixelIcon('ui_lock', 55, ry + 57, 26);
       }
 
-      // 18px Tech Title with Lv.X/Max
+      // 16px Tech Title with Lv.X/Max (strictly clear of right button at x=308)
       b.drawLabel(
         techUnlocked ? `${cfg.name} Lv.${lv}/${cfg.maxLv}` : `${cfg.name}（未解锁）`,
         94,
         ry + 22,
-        18,
+        16,
         techUnlocked ? '#FDE047' : '#94A3B8',
-        'left'
+        'left',
+        1,
+        3,
+        208
       );
 
       // 13px Evolving Weapon/Gear Tier Silhouette Name
@@ -6629,10 +6724,13 @@ export class GameApp {
         ry + 45,
         13,
         techUnlocked ? '#67E8F9' : '#CBD5E1',
-        'left'
+        'left',
+        1,
+        3,
+        208
       );
 
-      // 14px Current -> Next stat preview
+      // 13px Current -> Next stat preview (compact + maxWidth=208, zero overlap with upgrade button!)
       const curVal = evalUpgradeFormula(cfg, lv);
       const nextVal = evalUpgradeFormula(cfg, Math.min(cfg.maxLv, lv + 1));
       const sqBonusPct = Math.round(getEliteSquadAtkBonus(this.save) * 100);
@@ -6641,28 +6739,28 @@ export class GameApp {
         lv < 4
           ? `开局主力 ${lv}只 → ${lv + 1}只`
           : isMax
-            ? `4主力 · 全队伤+48% · 开局+1盾`
+            ? `4主力·全伤+48%·开局+1盾`
             : lv === 4
-              ? `开局4主力 → 精锐全队伤+8%`
-              : `4主力 伤+${sqBonusPct}% → +${nextSqBonusPct}%${lv === 7 ? '+1盾' : ''}`;
+              ? `4主力 → 精锐全伤+8%`
+              : `4主力 伤+${sqBonusPct}%→+${nextSqBonusPct}%${lv === 7 ? '+1盾' : ''}`;
       const statLine =
         uid === 'atk'
-          ? `基础伤害 ${formatCompactNum(curVal)} → ${isMax ? '已满级' : formatCompactNum(nextVal)}`
+          ? `伤害 ${formatCompactNum(curVal)} → ${isMax ? '已满级' : formatCompactNum(nextVal)}`
           : uid === 'squad'
             ? squadLine
-            : `连射攻速 +${Math.round((curVal - 1) * 100)}% → ${isMax ? '已满级' : `+${Math.round((nextVal - 1) * 100)}%`}`;
-      b.drawLabel(statLine, 94, ry + 68, 14, techUnlocked ? '#8FD18E' : '#64748B', 'left');
+            : `攻速 +${Math.round((curVal - 1) * 100)}% → ${isMax ? '已满级' : `+${Math.round((nextVal - 1) * 100)}%`}`;
+      b.drawLabel(statLine, 94, ry + 68, 13, techUnlocked ? '#8FD18E' : '#64748B', 'left', 1, 3, 208);
 
       // Level Progress Bar
-      const barW = 192;
+      const barW = 202;
       const pct = Math.min(1, lv / Math.max(1, cfg.maxLv));
-      b.drawRect(94, ry + 90, barW, 10, 0.06, 0.09, 0.14, 0.92);
-      b.drawRect(95, ry + 91, Math.max(4, (barW - 2) * pct), 8, techUnlocked ? 0.22 : 0.35, techUnlocked ? 0.88 : 0.4, techUnlocked ? 0.55 : 0.48, 1);
+      b.drawRect(94, ry + 88, barW, 10, 0.06, 0.09, 0.14, 0.92);
+      b.drawRect(95, ry + 89, Math.max(4, (barW - 2) * pct), 8, techUnlocked ? 0.22 : 0.35, techUnlocked ? 0.88 : 0.4, techUnlocked ? 0.55 : 0.48, 1);
 
-      // 124 x 58px Upgrade Button (17px font, formatCompactNum)
-      const btnX = 298;
+      // 114 x 58px Upgrade Button (x = 308, zero overlap with left text column!)
+      const btnX = 308;
       const btnY = ry + 30;
-      const btnW = 124;
+      const btnW = 114;
       const btnH = 58;
       this.registerButton(`buy_upg_${uid}`, btnX, btnY, btnW, btnH, () => {
         if (!techUnlocked) {
@@ -6751,11 +6849,11 @@ export class GameApp {
     // Right-end Boss Skull checkpoint icon
     this.drawPixelIcon('ui_skull', this.viewW - 12, topSafeY + 6, 14);
     const topBarTag = isBounty
-      ? `LV.${w.boss.demonTier}魔王 · 阶段${['I', 'II', 'III', 'IV'][(w.boss.bountyPhase || 1) - 1]}`
+      ? `LV.${w.boss.demonTier} · ${['I', 'II', 'III', 'IV'][(w.boss.bountyPhase || 1) - 1]}`
       : w.boss.active
         ? 'BOSS 决战!'
         : `关卡进度 ${Math.round(stgPct * 100)}%`;
-    b.drawLabel(topBarTag, 10, topSafeY + 6, 13, '#FFF9DB', 'left');
+    b.drawLabel(topBarTag, 10, topSafeY + 6, 13, '#FFF9DB', 'left', 1, 3, 122);
 
     // 2. Single 44px Core Battle Row (y = topSafeY + 16)
     const rowY = topSafeY + 16;
@@ -6774,24 +6872,24 @@ export class GameApp {
     b.drawNineSlice('ui_panel_dark', 10, rowY + (pPause ? 2 : 0), 52, 46, 6, 1.5, 1, 1, 1, 0.82);
     this.drawPixelIcon('ui_pause', 36, rowY + 23 + (pPause ? 2 : 0), 22);
 
-    // Right: Squad counter pill with crisp pixel Naiwa sprite (18px font, respecting mini-game capsule offset)
+    // Right: Squad counter pill with crisp pixel Naiwa sprite (respecting mini-game capsule offset)
     const hasCapsuleHud = (this.platform.getViewportMetrics().capsuleRect?.width ?? 0) > 0;
     const rightEdge =
       this.platform.platformId === 'web' || !hasCapsuleHud
         ? this.viewW - 10
         : Math.min(this.viewW - 10, this.capsuleLeftX - 4);
-    const squadPillW = 108;
+    const squadPillW = hasCapsuleHud && this.platform.platformId !== 'web' ? 96 : 108;
     const squadPillX = rightEdge - squadPillW;
     b.drawNineSlice('ui_panel_dark', squadPillX, rowY + 1, squadPillW, 44, 6, 1.5, 1, 1, 1, 0.82);
-    this.drawIconLabel('hero_basic_0', `${w.totalFrogCount}/10`, squadPillX + squadPillW * 0.5, rowY + 23, 17, '#8FD18E', 'center', 22);
+    this.drawIconLabel('hero_basic_0', `${w.totalFrogCount}/10`, squadPillX + squadPillW * 0.5, rowY + 23, 16, '#8FD18E', 'center', 20, 1, squadPillW - 10);
 
-    // Center: Stage / Gold Rush / Bounty label (single clean pill — top ribbon already shows stage progress!)
+    // Center: Stage / Gold Rush / Bounty label (auto-fitted to midW so capsule mode never overflows!)
     const midX = 68;
     const midW = Math.max(120, squadPillX - midX - 6);
     b.drawNineSlice('ui_panel_dark', midX, rowY + 1, midW, 44, 6, 1.5, 1, 1, 1, 0.72);
     const bountyRem = bountyRemSec;
     const topMidText = isBounty
-      ? `大笑魔神试炼 · ${bountyRemSec}s`
+      ? (midW < 180 ? `魔神试炼 ${bountyRemSec}s` : `大笑魔神试炼 · ${bountyRemSec}s`)
       : this.isGoldRushRun
         ? '黄金奶工矿洞'
         : w.boss.active
@@ -6805,7 +6903,8 @@ export class GameApp {
       : this.isGoldRushRun || w.boss.active
         ? '#FDE047'
         : '#FFF9DB';
-    this.drawIconLabel(topMidIcon, topMidText, midX + midW * 0.5, rowY + 23, 17, topMidColor);
+    const topMidFont = midW < 180 ? 14 : 17;
+    this.drawIconLabel(topMidIcon, topMidText, midX + midW * 0.5, rowY + 23, topMidFont, topMidColor, 'center', topMidFont + 2, 1, midW - 12);
 
     // 3. Echo Boss Bounty Live Damage & Rank Progress Bar (h = 54px) OR Normal 50px Boss HP Bar
     if (isBounty) {
@@ -6870,9 +6969,9 @@ export class GameApp {
       this.drawIconLabel(
         bossIcon,
         `${phasePrefix}${w.boss.name}`,
-        225,
+        bx + 12,
         by + 13,
-        16,
+        14,
         w.boss.phaseArmorTimer > 0
           ? '#67E8F9'
           : w.bossPhase === 4
@@ -6883,7 +6982,11 @@ export class GameApp {
                 ? '#F472B6'
                 : isDarkHero
                   ? '#FDE047'
-                  : '#FFA8A8'
+                  : '#FFA8A8',
+        'left',
+        16,
+        1,
+        304
       );
 
       // 18px Thick Health Bar with Phase-Lock Gold Notches & Phase 1/2/3/4 Color Shifts!
@@ -6982,14 +7085,15 @@ export class GameApp {
     const cw = Math.round(baseCoinW * popScale);
     const ch = Math.round(baseCoinH * popScale);
     const cx = 12 - Math.round((cw - baseCoinW) * 0.5);
-    const cy = topSafeY + (w.boss.active || isBounty ? 122 : 66) - Math.round((ch - baseCoinH) * 0.5);
+    // Boss-mode Coin Pill sits at topSafeY + 140 (strictly below Phase-3 Weakness Shield Bar 116..134 -> ZERO overlap!)
+    const cy = topSafeY + (w.boss.active || isBounty ? 140 : 66) - Math.round((ch - baseCoinH) * 0.5);
     b.drawNineSlice('ui_panel_dark', cx, cy, cw, ch, 6, 1.5, 1, 1, 1, coinAlpha * 0.85);
-    this.drawIconLabel('ui_coin', formatCompactNum(w.runCoins), cx + cw * 0.5, cy + ch * 0.5, 15, '#FDE047', 'center', 17, coinAlpha);
+    this.drawIconLabel('ui_coin', formatCompactNum(w.runCoins), cx + cw * 0.5, cy + ch * 0.5, 15, '#FDE047', 'center', 17, coinAlpha, cw - 10);
 
     // 4b. v5.1 Boss Phase-2 / Phase-3 / Phase-4 Transformation Arcade Banner & Dynamic Mid-Stage Twist Banner!
     if (w.bossPhaseBannerTimer > 0 && w.boss.active) {
       const alpha = Math.min(1, w.bossPhaseBannerTimer * 2.2);
-      const bY = topSafeY + 184;
+      const bY = topSafeY + 216;
       const isP4 = w.bossPhase === 4;
       const isP3 = w.bossPhase === 3;
       b.drawRect(0, bY, this.viewW, 74, isP4 ? 0.28 : isP3 ? 0.34 : 0.26, 0.04, isP4 ? 0.36 : isP3 ? 0.08 : 0.22, 0.9 * alpha);
@@ -7004,20 +7108,21 @@ export class GameApp {
             : `二阶段狂暴觉醒 · ${w.boss.name}`,
         225,
         bY + 24,
-        19,
+        16,
         isP4 ? '#F0ABFC' : '#FDE047',
         'center',
-        20,
-        alpha
+        18,
+        alpha,
+        420
       );
-      b.drawLabel(w.bossPhaseBannerText || '召唤护卫 · 终焉螺旋弹幕解禁!', 225, bY + 52, 14, '#FFE4E6', 'center', alpha);
+      b.drawLabel(w.bossPhaseBannerText || '召唤护卫 · 终焉螺旋弹幕解禁!', 225, bY + 52, 14, '#FFE4E6', 'center', alpha, 3, 420);
     } else if (w.midEventBannerTimer > 0 && !w.boss.active) {
       const alpha = Math.min(1, w.midEventBannerTimer * 2.0);
-      const eY = topSafeY + 138;
+      const eY = topSafeY + 150;
       b.drawRect(22, eY, this.viewW - 44, 52, 0.08, 0.12, 0.22, 0.88 * alpha);
       b.drawRect(22, eY, this.viewW - 44, 3, 0.98, 0.78, 0.18, alpha);
       b.drawRect(22, eY + 49, this.viewW - 44, 3, 0.98, 0.78, 0.18, alpha);
-      this.drawIconLabel('ui_spark', w.midEventBannerText, 225, eY + 26, 16, '#FDE047', 'center', 18, alpha);
+      this.drawIconLabel('ui_spark', w.midEventBannerText, 225, eY + 26, 15, '#FDE047', 'center', 17, alpha, this.viewW - 60);
     }
 
     // 5. Enlarged Bottom-Right Active Naiwa Meme Ultimate Button (88 x 88px, above bottomPad!)
@@ -7068,7 +7173,11 @@ export class GameApp {
         ux + uw * 0.5,
         uy + 72,
         13,
-        ready ? '#181425' : '#FDE047'
+        ready ? '#181425' : '#FDE047',
+        'center',
+        1,
+        3,
+        uw - 10
       );
 
       // Step 3 Onboarding Hand pointing accurately to the 88x88 Meme Ultimate Button
@@ -7152,7 +7261,7 @@ export class GameApp {
         const cy = skY + 34 + row * (cellH + 4);
         b.drawNineSlice('ui_panel_dark', cx, cy, colW, cellH, 6, 1.5);
         b.drawSprite(this.resolveSprite(def.spriteKey, 'vfx_xp_gem'), cx + 18, cy + 17, 22, 22);
-        b.drawLabel(`${def.title} ×${entry.count}`, cx + 34, cy + 17, 15, def.accentHex, 'left');
+        b.drawLabel(`${def.title} ×${entry.count}`, cx + 34, cy + 17, 13, def.accentHex, 'left', 1, 3, colW - 40);
       }
     }
 
@@ -7215,19 +7324,23 @@ export class GameApp {
       /* block click-through */
     });
 
-    const panelH = 414;
+    const panelH = 442;
     const panelY = Math.round((this.viewH - panelH) * 0.5);
     b.drawNineSlice('ui_panel_dark', 14, panelY, 422, panelH, 6, 2);
-    b.drawNineSlice('ui_btn_gold', 65, panelY - 18, 320, 38, 6, 2);
+    b.drawNineSlice('ui_btn_gold', 35, panelY - 18, 380, 38, 6, 2);
     const waveTag = this.world.supplyMilestonesClaimed <= 1 ? '中场顿悟·奶学心得' : '决战前灵光一闪';
-    this.drawIconLabel('ui_spark', `${waveTag} · 12流派三选一`, 225, panelY + 1, 17, '#181425');
+    this.drawIconLabel('ui_spark', `${waveTag} · 12流派三选一`, 225, panelY + 1, 15, '#181425', 'center', 17, 1, 360);
     const hasComboOption = choices.some((sid) => getComboPartnerHint(sid, ext.pickedSkills) !== null);
     b.drawLabel(
       hasComboOption ? '已为你锁死「超武合体」槽位，不点高亮卡血亏！' : '世蛙会内部绝密教材 · 攻/控/战三桶随机顿悟！',
       225,
       panelY + 38,
       13,
-      hasComboOption ? '#FDE047' : '#67E8F9'
+      hasComboOption ? '#FDE047' : '#67E8F9',
+      'center',
+      1,
+      3,
+      398
     );
 
     for (let i = 0; i < choices.length; i++) {
@@ -7235,28 +7348,34 @@ export class GameApp {
       const def = ROGUE_SKILL_DEFS[sid];
       const curStack = ext.pickedSkills?.[sid] ?? 0;
       const comboEvo = getComboPartnerHint(sid, ext.pickedSkills);
-      const cy = panelY + 64 + i * 112;
-      const pressed = this.registerButton(`pick_rogue_${sid}`, 26, cy, 398, 102, () => {
+      const cy = panelY + 62 + i * 118;
+      const pressed = this.registerButton(`pick_rogue_${sid}`, 26, cy, 398, 110, () => {
         this.selectRogueDraftCard(sid);
       });
 
-      b.drawNineSlice(comboEvo ? 'ui_panel_cyan' : 'ui_panel_card', 26, cy + (pressed ? 2 : 0), 398, 102, 6, 2);
-      b.drawNineSlice('ui_panel_dark', 38, cy + 19, 64, 64, 6, 1.5);
-      b.drawSprite(this.resolveSprite(def.spriteKey, 'vfx_xp_gem'), 70, cy + 51, 40, 40);
+      b.drawNineSlice(comboEvo ? 'ui_panel_cyan' : 'ui_panel_card', 26, cy + (pressed ? 2 : 0), 398, 110, 6, 2);
+      b.drawNineSlice('ui_panel_dark', 36, cy + 23, 64, 64, 6, 1.5);
+      b.drawSprite(this.resolveSprite(def.spriteKey, 'vfx_xp_gem'), 68, cy + 55, 40, 40);
 
-      b.drawNineSlice(comboEvo ? 'ui_btn_gold' : 'ui_btn_purple', 112, cy + 14, 72, 26, 6, 1.5);
-      b.drawLabel(comboEvo ? '超武必出' : def.tag, 148, cy + 27, 13, comboEvo ? '#181425' : '#FFF9DB');
+      b.drawNineSlice(comboEvo ? 'ui_btn_gold' : 'ui_btn_purple', 108, cy + 13, 64, 26, 6, 1.5);
+      b.drawLabel(comboEvo ? '超武必出' : def.tag, 140, cy + 26, 13, comboEvo ? '#181425' : '#FFF9DB', 'center', 1, 3, 56);
 
       const stackNote = curStack > 0 ? ` ★×${curStack + 1}` : '';
-      b.drawLabel(`${def.title}${stackNote}`, 192, cy + 27, 18, def.accentHex, 'left');
+      b.drawLabel(`${def.title}${stackNote}`, 178, cy + 26, 16, def.accentHex, 'left', 1, 3, 162);
 
-      b.drawNineSlice(comboEvo ? 'ui_btn_gold' : 'ui_btn_green', 344, cy + 12, 68, 32, 6, 1.5);
-      b.drawLabel(comboEvo ? '进化!' : '选择', 378, cy + 28, 15, comboEvo ? '#181425' : '#FFFFFF');
+      b.drawNineSlice(comboEvo ? 'ui_btn_gold' : 'ui_btn_green', 346, cy + 11, 68, 30, 6, 1.5);
+      b.drawLabel(comboEvo ? '进化!' : '选择', 380, cy + 26, 14, comboEvo ? '#181425' : '#FFFFFF');
 
+      // 2-line wrapped description strictly inside x=108..412 (maxWidth = 304px -> ZERO off-screen overflow!)
       if (comboEvo) {
-        b.drawLabel(`合成超武→【${comboEvo.name}】! ${comboEvo.desc}`, 112, cy + 68, 13, '#FDE047', 'left');
+        b.drawLabel(`超武进化→【${comboEvo.name}】`, 108, cy + 59, 13, '#FDE047', 'left', 1, 3, 304);
+        b.drawLabel(comboEvo.desc, 108, cy + 83, 13, '#FFF9DB', 'left', 1, 3, 304);
+      } else if (def.desc.length > 20) {
+        const splitIdx = Math.ceil(def.desc.length * 0.52);
+        b.drawLabel(def.desc.slice(0, splitIdx), 108, cy + 59, 13, '#E2E8F0', 'left', 1, 3, 304);
+        b.drawLabel(def.desc.slice(splitIdx), 108, cy + 83, 13, '#CBD5E1', 'left', 1, 3, 304);
       } else {
-        b.drawLabel(def.desc, 112, cy + 68, 14, '#E2E8F0', 'left');
+        b.drawLabel(def.desc, 108, cy + 70, 14, '#E2E8F0', 'left', 1, 3, 304);
       }
     }
   }
@@ -7276,14 +7395,14 @@ export class GameApp {
     this.registerButton('btn_patrol_panel', px, py, pw, ph, () => {});
 
     b.drawNineSlice('ui_panel_dark', px, py, pw, ph, 6, 2);
-    b.drawNineSlice('ui_panel_cyan', px + 24, py - 18, pw - 48, 38, 6, 2);
-    this.drawIconLabel('ui_chest', '流动立牌街头化缘箱', 225, py + 1, 19, '#FFF9DB');
+    b.drawNineSlice('ui_panel_cyan', px + 14, py - 18, pw - 62, 38, 6, 2);
+    this.drawIconLabel('ui_chest', '流动立牌街头化缘箱', px + 14 + (pw - 62) * 0.5, py + 1, 18, '#FFF9DB', 'center', 18, 1, pw - 78);
 
-    const pClose = this.registerButton('btn_patrol_close', px + pw - 36, py - 18, 44, 44, () => {
+    const pClose = this.registerButton('btn_patrol_close', px + pw - 42, py - 18, 44, 44, () => {
       this.showPatrolModal = false;
     });
-    b.drawNineSlice('ui_btn_red', px + pw - 36, py - 18 + (pClose ? 2 : 0), 44, 44, 6, 1.5);
-    b.drawLabel('✕', px + pw - 14, py + 4 + (pClose ? 2 : 0), 18, '#FFFFFF');
+    b.drawNineSlice('ui_btn_red', px + pw - 42, py - 18 + (pClose ? 2 : 0), 44, 44, 6, 1.5);
+    b.drawLabel('✕', px + pw - 20, py + 4 + (pClose ? 2 : 0), 18, '#FFFFFF');
 
     const p = computePatrolRewards(this.save, Date.now());
     b.drawLabel(
@@ -7410,8 +7529,8 @@ export class GameApp {
     const c1Y = py + 62;
     b.drawNineSlice('ui_panel_card', px + 16, c1Y, pw - 32, 148, 6, 2);
     b.drawSprite('vfx_coin', px + 44, c1Y + 28, 26, 26);
-    b.drawLabel(`黄金奶工矿洞（第${ch}阶矿脉）`, px + 62, c1Y + 28, 18, '#FDE047', 'left');
-    b.drawLabel('34秒横扫四足财迷蛙 · 2.8倍金币 + 保底1~2潘多拉奶盒', 225, c1Y + 62, 13, '#E2E8F0');
+    b.drawLabel(`黄金奶工矿洞（第${ch}阶矿脉）`, px + 62, c1Y + 28, 18, '#FDE047', 'left', 1, 3, pw - 86);
+    b.drawLabel('34秒扫财迷蛙 · 2.8倍金币 + 保底1~2奶盒', 225, c1Y + 62, 13, '#E2E8F0', 'center', 1, 3, pw - 48);
 
     const pGold = this.registerButton('btn_trial_gold_rush', 153, c1Y + 84, 144, 52, () => {
       this.showTrialsModal = false;
@@ -7423,8 +7542,8 @@ export class GameApp {
     // Card 2 (h = 170px): 大笑魔神试炼
     const c2Y = py + 224;
     b.drawNineSlice('ui_panel_card', px + 16, c2Y, pw - 32, 170, 6, 2);
-    this.drawIconLabel('ui_skull', `大笑魔神试炼（LV.${ch} 阶魔神）`, 225, c2Y + 24, 18, '#F472B6');
-    b.drawLabel('45秒高难魔神弹幕战 · 冲段位每章独立领潘多拉奶盒', 225, c2Y + 52, 13, '#E2E8F0');
+    this.drawIconLabel('ui_skull', `大笑魔神试炼（LV.${ch} 阶魔神）`, 225, c2Y + 24, 17, '#F472B6', 'center', 18, 1, pw - 48);
+    b.drawLabel('45秒魔神弹幕战 · 冲段位每章领奶盒', 225, c2Y + 52, 13, '#E2E8F0', 'center', 1, 3, pw - 48);
 
     const bestDmg = this.save.bountyBestDamage || 0;
     let nextRankName = BOUNTY_RANK_TIERS[0]?.name ?? '青铜见习';
@@ -7440,9 +7559,9 @@ export class GameApp {
       }
     }
     const recLine = allMaxed
-      ? `历史最高: ${formatCompactNum(bestDmg)} · 已登顶最高段位!`
-      : `历史最高: ${formatCompactNum(bestDmg)} · 下一段位: ${nextRankName} (${formatCompactNum(nextTarget)})`;
-    b.drawLabel(recLine, 225, c2Y + 80, 14, '#67E8F9');
+      ? `最高 ${formatCompactNum(bestDmg)} · 已登顶最高段位!`
+      : `最高 ${formatCompactNum(bestDmg)} · 距[${nextRankName}] ${formatCompactNum(nextTarget)}`;
+    b.drawLabel(recLine, 225, c2Y + 80, 13, '#67E8F9', 'center', 1, 3, pw - 48);
 
     const pBounty = this.registerButton('btn_trial_bounty', 153, c2Y + 104, 144, 52, () => {
       this.showTrialsModal = false;
@@ -7456,7 +7575,7 @@ export class GameApp {
     const b = this.batcher;
     b.drawRect(0, 0, this.viewW, this.viewH, 0.03, 0.04, 0.09, 0.88);
 
-    const pw = 420;
+    const pw = 424;
     const ph = 556;
     const px = Math.round((this.viewW - pw) * 0.5);
     const py = Math.round((this.viewH - ph) * 0.5);
@@ -7485,10 +7604,10 @@ export class GameApp {
       '#67E8F9'
     );
 
-    // 2 columns x 5 rows = ALL 10 Milestones visible cleanly at once (zero scroll clutter, >= 13px fonts!)
-    const colW = 192;
+    // 2 columns x 5 rows = ALL 10 Milestones visible cleanly at once (zero overflow, centered with maxWidth!)
+    const colW = 196;
     const rowH = 86;
-    const gapX = 10;
+    const gapX = 8;
     const gapY = 8;
     const startX = px + Math.round((pw - (colW * 2 + gapX)) * 0.5);
     const startY = py + 88;
@@ -7505,8 +7624,8 @@ export class GameApp {
       const canClaim = reached && !claimed;
 
       b.drawNineSlice(canClaim ? 'ui_panel_cyan' : 'ui_panel_card', cx, cy, colW, rowH, 6, 1.5);
-      b.drawLabel(`S${m.reqClearStage}·${m.title}`, cx + 8, cy + 16, 13, claimed ? '#8FD18E' : '#FDE047', 'left');
-      b.drawLabel(`${m.rewardNote}`, cx + 8, cy + 37, 13, '#E2E8F0', 'left');
+      b.drawLabel(`S${m.reqClearStage}·${m.title}`, cx + colW * 0.5, cy + 16, 13, claimed ? '#8FD18E' : '#FDE047', 'center', 1, 3, colW - 14);
+      b.drawLabel(`${m.rewardNote}`, cx + colW * 0.5, cy + 37, 13, '#E2E8F0', 'center', 1, 3, colW - 14);
 
       const btnX = cx + 10;
       const btnY = cy + 51;
@@ -7598,48 +7717,49 @@ export class GameApp {
       const cg = ((hexVal >> 8) & 255) / 255;
       const cb = (hexVal & 255) / 255;
 
-      b.drawNineSlice('ui_panel_dark', cx + 8, cy + 16, 64, 64, 6, 1.5);
+      b.drawNineSlice('ui_panel_dark', cx + 8, cy + 10, 58, 58, 6, 1.5);
       const fIdx = Math.floor(this.animTime * (id === 'glance' || id === 'stare' ? 2.4 : 6.5)) % 4;
       const spKey = this.resolveSprite(`${def.spriteKey}_${fIdx}`, this.resolveSprite(def.spriteKey, 'hero_basic_0'));
       if (ultUnlocked) {
         const auraPulse = 0.85 + 0.15 * Math.sin(this.animTime * 6 + i);
-        this.pushPropGlow('vfx_glow_orb', cx + 40, cy + 48, 66 * auraPulse, 66 * auraPulse, 0, cr, cg, cb, isEquipped ? 0.56 : 0.34);
-        b.drawSprite(spKey, cx + 40, cy + 48, 60, 60);
+        this.pushPropGlow('vfx_glow_orb', cx + 37, cy + 39, 58 * auraPulse, 58 * auraPulse, 0, cr, cg, cb, isEquipped ? 0.56 : 0.34);
+        b.drawSprite(spKey, cx + 37, cy + 39, 52, 52);
       } else {
-        b.drawSprite(spKey, cx + 40, cy + 48, 60, 60, 0.5, 0.5, 0, 0.32, 0.35, 0.42, 0.7);
-        this.drawPixelIcon('ui_lock', cx + 40, cy + 48, 24);
+        b.drawSprite(spKey, cx + 37, cy + 39, 52, 52, 0.5, 0.5, 0, 0.32, 0.35, 0.42, 0.7);
+        this.drawPixelIcon('ui_lock', cx + 37, cy + 39, 22);
       }
-      this.registerButton(`btn_audition_ult_${id}`, cx + 8, cy + 16, 64, 64, () => {
+      this.registerButton(`btn_audition_ult_${id}`, cx + 8, cy + 10, 58, 58, () => {
         this.platform.playMemeUltAudio(id);
         this.showToast(`试听大招音效：【${def.name}】`);
       });
 
-      // Middle: Name + Lv + Live Cultivated Stats + Clean Effect Line
-      const textX = cx + 78;
+      // Middle: Name + Lv + Live Cultivated Stats + Clean Effect Line (strictly inside cx+72..cx+290!)
+      const textX = cx + 72;
       const titleLine = ultUnlocked ? `${def.name} Lv.${ultLv}` : `${def.name} [${def.tag}]`;
-      b.drawLabel(titleLine, textX, cy + 21, 16, ultUnlocked ? def.accentHex : '#94A3B8', 'left');
+      b.drawLabel(titleLine, textX, cy + 17, 15, ultUnlocked ? def.accentHex : '#94A3B8', 'left', 1, 3, 216);
 
       const statsLine = ultUnlocked
         ? `威力${dmgPct}% · Boss上限${bossCapPct}%`
         : `通关第 ${def.unlockClearStage} 关解锁`;
-      b.drawLabel(statsLine, textX, cy + 45, 13, ultUnlocked ? '#67E8F9' : '#FDE047', 'left');
+      b.drawLabel(statsLine, textX, cy + 39, 13, ultUnlocked ? '#67E8F9' : '#FDE047', 'left', 1, 3, 216);
 
-      const shortDesc = def.desc.length > 17 ? `${def.desc.slice(0, 17)}…` : def.desc;
-      b.drawLabel(shortDesc, textX, cy + 70, 13, ultUnlocked ? '#E2E8F0' : '#64748B', 'left');
+      const shortDesc = def.desc.length > 15 ? `${def.desc.slice(0, 14)}…` : def.desc;
+      b.drawLabel(shortDesc, textX, cy + 61, 13, ultUnlocked ? '#E2E8F0' : '#64748B', 'left', 1, 3, 216);
 
-      // Right: Stacked [Equip/Active] + [Cultivate/Upgrade] buttons (or single Locked badge)
-      const bx = cx + cardW - 104;
+      // Right: Stacked [Equip/Active] (31px) + [Cultivate/Upgrade] (31px) strictly INSIDE cardH=78!
+      const bx = cx + cardW - 100;
+      const bw = 92;
       if (!ultUnlocked) {
-        const by = cy + 24;
-        const pLock = this.registerButton(`btn_pick_ult_${id}`, bx, by, 96, 48, () => {
+        const by = cy + 15;
+        const pLock = this.registerButton(`btn_pick_ult_${id}`, bx, by, bw, 48, () => {
           this.showToast(`通关第 ${def.unlockClearStage} 关解锁【${def.name}】！`);
         });
-        b.drawNineSlice('ui_btn_gray', bx, by + (pLock ? 1 : 0), 96, 48, 6, 1.5);
-        this.drawIconLabel('ui_lock', `通第${def.unlockClearStage}关`, bx + 48, by + 24 + (pLock ? 1 : 0), 13, '#FDE047');
+        b.drawNineSlice('ui_btn_gray', bx, by + (pLock ? 1 : 0), bw, 48, 6, 1.5);
+        this.drawIconLabel('ui_lock', `通第${def.unlockClearStage}关`, bx + bw * 0.5, by + 24 + (pLock ? 1 : 0), 13, '#FDE047', 'center', 13, 1, bw - 8);
       } else {
-        // Top Button: Equip / Active (96x38)
-        const eqY = cy + 8;
-        const pPick = this.registerButton(`btn_pick_ult_${id}`, bx, eqY, 96, 38, () => {
+        // Top Button: Equip / Active (92x31 at cy+6..37)
+        const eqY = cy + 6;
+        const pPick = this.registerButton(`btn_pick_ult_${id}`, bx, eqY, bw, 31, () => {
           this.platform.playMemeUltAudio(id);
           if (this.save.selectedUltimate === id) {
             this.showToast(`当前已装备【${def.name}】Lv.${ultLv}！`);
@@ -7649,18 +7769,18 @@ export class GameApp {
           this.persistSave();
           this.showToast(`已切换大招：【${def.name}】Lv.${ultLv}！`);
         });
-        b.drawNineSlice(isEquipped ? 'ui_btn_gold' : 'ui_btn_green', bx, eqY + (pPick ? 1 : 0), 96, 38, 6, 1.5);
-        b.drawLabel(isEquipped ? '✓ 使用中' : '切换装备', bx + 48, eqY + 19 + (pPick ? 1 : 0), 14, isEquipped ? '#181425' : '#FFFFFF');
+        b.drawNineSlice(isEquipped ? 'ui_btn_gold' : 'ui_btn_green', bx, eqY + (pPick ? 1 : 0), bw, 31, 6, 1.5);
+        b.drawLabel(isEquipped ? '✓ 使用中' : '切换装备', bx + bw * 0.5, eqY + 15 + (pPick ? 1 : 0), 13, isEquipped ? '#181425' : '#FFFFFF', 'center', 1, 3, bw - 8);
 
-        // Bottom Button: Cultivate / Upgrade with Coins (96x38)
-        const upY = cy + 51;
-        const pUpg = this.registerButton(`btn_upgrade_ult_${id}`, bx, upY, 96, 38, () => {
+        // Bottom Button: Cultivate / Upgrade with Coins (92x31 at cy+41..72 — 6px clear inside cardH=78!)
+        const upY = cy + 41;
+        const pUpg = this.registerButton(`btn_upgrade_ult_${id}`, bx, upY, bw, 31, () => {
           const res = upgradeUltimateMeme(this.save, id);
           if (res === 'ok') {
             const newLv = getUltimateLevel(this.save, id);
             this.persistSave();
             this.platform.playSfx('level_up');
-            this.spawnPuff(cx + 40, cy + 48, 2.2);
+            this.spawnPuff(cx + 37, cy + 39, 2.2);
             this.showToast(`【${def.name}】修炼至 Lv.${newLv}！威力与Boss上限提升！`);
           } else if (res === 'max') {
             this.showToast(`【${def.name}】已修炼至满级 Lv.${MAX_ULTIMATE_LEVEL}！`);
@@ -7672,23 +7792,25 @@ export class GameApp {
           isMaxLv ? 'ui_panel_cyan' : canUpgrade ? 'ui_btn_purple' : 'ui_btn_gray',
           bx,
           upY + (pUpg ? 1 : 0),
-          96,
-          38,
+          bw,
+          31,
           6,
           1.5
         );
         if (isMaxLv) {
-          b.drawLabel('★满级', bx + 48, upY + 19 + (pUpg ? 1 : 0), 14, '#FDE047');
+          b.drawLabel('★满级', bx + bw * 0.5, upY + 15 + (pUpg ? 1 : 0), 13, '#FDE047');
         } else {
           this.drawIconLabel(
             'ui_up',
-            `修炼${formatCompactNum(upgCost)}`,
-            bx + 48,
-            upY + 19 + (pUpg ? 1 : 0),
+            `升${formatCompactNum(upgCost)}`,
+            bx + bw * 0.5,
+            upY + 15 + (pUpg ? 1 : 0),
             13,
             canUpgrade ? '#FFF9DB' : '#CBD5E1',
             'center',
-            14
+            13,
+            1,
+            bw - 8
           );
         }
       }
@@ -7719,7 +7841,7 @@ export class GameApp {
     b.drawRect(0, 0, this.viewW, this.viewH, 0.03, 0.04, 0.09, 0.88);
 
     const pw = 416;
-    const ph = 580;
+    const ph = 598;
     const px = Math.round((this.viewW - pw) * 0.5);
     const py = Math.round((this.viewH - ph) * 0.5);
 
@@ -7771,10 +7893,13 @@ export class GameApp {
       this.pushPropGlow('vfx_glow_orb', heroCx, heroCy, 168 * auraPulse, 168 * auraPulse, 0, cr, cg, cb, 0.45);
     }
 
-    // Live Animated Close-Up Hero Showcase (includes ALL 20 heroes' bespoke Ascension Wings / Banners / Rockets / God-Wheel!)
+    // Live Animated Close-Up Hero Showcase (scissor-clipped & tier-normalized so T3 plumes/wings/wheel NEVER overflow title bar!)
     const curAscTier = getHeroAscensionTier(lv);
+    const detTierScale = curAscTier === 3 ? 1.14 : curAscTier === 2 ? 1.1 : curAscTier === 1 ? 1.05 : 1.0;
+    b.setScissorLogical(boxX + 4, boxY + 4, boxW - 8, boxH - 8);
     if (isUnlocked) {
-      this.drawAnimatedNaiwa(hid, heroCx, heroCy + 18, 2.2, 0, 0, 0, 0, 0, curAscTier);
+      const showScale = (hid === 'wukong' && curAscTier >= 1 ? 1.82 : 2.02) / detTierScale;
+      this.drawAnimatedNaiwa(hid, heroCx, boxY + 124, showScale, 0, 0, 0, 0, 0, curAscTier);
     } else {
       const frameIdx = Math.floor(this.animTime * 6) % 4;
       const spKey = b.getFrame(`hero_${hid}_${frameIdx}`)
@@ -7783,13 +7908,15 @@ export class GameApp {
           ? `hero_${hid}_0`
           : 'hero_basic_0';
       const fr = b.getFrame(spKey);
-      const hop = Math.abs(Math.sin(this.animTime * 4.5)) * 5;
-      b.drawSprite('shadow_oval', heroCx, heroCy + 64, 92, 22, 0.5, 0.5, 0, 1, 1, 1, 0.65);
+      const hop = Math.abs(Math.sin(this.animTime * 4.5)) * 4;
+      b.drawSprite('shadow_oval', heroCx, boxY + 154, 92, 22, 0.5, 0.5, 0, 1, 1, 1, 0.65);
       if (fr) {
-        b.drawSprite(spKey, heroCx, Math.round(heroCy - hop), 146, 158, 0.5, 0.56, 0, 0.72, 0.72, 0.72, 1);
+        const sc = Math.min(2.3, 134 / Math.max(1, fr.h));
+        b.drawSprite(spKey, heroCx, Math.round(boxY + 114 - hop), fr.w * sc, fr.h * sc, 0.5, 0.58, 0, 0.72, 0.72, 0.72, 1);
       }
     }
     this.flushPropGlows();
+    b.clearScissor();
 
     // Top-Left Ascension Tier Pill inside Showcase Box
     const dTierDef = getHeroTierDef(lv);
@@ -7851,11 +7978,12 @@ export class GameApp {
       this.drawIconLabel('ui_lock', `未获取 · 通关第 ${unlockStage} 关感化入籍`, 225, py + 308, 14, '#F472B6');
     }
 
-    // Complete Concrete Numeric Stats Panel (all >= 13px)
+    // Complete Concrete Numeric Stats Panel (2-line wrapped bondDesc + maxWidth safety rail -> ZERO overflow!)
     const stX = px + 18;
     const stY = py + 324;
     const stW = pw - 36;
-    const stH = 186;
+    const stH = 204;
+    const stMaxTextW = stW - 26;
     b.drawNineSlice('ui_panel_card', stX, stY, stW, stH, 6, 1.5);
 
     const curMult = getHeroDamageMult(this.save, hid);
@@ -7873,25 +8001,35 @@ export class GameApp {
       isUnlocked && !isMaxStar
         ? `当前攻击倍率: x${curMult.toFixed(2)}  (下级 x${nextMult.toFixed(2)})`
         : `当前攻击倍率: x${curMult.toFixed(2)}${isMaxStar ? ' (五重战神满阶)' : ''}`;
-    b.drawLabel(multLine, stX + 14, stY + 18, 14, '#FDE047', 'left');
+    b.drawLabel(multLine, stX + 14, stY + 17, 14, '#FDE047', 'left', 1, 3, stMaxTextW);
     b.drawLabel(
       `射速间隔: ${cfg.fireInterval.toFixed(2)}s (${(1 / cfg.fireInterval).toFixed(1)}发/秒) · ${dTierDef.title}`,
       stX + 14,
-      stY + 41,
+      stY + 39,
       13,
       '#A5F3FC',
-      'left'
+      'left',
+      1,
+      3,
+      stMaxTextW
     );
-    b.drawLabel(nextAscPreview, stX + 14, stY + 64, 13, '#F472B6', 'left');
-    b.drawLabel(`系别羁绊: ${fMeta.bondDesc}`, stX + 14, stY + 88, 13, fMeta.colorHex, 'left');
+    b.drawLabel(nextAscPreview, stX + 14, stY + 61, 13, '#F472B6', 'left', 1, 3, stMaxTextW);
 
-    b.drawRect(stX + 12, stY + 104, stW - 24, 1, 0.35, 0.45, 0.6, 0.45);
-    b.drawLabel('专属技能:', stX + 14, stY + 120, 14, '#FDE047', 'left');
-    b.drawLabel(codex.skillLine1, stX + 14, stY + 144, 13, '#FFFFFF', 'left');
-    b.drawLabel(codex.skillLine2, stX + 14, stY + 166, 13, '#CBD5E1', 'left');
+    const bondParts = fMeta.bondDesc.split(' · ');
+    const bondLine1 = bondParts.length >= 2 ? `系别羁绊: ${bondParts[0]}` : `系别羁绊: ${fMeta.bondDesc}`;
+    const bondLine2 = bondParts.length >= 2 ? `高阶羁绊: ${bondParts.slice(1).join(' · ')}` : '';
+    b.drawLabel(bondLine1, stX + 14, stY + 83, 13, fMeta.colorHex, 'left', 1, 3, stMaxTextW);
+    if (bondLine2) {
+      b.drawLabel(bondLine2, stX + 14, stY + 102, 13, fMeta.colorHex, 'left', 1, 3, stMaxTextW);
+    }
+
+    b.drawRect(stX + 12, stY + 117, stW - 24, 1, 0.35, 0.45, 0.6, 0.45);
+    b.drawLabel('专属技能:', stX + 14, stY + 133, 14, '#FDE047', 'left');
+    b.drawLabel(codex.skillLine1, stX + 14, stY + 157, 13, '#FFFFFF', 'left', 1, 3, stMaxTextW);
+    b.drawLabel(codex.skillLine2, stX + 14, stY + 180, 13, '#CBD5E1', 'left', 1, 3, stMaxTextW);
 
     // Direct Action Buttons at Bottom of Modal (h = 50px)
-    const btnY = py + 518;
+    const btnY = py + 536;
     const btnH = 50;
     if (isUnlocked) {
       const w1 = 116;
@@ -8102,9 +8240,9 @@ export class GameApp {
     const curChClamped = Math.max(1, Math.min(MAX_CAMPAIGN_CHAPTER, this.stageSelectChapter));
     const curVol = Math.ceil(curChClamped / 10); // 1, 2, 3
     const volTabs = [
-      { vol: 1, label: '一卷·池塘 1-100' },
-      { vol: 2, label: '二卷·深渊 101-200' },
-      { vol: 3, label: '三卷·星海 201-300' }
+      { vol: 1, label: '一卷 1-100' },
+      { vol: 2, label: '二卷 101-200' },
+      { vol: 3, label: '三卷 201-300' }
     ];
     const vw = 124;
     const vg = 6;
@@ -8119,7 +8257,7 @@ export class GameApp {
         this.stageSelectChapter = (vt.vol - 1) * 10 + 1;
       });
       b.drawNineSlice(isCurVol ? 'ui_btn_gold' : volLocked ? 'ui_btn_gray' : 'ui_panel_card', vx, vy0 + (pVol ? 1 : 0), vw, 34, 6, 1.5);
-      b.drawLabel(vt.label, vx + vw * 0.5, vy0 + 17 + (pVol ? 1 : 0), 13, isCurVol ? '#181425' : volLocked ? '#94A3B8' : '#FFF9DB');
+      b.drawLabel(vt.label, vx + vw * 0.5, vy0 + 17 + (pVol ? 1 : 0), 13, isCurVol ? '#181425' : volLocked ? '#94A3B8' : '#FFF9DB', 'center', 1, 3, vw - 10);
     }
 
     // Chapter Selector Grid (2 rows x 5 cols, 10 chapters inside active Volume!)
@@ -8148,9 +8286,9 @@ export class GameApp {
       b.drawNineSlice(chBg, cx, cy + (pCh ? 1 : 0), chW, chH, 6, 1.5);
       const chColor = isCurCh ? '#181425' : chLocked ? '#94A3B8' : '#FFF9DB';
       if (chLocked) {
-        this.drawIconLabel('ui_lock', `第${ch}章`, cx + chW * 0.5, cy + chH * 0.5 + (pCh ? 1 : 0), 13, chColor, 'center', 13);
+        this.drawIconLabel('ui_lock', `${ch}章`, cx + chW * 0.5, cy + chH * 0.5 + (pCh ? 1 : 0), 13, chColor, 'center', 12, 1, chW - 8);
       } else {
-        b.drawLabel(`第${ch}章`, cx + chW * 0.5, cy + chH * 0.5 + (pCh ? 1 : 0), 14, chColor);
+        b.drawLabel(`第${ch}章`, cx + chW * 0.5, cy + chH * 0.5 + (pCh ? 1 : 0), 14, chColor, 'center', 1, 3, chW - 8);
       }
     }
 
@@ -8221,19 +8359,20 @@ export class GameApp {
       }
     }
 
-    // Legend & Chapter Boss Preview Strip
+    // Legend & 2-Line Chapter Boss Preview Strip (zero card overflow even on longest Boss/Hero names!)
     const legY = py + 388;
-    b.drawNineSlice('ui_panel_card', px + 14, legY, pw - 28, 86, 6, 1.5);
-    this.drawIconLabel('ui_crown', '魔王关(逢5/10)', px + 90, legY + 24, 13, '#FDE047');
-    this.drawIconLabel('ui_star', '已通关', 225, legY + 24, 13, '#4ADE80');
-    this.drawIconLabel('ui_lock', '未解锁', px + pw - 80, legY + 24, 13, '#94A3B8');
+    b.drawNineSlice('ui_panel_card', px + 14, legY, pw - 28, 92, 6, 1.5);
+    this.drawIconLabel('ui_crown', '魔王关(逢5/10)', px + 90, legY + 18, 13, '#FDE047');
+    this.drawIconLabel('ui_star', '已通关', 225, legY + 18, 13, '#4ADE80');
+    this.drawIconLabel('ui_lock', '未解锁', px + pw - 80, legY + 18, 13, '#94A3B8');
 
     const endStageCfg = ConfigRegistry.getStage(endStg);
     const chBossCfg = ConfigRegistry.bundle.bosses[endStageCfg.bossId];
-    const bossHint = chBossCfg.purifyHeroId
-      ? `本章关底魔王: ${chBossCfg.name}（首通净化解锁【${ConfigRegistry.bundle.heroes[chBossCfg.purifyHeroId].name}】）`
-      : `本章关底魔王: ${chBossCfg.name} · 推荐战力 ${formatCompactNum(endStageCfg.recPower)}`;
-    b.drawLabel(bossHint, 225, legY + 58, 13, '#F0ABFC');
+    b.drawLabel(`本章关底魔王：${chBossCfg.name}`, 225, legY + 46, 14, '#F0ABFC', 'center', 1, 3, pw - 48);
+    const bossSubHint = chBossCfg.purifyHeroId
+      ? `首通净化免费解锁【${ConfigRegistry.bundle.heroes[chBossCfg.purifyHeroId].name}】`
+      : `关底推荐战力 ${formatCompactNum(endStageCfg.recPower)} · 击败掉潘多拉奶盒`;
+    b.drawLabel(bossSubHint, 225, legY + 71, 13, '#67E8F9', 'center', 1, 3, pw - 48);
 
     // Bottom Quick Button: Jump to Latest Stage
     const latestStage = Math.max(1, this.save.unlockedStage);
@@ -8300,14 +8439,14 @@ export class GameApp {
     const tips = [
       ['1. 全屏自由 2D 走位', '无空气墙束缚！按住任意方向拖动秒木桶、躲技能！'],
       ['2. 强化门射至★MAX满级穿透', '把门射至★MAX即变色满级，子弹直接打穿轰杀门后怪！'],
-      ['3. 5大奶蛙表情包大招 · 圣光净化', '主城/图鉴自由换大招！击败黑化魔王免费收编百变蛙！'],
-      ['4. 兵工厂点选拆解 & 拖拽合神装', '点选格子可一键穿戴或拆解返币，同级拖拽合成12阶！']
+      ['3. 7大奶蛙表情包大招 · 圣光净化', '主城/图鉴自由换大招！击败黑化魔王免费收编百变蛙！'],
+      ['4. 兵工厂点选拆解 & 拖拽合神装', '点选格子可一键穿戴或拆解返币，同级拖拽合成18阶！']
     ];
     for (let i = 0; i < tips.length; i++) {
       const ty = py + 102 + i * 72;
       b.drawNineSlice('ui_panel_card', px + 16, ty, pw - 32, 64, 6, 1.5);
-      b.drawLabel(tips[i][0], px + 28, ty + 20, 15, '#FDE047', 'left');
-      b.drawLabel(tips[i][1], px + 28, ty + 45, 13, '#E2E8F0', 'left');
+      b.drawLabel(tips[i][0], px + 28, ty + 20, 15, '#FDE047', 'left', 1, 3, pw - 56);
+      b.drawLabel(tips[i][1], px + 28, ty + 45, 13, '#E2E8F0', 'left', 1, 3, pw - 56);
     }
 
     const pClose = this.registerButton('btn_close_settings', 115, py + 404, 220, 56, () => {
@@ -8440,7 +8579,8 @@ export class GameApp {
       }
 
       const flipPct = postT < 0.65 ? 1 - postT / 0.65 : 0;
-      this.drawAnimatedNaiwa(af.heroId, cx, cy + 18, 2.4, 0, 0, 0, 0, flipPct, af.newTier);
+      const newTierSc = af.newTier === 3 ? 1.14 : af.newTier === 2 ? 1.1 : af.newTier === 1 ? 1.05 : 1.0;
+      this.drawAnimatedNaiwa(af.heroId, cx, cy + 6, 2.15 / newTierSc, 0, 0, 0, 0, flipPct, af.newTier);
       this.flushPropGlows();
 
       // Stat & Bespoke Visual Reveal Card
@@ -8448,12 +8588,12 @@ export class GameApp {
       const cardY = Math.round(cy + 100 + (1 - slideIn) * 60);
       const lookName = af.newTier === 1 ? look.t1Name : af.newTier === 2 ? look.t2Name : look.t3Name;
       b.drawNineSlice('ui_panel_dark', 22, cardY, 406, 220, 6, 2, 1, 1, 1, slideIn);
-      b.drawNineSlice('ui_btn_purple', 68, cardY - 16, 314, 34, 6, 1.5, 1, 1, 1, slideIn);
-      b.drawLabel(`解锁专属外观：${lookName}`, 225, cardY + 1, 14, '#FDE047', 'center', slideIn);
+      b.drawNineSlice('ui_btn_purple', 54, cardY - 16, 342, 34, 6, 1.5, 1, 1, 1, slideIn);
+      b.drawLabel(`解锁专属外观：${lookName}`, 225, cardY + 1, 14, '#FDE047', 'center', slideIn, 3, 326);
 
-      b.drawLabel(`Lv.${af.prevLevel} → Lv.${af.newLevel}  [${tierDef.title}]`, 225, cardY + 42, 19, tierDef.colorHex, 'center', slideIn);
-      b.drawLabel(`伤害倍率暴涨：x${prevMult.toFixed(2)} → x${newMult.toFixed(2)}`, 225, cardY + 76, 16, '#4ADE80', 'center', slideIn);
-      b.drawLabel(`阶位常驻：${tierDef.passiveDesc}`, 225, cardY + 108, 13, '#E2E8F0', 'center', slideIn);
+      b.drawLabel(`Lv.${af.prevLevel} → Lv.${af.newLevel}  [${tierDef.title}]`, 225, cardY + 42, 19, tierDef.colorHex, 'center', slideIn, 3, 384);
+      b.drawLabel(`伤害倍率暴涨：x${prevMult.toFixed(2)} → x${newMult.toFixed(2)}`, 225, cardY + 76, 16, '#4ADE80', 'center', slideIn, 3, 384);
+      b.drawLabel(`阶位常驻：${tierDef.passiveDesc}`, 225, cardY + 108, 13, '#E2E8F0', 'center', slideIn, 3, 384);
 
       const pOk = this.registerButton('btn_asc_confirm', 54, cardY + 142, 342, 58, () => {
         this.ascensionFx.active = false;
@@ -8485,7 +8625,7 @@ export class GameApp {
             ? `我是奶蛙！【${heroCfg.name}】当场入籍！`
             : `捧腹共鸣！【${heroCfg.name}】原地顿悟升至 ★Lv.${ps.newLevel}`;
     b.drawNineSlice('ui_btn_gold', 18, this.topHudY + 24, 414, 42, 6, 2);
-    this.drawIconLabel(t < 2.65 || ps.wasNewUnlock ? 'ui_spark' : 'ui_star', bannerHeadline, 225, this.topHudY + 45, 15, '#181425');
+    this.drawIconLabel(t < 2.65 || ps.wasNewUnlock ? 'ui_spark' : 'ui_star', bannerHeadline, 225, this.topHudY + 45, 14, '#181425', 'center', 16, 1, 392);
 
     // ==================== ACT 1 (0.00s..1.35s) & ACT 2 (1.35s..2.65s): Struggle -> Sky Pillar -> 12-Shard Shell Shatter! ====================
     if (t < 2.65) {
@@ -8584,21 +8724,21 @@ export class GameApp {
         b.drawRect(0, 0, this.viewW, this.viewH, 1.0, 0.98, 0.85, (1 - postT / 0.42) * 0.76);
       }
 
-      // Act 3 Hero Entry Speech Banner right beneath Hero
+      // Act 3 Hero Entry Speech Banner right beneath Hero (fades cleanly BEFORE Act 4 slides in at 0.95s -> zero overlap!)
       const joinQuote = showcase?.joinQuote ?? `我是奶蛙！${heroCfg.name}正式入籍！`;
-      if (postT < 1.15) {
-        const qa = Math.min(1, postT / 0.25);
+      if (postT < 0.95) {
+        const qa = postT < 0.72 ? Math.min(1, postT / 0.22) : Math.max(0, (0.95 - postT) / 0.23);
         b.drawNineSlice('ui_btn_gold', 42, cy + 90, 366, 44, 6, 2, 1, 1, 1, qa);
-        b.drawLabel(`「${joinQuote}」`, 225, cy + 112, 15, '#181425', 'center', qa);
+        b.drawLabel(`「${joinQuote}」`, 225, cy + 112, 14, '#181425', 'center', qa, 3, 344);
       }
 
-      // Act 4 (t >= 3.65s / postT >= 1.0s): Smoothly sliding Hero Archive Card + Claim CTA!
+      // Act 4 (t >= 3.65s / postT >= 0.95s): Smoothly sliding Hero Archive Card + Claim CTA!
       if (postT >= 0.95) {
         const cardT = Math.min(1, (postT - 0.95) / 0.38);
         const easeC = 1 - Math.pow(1 - cardT, 3);
         const cardY = Math.round(cy + 88 + (1 - easeC) * 140);
         b.drawNineSlice('ui_panel_dark', 22, cardY, 406, 224, 6, 2, 1, 1, 1, cardT);
-        b.drawNineSlice('ui_btn_purple', 65, cardY - 16, 320, 34, 6, 1.5, 1, 1, 1, cardT);
+        b.drawNineSlice('ui_btn_purple', 50, cardY - 16, 350, 34, 6, 1.5, 1, 1, 1, cardT);
         this.drawIconLabel(
           ps.wasNewUnlock ? 'ui_spark' : 'ui_star',
           ps.wasNewUnlock
@@ -8611,13 +8751,14 @@ export class GameApp {
           14,
           '#FDE047',
           'center',
-          16,
-          cardT
+          15,
+          cardT,
+          334
         );
 
         const cMeta = HERO_CLASS_META[heroCfg.heroClass ?? 'striker'];
-        b.drawLabel(`[${cMeta.label}] ${heroCfg.name} · ${heroCfg.roleTag}`, 225, cardY + 42, 20, '#FDE047', 'center', cardT);
-        b.drawLabel(heroCfg.desc, 225, cardY + 76, 14, '#E2E8F0', 'center', cardT);
+        b.drawLabel(`[${cMeta.label}] ${heroCfg.name} · ${heroCfg.roleTag}`, 225, cardY + 42, 19, '#FDE047', 'center', cardT, 3, 384);
+        b.drawLabel(heroCfg.desc, 225, cardY + 76, 13, '#E2E8F0', 'center', cardT, 3, 384);
         b.drawLabel(
           ps.wasNewUnlock
             ? '已永久入籍【奶蛙图鉴】并加入局内召唤门！'
@@ -8629,7 +8770,9 @@ export class GameApp {
           14,
           '#4ADE80',
           'center',
-          cardT
+          cardT,
+          3,
+          384
         );
 
         const pClaim = this.registerButton('btn_claim_purified', 46, cardY + 140, 358, 64, () => {
@@ -8822,7 +8965,7 @@ export class GameApp {
       } else if (w.trialHeroUsed && !this.save.heroes[w.trialHeroUsed].unlocked) {
         const th = ConfigRegistry.bundle.heroes[w.trialHeroUsed].name;
         const pStg = HERO_PURIFY_STAGE[w.trialHeroUsed] ?? 2;
-        b.drawLabel(`本局试用的【${th}】通关第${pStg}关感化即可永久入籍！`, 225, cy + 70, 14, '#FDE047');
+        b.drawLabel(`试用【${th}】通第${pStg}关感化即可永久入籍！`, 225, cy + 70, 13, '#FDE047', 'center', 1, 3, 384);
       }
     }
 
@@ -8867,7 +9010,7 @@ export class GameApp {
       const tripleLabel = isGoldRush
         ? `三倍金币收割 (+${formatCompactNum(this.lastSettleCoins * 3)}币 + 1奶盒)`
         : `三倍领取 (+${formatCompactNum(this.lastSettleCoins * 3)}币 + 1奶盒)`;
-      this.drawIconLabel('ui_play', tripleLabel, 225, cy + 222, isGoldRush ? 17 : 18, '#181425');
+      this.drawIconLabel('ui_play', tripleLabel, 225, cy + 222, isGoldRush ? 16 : 17, '#181425', 'center', 18, 1, 354);
     }
 
     // Bottom Navigation Row (h = 62px, 18..20px font)
@@ -9079,7 +9222,7 @@ export class GameApp {
 
     const isDark = bi.isDarkHero;
     const bandY = Math.round(this.viewH * 0.34);
-    const bandH = 108;
+    const bandH = 118;
     const pulse = 0.5 + 0.5 * Math.sin(this.animTime * 18);
 
     // Subtle full-screen crimson/purple danger flash during initial drop
@@ -9133,20 +9276,21 @@ export class GameApp {
     }
 
     // Right: WARNING badge + Boss Name + Abstract 《奶蛙学》 Entrance Trash-Talk + Purification Callout!
-    const tx = cardX + 112;
+    const tx = cardX + 110;
+    const maxIntroW = cardW - 122;
     const bCfg = ConfigRegistry.bundle.bosses[bi.bossId];
     const pCount = bCfg?.maxPhases ?? 2;
     const phaseTag = pCount >= 4 ? '四阶段·大笑魔神' : pCount === 3 ? '三阶段·终焉魔王' : isDark ? '黑化真假奶蛙' : '抽象变异首领';
     const tagText = `世蛙会红头预警 · ${phaseTag}`;
-    this.drawIconLabel(isDark ? 'ui_skull' : 'ui_bolt', tagText, tx, bandY + 20, 13, isDark ? '#FDE047' : '#FDA4AF', 'left', 16, alpha);
-    b.drawLabel(bi.bossName, tx, bandY + 46, 20, '#FFFFFF', 'left', alpha);
+    this.drawIconLabel(isDark ? 'ui_skull' : 'ui_bolt', tagText, tx, bandY + 19, 13, isDark ? '#FDE047' : '#FDA4AF', 'left', 15, alpha, maxIntroW);
+    b.drawLabel(bi.bossName, tx, bandY + 45, 19, '#FFFFFF', 'left', alpha, 3, maxIntroW);
     const showcase = BOSS_INTRO_SHOWCASE[bi.bossId];
     const quoteLine =
       showcase?.introQuote ??
       (isDark && bi.purifyHeroName ? `打服当场感化入籍【${bi.purifyHeroName}】！` : '全军集火 · 把它笑到原地散架！');
-    b.drawLabel(quoteLine, tx, bandY + 74, 13, '#FDE047', 'left', alpha);
+    b.drawLabel(quoteLine, tx, bandY + 73, 13, '#FDE047', 'left', alpha, 3, maxIntroW);
     if (isDark && bi.purifyHeroName) {
-      b.drawLabel(`感化目标：击败收编【${bi.purifyHeroName}】`, tx, bandY + 95, 13, '#67E8F9', 'left', alpha);
+      b.drawLabel(`感化目标：击败收编【${bi.purifyHeroName}】`, tx, bandY + 97, 13, '#67E8F9', 'left', alpha, 3, maxIntroW);
     }
 
     // Subtle tap-to-skip pill after 1.0s so repeat players never feel stuck!
@@ -9166,11 +9310,11 @@ export class GameApp {
     b.drawRect(0, 0, this.viewW, this.viewH, 0.02, 0.03, 0.06, 0.9);
     const cy = Math.round(this.viewH * 0.5) - 96;
     b.drawNineSlice('ui_panel_dark', 35, cy, 380, 192, 6, 2);
-    this.drawAnimatedNaiwa('angel', 160, cy + 72, 1.0, 0, 0, 0, 0);
-    this.drawAnimatedNaiwa('basic', 225, cy + 72, 1.0, 1.2, 0, 0, 0);
-    this.drawAnimatedNaiwa('devil', 290, cy + 72, 1.0, 2.4, 0, 0, 0);
+    this.drawAnimatedNaiwa('angel', 139, cy + 72, 0.85, 0, 0, 0, 0, 0, 0);
+    this.drawAnimatedNaiwa('basic', 225, cy + 72, 0.85, 1.2, 0, 0, 0, 0, 0);
+    this.drawAnimatedNaiwa('devil', 311, cy + 72, 0.85, 2.4, 0, 0, 0, 0, 0);
     this.flushPropGlows();
-    this.drawIconLabel('ui_play', '世蛙会红头文件·街头狂塞意义不明传单中...', 225, cy + 132, 15, '#FDE047');
+    this.drawIconLabel('ui_play', '世蛙会红头文件·街头狂塞意义不明传单中...', 225, cy + 132, 14, '#FDE047', 'center', 16, 1, 356);
     b.drawLabel(`${this.adOverlay.remainSec.toFixed(1)} 秒后自动发放奖励`, 225, cy + 162, 15, '#8FD18E');
   }
 }

@@ -1820,19 +1820,23 @@ export class CombatWorld {
         const x = Math.max(ROAD_LEFT + 22, Math.min(ROAD_RIGHT - 22, cx + xOffset));
         const effStg = this.stage.id >= 9000 ? this.save.unlockedStage : this.stage.id;
         const ch = Math.max(1, Math.min(10, Math.ceil(effStg / 10)));
-        // v4.9.1 Calibrated for Strict 10-Frog Cap (~2.8x less squad DPS): fierce pressure through S100 with 100/100 clearability!
+        // v5.2.4 Calibrated for Lv.1-40 Breakthrough Ascensions (Tier 0/1/2/3): fierce wave pressure through S300 with 300/300 clearability!
         const mobTankBoost =
           this.stage.id >= 9000
-            ? 1.15 + (ch - 1) * 0.06
+            ? 1.4 + (ch - 1) * 0.08
             : effStg === 1
-              ? 1.35
+              ? 1.45
               : effStg <= 4
-                ? 1.65
+                ? 1.85
                 : effStg <= 10
-                  ? 1.85
-                  : ch <= 4
-                    ? 1.78
-                    : Math.max(1.18, 1.62 - (ch - 4) * 0.075);
+                  ? 2.2
+                  : effStg <= 20
+                    ? 2.5
+                    : effStg <= 100
+                      ? 2.95
+                      : effStg <= 200
+                        ? 3.1
+                        : 3.2;
         const hp = Math.max(1, Math.round(exactHp * this.tuners.monsterHpMult * mobTankBoost));
         const baseDrop = Math.max(1, Math.round(spec.coins * 0.45 * stageCoinUnit));
         const rawCoinDrop =
@@ -2165,24 +2169,28 @@ export class CombatWorld {
             Math.min(30, Math.ceil((this.stage.id >= 9000 ? this.save.unlockedStage : this.stage.id) / 10))
           );
       const isDark = bCfg.bossTier === 'dark_hero';
-      // v5.0 Calibrated Boss Tank Curve across all 300 stages (Vol.1 Ch.1-10 exact parity, Vol.2-3 crisp 15-28s 3-phase duels!)
+      // v5.2.4 Calibrated Boss Tank Curve matched to Lv.1-40 Ascension DPS (S1 approachable, S20-S300 juicy 16-28s multi-phase duels!)
       const bossTankBoost = this.isBountyMode
         ? 1.0
         : this.stage.id === 1
-          ? 2.05
+          ? 2.2
           : this.stage.id <= 4
-            ? 2.85
-            : chapter > 10
+            ? 3.35
+            : this.stage.id <= 20
               ? isDark
-                ? 2.65
-                : 2.15
-              : isDark
-                ? chapter <= 4
-                  ? Math.min(4.0, 3.4 + (chapter - 1) * 0.18)
-                  : Math.max(2.15, 3.45 - (chapter - 4) * 0.22)
-                : chapter <= 4
-                  ? Math.min(3.3, 2.8 + (chapter - 1) * 0.14)
-                  : Math.max(1.85, 2.9 - (chapter - 4) * 0.18);
+                ? 4.6
+                : 3.8
+              : this.stage.id <= 100
+                ? isDark
+                  ? 6.1
+                  : 4.9
+                : this.stage.id <= 200
+                  ? isDark
+                    ? 5.9
+                    : 4.8
+                  : isDark
+                    ? 5.5
+                    : 4.6;
       const hp = this.isBountyMode
         ? 999_999_999
         : Math.max(100, Math.round(this.stage.bossHp * this.tuners.bossHpMult * bossTankBoost));
