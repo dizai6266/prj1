@@ -853,5 +853,30 @@ describe('v4.0 100-Stage Campaign, Anti-Inflation Math, 20-Boss Variety & Max-Ga
     expect(fs.existsSync(path.resolve(process.cwd(), 'public/assets/fonts/naiwa-pixel-mini.ttf'))).toBe(true);
     expect(fs.existsSync(path.resolve(process.cwd(), 'public/assets/audio/ult_naishi.mp3'))).toBe(true);
     expect(fs.existsSync(path.resolve(process.cwd(), 'public/assets/audio/ult_naishu.mp3'))).toBe(true);
+
+    // 6. v4.9.2: Starting squad caps at 4 core heroes (leaving 4->10 growth room!) & 10/10 overflow promotes basic->hero then stars up ★1->★2->★3!
+    const lateSave = createInitialSave();
+    lateSave.upgrades.squad = 10;
+    lateSave.heroes.angel = { unlocked: true, level: 5 };
+    lateSave.heroes.devil = { unlocked: true, level: 5 };
+    lateSave.heroes.wukong = { unlocked: true, level: 5 };
+    lateSave.deployedLineup = ['angel', 'devil', 'wukong', 'basic'];
+    const startSq = buildStartingSquad(lateSave, false);
+    expect(startSq.length).toBe(4);
+
+    const w2 = new CombatWorld();
+    w2.resetRun(10, lateSave, 2026492, false);
+    expect(w2.frogs.length).toBe(4);
+    expect(w2.shieldCharges).toBeGreaterThanOrEqual(1); // Lv.8+ starting shield!
+    // Grow 4 -> 10
+    const rFill = w2.addFrogs('basic', 6, true);
+    expect(rFill.added).toBe(6);
+    expect(w2.frogs.length).toBe(10);
+    // Overflow at 10/10: first promotes basic frogs -> deployed special heroes, then stars up ★1 -> ★2 -> ★3!
+    const rPromo = w2.addFrogs('basic', 10, true);
+    expect(w2.frogs.length).toBe(10);
+    expect(rPromo.promoted).toBeGreaterThan(0);
+    expect(rPromo.starredUp).toBeGreaterThan(0);
+    expect(w2.frogs.some((f) => f.tier >= 2)).toBe(true);
   });
 });

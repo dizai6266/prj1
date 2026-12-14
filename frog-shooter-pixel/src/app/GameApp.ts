@@ -29,6 +29,7 @@ import {
   CombatWorld,
   FIXED_DT,
   GateInstance,
+  MAX_SQUAD_FROGS,
   MonsterSlot,
   PLAYFIELD_H,
   PLAYFIELD_W,
@@ -53,6 +54,7 @@ import {
   evalUpgradeFormula,
   FREE_SUPPLY_FULL_CHARGES,
   getBountyTierThreshold,
+  getEliteSquadAtkBonus,
   getFreeSupplyPreview,
   getHeroCost,
   getHeroDamageMult,
@@ -3390,19 +3392,37 @@ export class GameApp {
       b.drawSprite('vfx_shield_ring', sqX, sqY + 2, 108 * sp, 108 * sp, 0.5, 0.5, this.animTime * 1.8);
     }
 
-    // Lively 4-Frame Animated Authentic Naiwa Squad (All 11 Heroes)
+    // Lively 5-Frame Animated Authentic Naiwa Squad (All 11 Heroes + In-Run ★2 Gold / ★3 Legend Star Evolution Aura!)
     for (let i = 0; i < w.frogs.length; i++) {
       const f = w.frogs[i];
+      const fx = sqX + f.offsetX;
+      const fy = sqY + f.offsetY;
+      const tierScale = f.tier === 3 ? 1.0 : f.tier === 2 ? 0.94 : 0.88;
+      if (f.tier >= 2) {
+        const tp = 0.88 + 0.12 * Math.sin(this.animTime * 8 + i);
+        if (f.tier === 3) {
+          this.pushPropGlow('vfx_shield_ring', fx, fy + 8, 46 * tp, 24 * tp, this.animTime * 3.5, 0.35, 0.96, 1.0, 0.72);
+          this.pushPropGlow('vfx_glow_orb', fx, fy + 2, 48 * tp, 48 * tp, 0, 1.0, 0.86, 0.22, 0.36);
+        } else {
+          this.pushPropGlow('vfx_glow_orb', fx, fy + 6, 40 * tp, 24 * tp, 0, 1.0, 0.84, 0.18, 0.42);
+        }
+      }
       this.drawAnimatedNaiwa(
         f.type,
-        sqX + f.offsetX,
-        sqY + f.offsetY,
-        0.88,
+        fx,
+        fy,
+        tierScale,
         i * 0.85,
         f.recoil,
         this.squadVelX,
         this.squadVelY
       );
+      if (f.tier === 2) {
+        this.drawPixelIcon('ui_star', fx, fy - 24, 13);
+      } else if (f.tier === 3) {
+        this.drawPixelIcon('ui_star', fx - 7, fy - 26, 13);
+        this.drawPixelIcon('ui_star', fx + 7, fy - 26, 13);
+      }
     }
 
     // Batched Additive VFX Pass
@@ -3993,6 +4013,15 @@ export class GameApp {
       const isMaxed = Boolean(g.isMaxed);
       const pulse = 0.5 + 0.5 * Math.sin(this.animTime * 8.0 + g.lane * 1.7);
 
+      const isSquadFull = this.world.totalFrogCount >= MAX_SQUAD_FROGS;
+      const isFullMorphGate =
+        isSquadFull && ((g.kind === 'add_frog' && g.value > 0) || g.kind === 'mult_frog');
+      const hasBasicToPromote =
+        isFullMorphGate &&
+        this.world.frogs.some((f) => f.type === 'basic') &&
+        this.save.deployedLineup.some((id) => id !== 'basic' && this.save.heroes[id]?.unlocked);
+      const hasStarRoom = isFullMorphGate && this.world.frogs.some((f) => f.tier < 3);
+
       if (isMaxed) {
         const maxPanel = b.getFrame('gate_max') ? 'gate_max' : 'ui_panel_cyan';
         const maxAlpha = 0.70 + 0.05 * pulse;
@@ -4023,6 +4052,11 @@ export class GameApp {
         const twR = 0.68 + 0.32 * Math.cos(this.animTime * 8.9 + g.lane);
         this.pushPropGlow('vfx_sparkle_4pt', x + 9, top + 7, 18 * twL, 18 * twL, this.animTime * 3.4, 1.0, 0.95, 0.42, 0.94 * twL);
         this.pushPropGlow('vfx_sparkle_4pt', x + w - 9, top + 7, 18 * twR, 18 * twR, -this.animTime * 3.4, 0.52, 0.98, 1.0, 0.94 * twR);
+      } else if (isFullMorphGate) {
+        // Dynamic Golden Promotion / Star-Evolution Gate when squad is already 10/10!
+        const morphPanel = b.getFrame('gate_max') ? 'gate_max' : 'ui_btn_gold';
+        b.drawNineSlice(morphPanel, x, top, w, h, 6, 2, 1, 0.96, 0.72, 0.96, flash);
+        b.drawRect(x + 8, top + 2, w - 16, 2, 1.0, 0.92, 0.36, 0.85);
       } else {
         const panelKey = isHero
           ? 'gate_hero'
@@ -4067,10 +4101,24 @@ export class GameApp {
         const nb = isMaxed ? 0.62 : 1.0;
 
         if (g.kind === 'add_frog') {
-          b.drawLabel('奶蛙增援', x + w * 0.5, titleY, 14, titleHex, 'center');
-          b.drawBitmapNumber(`${sign}${valText}`, x + w * 0.5, numY, isMaxed ? 2.25 : 2.4, nr, ng, nb, 1, 'center');
+          const addTitle = !isFullMorphGate
+            ? '奶蛙增援'
+            : hasBasicToPromote
+              ? '晋升王牌'
+              : hasStarRoom
+                ? '升星进化'
+                : '满星充能';
+          b.drawLabel(addTitle, x + w * 0.5, titleY, 14, isFullMorphGate ? '#FDE047' : titleHex, 'center');
+          b.drawBitmapNumber(`${sign}${valText}`, x + w * 0.5, numY, isMaxed ? 2.25 : 2.4, nr, isFullMorphGate ? 0.94 : ng, isFullMorphGate ? 0.36 : nb, 1, 'center');
         } else if (g.kind === 'mult_frog') {
-          b.drawLabel('军团翻倍', x + w * 0.5, titleY, 14, '#FDE047', 'center');
+          const multTitle = !isFullMorphGate
+            ? '军团翻倍'
+            : hasBasicToPromote
+              ? '全员晋升'
+              : hasStarRoom
+                ? '全队升星'
+                : '满星圣盾';
+          b.drawLabel(multTitle, x + w * 0.5, titleY, 14, '#FDE047', 'center');
           b.drawBitmapNumber(`x${valText}`, x + w * 0.5, numY, isMaxed ? 2.35 : 2.5, 1, 0.94, 0.36, 1, 'center');
         } else if (g.kind === 'rate') {
           b.drawLabel('攻速强化', x + w * 0.5, titleY, 14, titleHex, 'center');
@@ -5503,11 +5551,21 @@ export class GameApp {
       // 14px Current -> Next stat preview
       const curVal = evalUpgradeFormula(cfg, lv);
       const nextVal = evalUpgradeFormula(cfg, Math.min(cfg.maxLv, lv + 1));
+      const sqBonusPct = Math.round(getEliteSquadAtkBonus(this.save) * 100);
+      const nextSqBonusPct = lv >= 4 ? Math.min(48, (lv + 1 - 4) * 8) : 0;
+      const squadLine =
+        lv < 4
+          ? `开局主力 ${lv}只 → ${lv + 1}只`
+          : isMax
+            ? `4主力 · 全队伤+48% · 开局+1盾`
+            : lv === 4
+              ? `开局4主力 → 精锐全队伤+8%`
+              : `4主力 伤+${sqBonusPct}% → +${nextSqBonusPct}%${lv === 7 ? '+1盾' : ''}`;
       const statLine =
         uid === 'atk'
           ? `基础伤害 ${formatCompactNum(curVal)} → ${isMax ? '已满级' : formatCompactNum(nextVal)}`
           : uid === 'squad'
-            ? `开局编队 ${curVal}只 → ${isMax ? '已满级' : `${nextVal}只`}`
+            ? squadLine
             : `连射攻速 +${Math.round((curVal - 1) * 100)}% → ${isMax ? '已满级' : `+${Math.round((nextVal - 1) * 100)}%`}`;
       b.drawLabel(statLine, 94, ry + 68, 14, techUnlocked ? '#8FD18E' : '#64748B', 'left');
 

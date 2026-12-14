@@ -1030,14 +1030,33 @@ export function resolveSummonGateHero(
   return pool.length > 0 ? pool[pool.length - 1] : 'angel';
 }
 
+export const MAX_STARTING_SQUAD = 4;
+
+/**
+ * 局外「开局编队」Lv.5~10 不再挤占局内 10 蛙扩编空间，转为全军「精锐编队光环」：
+ * - Lv.1~4：开局上阵 1~4 只主力百变奶蛙
+ * - Lv.5~10：每级提供 +8% 全军基础伤害（最高 +48%）
+ * - Lv.8+：开局额外自带 +1 层圣盾
+ */
+export function getEliteSquadAtkBonus(save: Readonly<SaveSnapshot>): number {
+  const sqLv = Math.max(1, Math.min(10, Math.floor(save.upgrades.squad || 1)));
+  return sqLv > MAX_STARTING_SQUAD ? Number(((sqLv - MAX_STARTING_SQUAD) * 0.08).toFixed(2)) : 0;
+}
+
+export function getEliteSquadStartShields(save: Readonly<SaveSnapshot>): number {
+  const sqLv = Math.max(1, Math.min(10, Math.floor(save.upgrades.squad || 1)));
+  return sqLv >= 8 ? 1 : 0;
+}
+
 export function buildStartingSquad(
   save: Readonly<SaveSnapshot>,
   hasAdAirdrop: boolean
 ): HeroId[] {
-  const count = Math.max(
+  const rawCount = Math.max(
     1,
     Math.round(evalUpgradeFormula(ConfigRegistry.bundle.upgrades.squad, save.upgrades.squad || 1))
   );
+  const count = Math.min(MAX_STARTING_SQUAD, rawCount);
   const lineup = sanitizeLineup(save);
   const list: HeroId[] = [lineup[0] ?? 'basic'];
   for (let i = 1; i < count; i++) {
@@ -1064,7 +1083,8 @@ export function calcCombatPower(save: Readonly<SaveSnapshot>): number {
   const b = ConfigRegistry.bundle;
   const gear = computeArmoryBonuses(save.armory);
   const synergy = computeLineupSynergies(save);
-  const baseDmg = getBaseDamage(save) * gear.atkMult * synergy.atkMult;
+  const eliteSquadMult = 1 + getEliteSquadAtkBonus(save);
+  const baseDmg = getBaseDamage(save) * gear.atkMult * synergy.atkMult * eliteSquadMult;
   const rateMult = getMetaFireRateMult(save) * synergy.rateMult;
   const bossFactor = 1 + (synergy.bossDmgMult - 1) * 0.25;
   const squad = buildStartingSquad(save, false);

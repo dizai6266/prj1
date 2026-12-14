@@ -19,6 +19,8 @@ import {
   calcOverloadDamageMult,
   computeLineupSynergies,
   getBaseDamage,
+  getEliteSquadAtkBonus,
+  getEliteSquadStartShields,
   getHeroDamageMult,
   getMetaFireRateMult,
   getUltimateBossHpCapPct,
@@ -26,6 +28,7 @@ import {
   getUltimateOverdriveBonusSec,
   LineupSynergyBonuses,
   resolveSummonGateHero,
+  sanitizeLineup,
   SaveSnapshot,
   ULTIMATE_MEME_DEFS,
   ULTIMATE_MEME_ORDER,
@@ -93,11 +96,17 @@ const HERO_FORMATION_PRIORITY: Record<HeroId, number> = {
 
 export interface FrogActor {
   type: HeroId;
+  /** 局内三阶品质星级：1=普通 / 2=黄金精锐(+28%) / 3=炫彩传说(+55%) */
+  tier: 1 | 2 | 3;
   offsetX: number;
   offsetY: number;
   fireTimer: number;
   recoil: number;
   skillTimer: number;
+}
+
+export function getFrogTierDmgMult(tier: 1 | 2 | 3): number {
+  return tier === 3 ? 1.55 : tier === 2 ? 1.28 : 1.0;
 }
 
 export interface BulletSlot {
@@ -633,7 +642,10 @@ export class CombatWorld {
     this.peakSquadCount = 0;
     this.gearBonuses = computeArmoryBonuses(save.armory);
     this.lineupSynergy = computeLineupSynergies(save);
-    this.shieldCharges = Math.min(3, this.gearBonuses.startingShields + this.lineupSynergy.bonusShields);
+    this.shieldCharges = Math.min(
+      3,
+      this.gearBonuses.startingShields + this.lineupSynergy.bonusShields + getEliteSquadStartShields(save)
+    );
     this.invulnTimer = 0;
 
     this.runAtkMult = 1.0;
@@ -906,7 +918,8 @@ export class CombatWorld {
     const additiveMetaBonus =
       (this.gearBonuses.atkMult - 1) +
       (this.lineupSynergy.atkMult - 1) +
-      (this.lineupSynergy.captainDmgMult - 1);
+      (this.lineupSynergy.captainDmgMult - 1) +
+      getEliteSquadAtkBonus(this.save);
     return getBaseDamage(this.save) * Math.max(1, 1 + additiveMetaBonus);
   }
 
@@ -1286,7 +1299,7 @@ export class CombatWorld {
       const cfg = b.heroes[f.type];
       const inRun = this.getInRunDmgMult(f.type !== 'basic');
       const dmgScale = inRun * overload * this.tuners.playerDmgMult;
-      const hDmg = base * getHeroDamageMult(this.save, f.type) * dmgScale;
+      const hDmg = base * getHeroDamageMult(this.save, f.type) * getFrogTierDmgMult(f.tier) * dmgScale;
       const cc = Math.min(0.95, cfg.critChance + this.critBonus);
       const critFactor = cc > 0 ? 1 + cc * (Math.max(1.8, cfg.critMult) - 1) : 1;
 
@@ -1352,46 +1365,94 @@ export class CombatWorld {
     }
   }
 
-  public addFrogs(heroType: HeroId, count: number, silent = false): void {
+  public addFrogs(
+    heroType: HeroId,
+    count: number,
+    silent = false
+  ): { added: number; promoted: number; starredUp: number; overflowShield: number } {
     const squadCap = Math.min(MAX_SQUAD_FROGS, ConfigRegistry.bundle.economy.visibleFrogCap);
+    const lineupSpecials = sanitizeLineup(this.save).filter((id) => id !== 'basic');
+    let added = 0;
+    let promoted = 0;
+    let starredUp = 0;
+    let overflowShield = 0;
+
     for (let i = 0; i < count; i++) {
       if (this.frogs.length < squadCap) {
         this.totalFrogCount++;
+        added++;
         this.frogs.push({
           type: heroType,
+          tier: 1,
           offsetX: 0,
           offsetY: 0,
           fireTimer: this.rng.range(0, 0.24),
           recoil: 0,
           skillTimer: heroType === 'angel' ? 2.5 : 0
         });
-      } else if (heroType !== 'basic') {
-        let promoted = false;
-        for (let j = this.frogs.length - 1; j >= 0; j--) {
-          if (this.frogs[j].type === 'basic') {
-            this.frogs[j].type = heroType;
-            this.frogs[j].skillTimer = heroType === 'angel' ? 1.8 : 0;
-            promoted = true;
-            break;
+      } else {
+        // 10/10 满编转化阶梯：
+        // ① 优先把队伍里的原皮基础蛙就地晋升为你的上阵百变王牌英雄
+        let didPromote = false;
+        const promoTarget: HeroId =
+          heroType !== 'basic'
+            ? heroType
+            : lineupSpecials.length > 0
+              ? lineupSpecials[(promoted + i) % lineupSpecials.length]
+              : 'basic';
+
+        if (promoTarget !== 'basic') {
+          for (let j = this.frogs.length - 1; j >= 0; j--) {
+            if (this.frogs[j].type === 'basic') {
+              this.frogs[j].type = promoTarget;
+              this.frogs[j].skillTimer = promoTarget === 'angel' ? 1.8 : 0;
+              didPromote = true;
+              promoted++;
+              break;
+            }
           }
         }
-        if (!promoted) {
-          this.runAtkMult = Math.min(2.6, this.runAtkMult + 0.03);
+
+        // ② 全员已无白蛙可晋升时 -> 触发「自走棋式局内升星进化」(★1 -> ★2 黄金精锐 -> ★3 炫彩传说，零重叠零膨胀！)
+        if (!didPromote) {
+          let bestIdx = -1;
+          let minTier: 1 | 2 | 3 = 3;
+          for (let j = 0; j < this.frogs.length; j++) {
+            if (this.frogs[j].tier < minTier) {
+              minTier = this.frogs[j].tier;
+              bestIdx = j;
+              if (minTier === 1) break;
+            }
+          }
+          if (bestIdx >= 0 && this.frogs[bestIdx].tier < 3) {
+            this.frogs[bestIdx].tier = (this.frogs[bestIdx].tier + 1) as 2 | 3;
+            starredUp++;
+          } else {
+            // ③ 全队 10 只均已 ★★★ 满星传说：转为补圣盾 + 充大招 + 赏金金币！
+            if (this.shieldCharges < 3) {
+              this.shieldCharges++;
+              overflowShield++;
+            }
+            this.addUltCharge(6, false);
+            this.runCoins += Math.max(2, Math.round(this.getStageCoinUnit() * 1.2));
+          }
         }
-      } else {
-        // Strict 10-Frog Cap: overflow basic frogs convert to small capped bonus coins instead of infinite DPS stacking!
-        this.runCoins += Math.max(1, Math.round(this.getStageCoinUnit() * 0.6));
       }
     }
+
     this.totalFrogCount = Math.min(squadCap, this.frogs.length);
-    if (heroType === 'angel') {
-      this.shieldCharges = Math.min(3, this.shieldCharges + 1);
+    if (heroType === 'angel' || overflowShield > 0) {
+      if (heroType === 'angel') this.shieldCharges = Math.min(3, this.shieldCharges + 1);
       if (!silent) this.events.push('SHIELD_GAINED', this.squadX, SQUAD_Y, this.shieldCharges);
+    }
+    if ((promoted > 0 || starredUp > 0) && !silent) {
+      this.events.push('AOE_RING', this.squadX, this.squadY, 96, true, 'angel');
     }
     if (this.totalFrogCount > this.peakSquadCount) {
       this.peakSquadCount = this.totalFrogCount;
     }
     this.rebuildOffsets();
+    return { added, promoted, starredUp, overflowShield };
   }
 
   /**
@@ -1863,7 +1924,7 @@ export class CombatWorld {
     const fy = this.squadY + frog.offsetY - 14;
     const inRunDmg = this.getInRunDmgMult(frog.type !== 'basic');
     const dmgScale = inRunDmg * overloadMult * this.tuners.playerDmgMult;
-    const rawDmg = baseDmg * getHeroDamageMult(this.save, frog.type) * dmgScale;
+    const rawDmg = baseDmg * getHeroDamageMult(this.save, frog.type) * getFrogTierDmgMult(frog.tier) * dmgScale;
     frog.recoil = 1.0;
     this.events.push('HERO_FIRED', fx, fy, 0, false, frog.type);
 
@@ -4006,18 +4067,33 @@ export class CombatWorld {
       this.events.push('AOE_RING', this.squadX, this.squadY, 120, true, g.heroType);
     } else if (g.kind === 'add_frog') {
       if (g.value > 0) {
-        this.addFrogs('basic', g.value, false);
-        label = `蛙蛙 +${g.value}`;
+        const res = this.addFrogs('basic', g.value, false);
+        if (res.added > 0 && res.promoted === 0 && res.starredUp === 0) {
+          label = `奶蛙 +${res.added}`;
+        } else if (res.promoted > 0 && res.starredUp > 0) {
+          label = `满编晋升${res.promoted}英雄 · ${res.starredUp}蛙升星!`;
+        } else if (res.promoted > 0) {
+          label = `满编晋升：${res.promoted}只变王牌英雄!`;
+        } else if (res.starredUp > 0) {
+          label = `满编进化：${res.starredUp}只原地升星★!`;
+        } else {
+          label = `全员★★★满星！补盾+充能+爆币!`;
+        }
       } else if (g.value < 0) {
         const loss = Math.min(this.totalFrogCount - 1, Math.abs(g.value));
         if (loss > 0) this.removeFrogs(loss);
         label = loss > 0 ? `蛙蛙 -${loss}` : '险些减员';
       }
     } else if (g.kind === 'mult_frog') {
-      // TRUE multiplier without hidden +8 truncation! Diminishing overload formula safely bounds DPS!
-      const addN = Math.max(1, this.totalFrogCount * (g.value - 1));
-      this.addFrogs('basic', addN, false);
-      label = `军团 ×${g.value} (+${addN})`;
+      const addN = Math.max(2, Math.min(MAX_SQUAD_FROGS, this.totalFrogCount * (g.value - 1)));
+      const res = this.addFrogs('basic', addN, false);
+      if (res.added > 0 && res.promoted === 0 && res.starredUp === 0) {
+        label = `军团 ×${g.value} (+${res.added})`;
+      } else if (res.promoted > 0 || res.starredUp > 0) {
+        label = `满编质变：晋升${res.promoted} + 升星${res.starredUp}★!`;
+      } else {
+        label = `全员★★★满星！满盾+大招充能!`;
+      }
     } else if (g.kind === 'rate') {
       this.runRateMult = Math.max(0.55, this.runRateMult + g.value / 100);
       label = `攻速 ${g.value >= 0 ? '+' : ''}${g.value}%`;
