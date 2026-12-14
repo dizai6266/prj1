@@ -5141,17 +5141,17 @@ export class GameApp {
     const navY = lay.navY;
     const navH = lay.navH;
 
-    const hasMergePair = findFirstMergePair(this.save.armory) !== null;
+    const unlockedArmorySlots = getUnlockedArmorySlots(this.save);
+    const hasMergePair = findFirstMergePair(this.save.armory, unlockedArmorySlots) !== null;
     const needsWorkbenchCleanup = !hasMergePair && countEmptyGridCells(this.save.armory) === 0;
     const armoryCount =
       this.save.armory.pendingCrates + (hasMergePair || needsWorkbenchCleanup ? 1 : 0);
 
+    // Count ONLY genuinely actionable heroes: unlocked & stage-eligible upgrades/breakthroughs OR stage-unlocked affordable gold-market heroes!
     let wardrobeAffordable = 0;
     for (const hid of ConfigRegistry.bundle.heroOrder) {
-      const hs = this.save.heroes[hid];
-      if (hs?.unlocked === true && hs.level < HERO_MAX_STAR) {
-        const cost = getHeroCost(this.save, hid);
-        if (cost > 0 && this.save.coins >= cost) wardrobeAffordable++;
+      if (canUpgradeHero(this.save, hid).ok || canBuyGoldHero(this.save, hid).ok) {
+        wardrobeAffordable++;
       }
     }
 
@@ -5166,7 +5166,11 @@ export class GameApp {
     }
 
     const patrolPreview = computePatrolRewards(this.save, Date.now());
-    const battleBadge = this.lobbyTab !== 'battle' && (patrolPreview.ready || patrolPreview.crates > 0) ? 1 : 0;
+    const claimableMilestones = getClaimableMilestoneCount(this.save);
+    const battleBadge =
+      this.lobbyTab !== 'battle'
+        ? (patrolPreview.ready || patrolPreview.crates > 0 ? 1 : 0) + claimableMilestones
+        : 0;
 
     const tabs: { id: LobbyTabId; iconKey: string; label: string; activeStyle: string; darkText: boolean; badgeCount: number }[] = [
       { id: 'battle', iconKey: 'ui_sword', label: '出击', activeStyle: 'ui_btn_gold', darkText: true, badgeCount: battleBadge },
@@ -6275,7 +6279,7 @@ export class GameApp {
       const isUnlocked = hs?.unlocked === true;
       const isMaxStar = isUnlocked && hs.level >= HERO_MAX_STAR;
       const cost = getHeroCost(this.save, hid);
-      const canBuy = isUnlocked && !isMaxStar && cost > 0 && this.save.coins >= cost;
+      const canBuy = canUpgradeHero(this.save, hid).ok;
       const pStage = HERO_PURIFY_STAGE[hid] ?? 2;
       const factionKey = HERO_FACTION_MAP[hid] ?? 'basic';
       const fMeta = FACTION_TAG_META[factionKey];
@@ -7703,7 +7707,7 @@ export class GameApp {
     const lv = hs?.level ?? 1;
     const isMaxStar = isUnlocked && lv >= HERO_MAX_STAR;
     const cost = getHeroCost(this.save, hid);
-    const canBuy = isUnlocked && !isMaxStar && cost > 0 && this.save.coins >= cost;
+    const canBuy = canUpgradeHero(this.save, hid).ok;
     const unlockStage = HERO_PURIFY_STAGE[hid] ?? 2;
     const factionKey = HERO_FACTION_MAP[hid] ?? 'basic';
     const fMeta = FACTION_TAG_META[factionKey];
