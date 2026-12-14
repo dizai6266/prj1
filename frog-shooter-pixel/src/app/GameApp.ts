@@ -680,11 +680,14 @@ export class GameApp {
   // Lobby Full-Screen Open-Air Naiwa Diorama State
   private lobbyDummy = {
     x: 225,
+    vx: 118,
     hp: 120,
     maxHp: 120,
     hitFlash: 0,
     respawnTimer: 0
   };
+  private lobbySquadOffX = 0;
+  private lobbySquadVelX = 96;
   private readonly lobbyBullets: { active: boolean; x: number; y: number; vy: number; kind: HeroId }[] = Array.from(
     { length: 16 },
     () => ({ active: false, x: 0, y: 0, vy: -340, kind: 'basic' })
@@ -2559,8 +2562,24 @@ export class GameApp {
         dm.hp = dm.maxHp;
       }
     } else {
-      dm.x = 225 + Math.sin(this.animTime * 1.75) * 74;
+      // Constant-speed brisk arcade ping-pong patrol (zero sine-wave corner stall!)
+      dm.x += dm.vx * dt;
+      if (dm.x <= 148) {
+        dm.x = 148;
+        dm.vx = 118;
+      } else if (dm.x >= 302) {
+        dm.x = 302;
+        dm.vx = -118;
+      }
     }
+
+    // Brisk responsive squad strafing actively chasing & lining up shots under the patrolling dummy!
+    const targetOffX = Math.max(-56, Math.min(56, (dm.x - 225) * 0.78));
+    const desiredVx = Math.max(-108, Math.min(108, (targetOffX - this.lobbySquadOffX) * 5.2));
+    const maxDeltaV = 760 * dt;
+    const dv = Math.max(-maxDeltaV, Math.min(maxDeltaV, desiredVx - this.lobbySquadVelX));
+    this.lobbySquadVelX += dv;
+    this.lobbySquadOffX = Math.max(-56, Math.min(56, this.lobbySquadOffX + this.lobbySquadVelX * dt));
 
     const heroList = this.getDioramaHeroList();
 
@@ -2577,7 +2596,7 @@ export class GameApp {
       for (const lb of this.lobbyBullets) {
         if (!lb.active) {
           lb.active = true;
-          lb.x = pos.x;
+          lb.x = pos.x + this.lobbySquadOffX;
           lb.y = pos.y - 24;
           lb.vy = -340;
           lb.kind = hid;
@@ -5346,9 +5365,9 @@ export class GameApp {
     const centerGroundY = dy + Math.round(dh * 0.62);
     const heroList = this.getDioramaHeroList();
 
-    // Subtle open-air spotlight ring on the road (only when special heroes are present!)
+    // Subtle open-air spotlight ring tracking live squad center (only when special heroes are present!)
     if (heroList.some((h) => h !== 'basic')) {
-      b.drawSprite('vfx_shield_ring', 225, centerGroundY + 14, 210, 78, 0.5, 0.5, 0, 0.45, 0.95, 0.72, 0.24);
+      b.drawSprite('vfx_shield_ring', 225 + this.lobbySquadOffX, centerGroundY + 14, 210, 78, 0.5, 0.5, 0, 0.45, 0.95, 0.72, 0.24);
     }
 
     // Patrolling target dummy monster at top of open-air diorama (zero whitewash!)
@@ -5374,19 +5393,20 @@ export class GameApp {
       }
     }
 
-    // Deployed 4-Slot Lineup standing proudly in formation with crisp per-hero gait + live firing recoil (zero sluggish sideways crawl!)
+    // Deployed 4-Slot Lineup briskly strafing & chasing the patrolling dummy with crisp stride + live firing recoil!
     const flipPct = this.lobbyFlipTimer > 0 ? this.lobbyFlipTimer / 0.68 : 0;
 
-    let capPosX = 225;
+    let capPosX = 225 + this.lobbySquadOffX;
     let capHeadTopY = centerGroundY - 46;
     const baseShowScale = heroList.length > 3 ? 1.12 : 1.22;
     for (let i = 0; i < heroList.length; i++) {
       const hid = heroList[i];
       const pos = this.getDioramaHeroPos(i, heroList.length, centerGroundY);
       const hRecoil = this.lobbyHeroRecoil[i] ?? 0;
-      const hTop = this.drawAnimatedNaiwa(hid, pos.x, pos.y, baseShowScale, i * 0.95, hRecoil, 0, 0, flipPct);
+      const drawHeroX = pos.x + this.lobbySquadOffX;
+      const hTop = this.drawAnimatedNaiwa(hid, drawHeroX, pos.y, baseShowScale, i * 0.95, hRecoil, this.lobbySquadVelX, 0, flipPct);
       if (i === 0) {
-        capPosX = pos.x;
+        capPosX = drawHeroX;
         capHeadTopY = hTop;
         if (hid !== 'basic') {
           const cPulse = 0.8 + 0.2 * Math.sin(this.animTime * 6.5);
