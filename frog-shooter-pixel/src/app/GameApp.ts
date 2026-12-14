@@ -712,6 +712,7 @@ export class GameApp {
   private lastBountySummary: ReturnType<typeof evalBountyResult> | null = null;
   private tripleClaimed = false;
   private showTelemetry = false;
+  private desktopKeyboardActive = false;
   private showSettingsModal = false;
   private showPatrolModal = false;
   private showTrialsModal = false;
@@ -1076,23 +1077,173 @@ export class GameApp {
     );
   }
 
-  public triggerKeyboardShortcut(key: string): void {
-    if (this.adOverlay.active || this.hasBlockingLobbyModal()) return;
+  public handleDesktopMove(dirX: number, dirY: number, dt: number, slowPrecision = false): void {
+    this.desktopKeyboardActive = true;
+    if (this.adOverlay.active || this.showSettingsModal) return;
     if (this.screenMode === 'playing') {
+      const speed = slowPrecision ? 210 : 460;
+      this.nudgeTargetPos(dirX * speed * dt, dirY * speed * dt);
+      return;
+    }
+    if (
+      this.screenMode === 'lobby' &&
+      this.lobbyTab === 'wardrobe' &&
+      !this.hasBlockingLobbyModal() &&
+      dirY !== 0
+    ) {
+      this.scrollDrawer(dirY * 520 * dt);
+    }
+  }
+
+  public triggerKeyboardShortcut(key: string): void {
+    this.desktopKeyboardActive = true;
+    if (this.adOverlay.active || this.isRequestingAd) return;
+
+    const k = key.length === 1 ? key.toLowerCase() : key;
+
+    // 1. Global Hotkeys (work across all screens, even inside modals!)
+    if (k === 'm') {
+      this.save.muted = !this.save.muted;
+      this.platform.setMuted(this.save.muted);
+      this.persistSave();
+      this.showToast(this.save.muted ? '音效与配乐已静音 (按 M 恢复)' : '音效与配乐已开启');
+      return;
+    }
+    if (k === 'F3') {
+      this.showTelemetry = !this.showTelemetry;
+      this.platform.playSfx('click');
+      return;
+    }
+    if (k === 'Escape') {
+      if (this.handleBackAction()) {
+        this.platform.playSfx('click');
+      }
+      return;
+    }
+
+    // 2. Combat Mode Shortcuts
+    if (this.screenMode === 'playing') {
+      if (this.showSettingsModal) return;
       if (this.world.pendingDraftChoices.length > 0) {
-        const idx = key === '1' ? 0 : key === '2' ? 1 : key === '3' ? 2 : -1;
+        const idx = k === '1' ? 0 : k === '2' ? 1 : k === '3' ? 2 : -1;
         if (idx >= 0 && idx < this.world.pendingDraftChoices.length) {
           this.selectRogueDraftCard(this.world.pendingDraftChoices[idx]);
         }
         return;
       }
-      if (key === 'Escape' || key === 'p' || key === 'P') {
-        this.isBattlePaused = !this.isBattlePaused;
+      if (this.isBattlePaused) {
+        if (k === 'p' || k === ' ' || k === 'Enter') {
+          this.isBattlePaused = false;
+          this.platform.playSfx('click');
+        } else if (k === 'r') {
+          this.isBattlePaused = false;
+          if (this.isBountyRun) this.startBountyBattle();
+          else if (this.isGoldRushRun) this.startGoldRushBattle();
+          else this.startBattle();
+        } else if (k === 'q') {
+          this.retreatAndSettleToLobby();
+        }
+        return;
+      }
+      if (k === 'p') {
+        this.isBattlePaused = true;
         this.platform.playSfx('click');
         return;
       }
-      if (!this.isBattlePaused && key === ' ' && this.world.canTriggerUltimate()) {
+      if ((k === ' ' || k === 'j' || k === 'k') && this.world.canTriggerUltimate()) {
         this.castActiveUltimate();
+      }
+      return;
+    }
+
+    // 3. Result Screen Shortcuts (Space/Enter = Next/Retry, Q = Return to Lobby)
+    if (this.screenMode === 'result') {
+      if (k === ' ' || k === 'Enter') {
+        if (this.isBountyRun) {
+          this.startBountyBattle();
+        } else if (this.isGoldRushRun) {
+          this.startGoldRushBattle();
+        } else {
+          if (this.world.isVictory && this.world.stage.id < MAX_CAMPAIGN_STAGE) {
+            this.save.selectedStage = this.world.stage.id + 1;
+            this.persistSave();
+          }
+          this.startBattle();
+        }
+      } else if (k === 'q') {
+        this.isBountyRun = false;
+        this.isGoldRushRun = false;
+        this.lobbyTab = this.save.armory.pendingCrates > 0 ? 'armory' : 'battle';
+        this.screenMode = 'lobby';
+        this.platform.playSfx('click');
+      }
+      return;
+    }
+
+    // 4. Lobby Shortcuts (when no blocking modal is open)
+    if (this.screenMode !== 'lobby' || this.hasBlockingLobbyModal()) return;
+
+    const tabHotkeys: Record<string, LobbyTabId> = {
+      '1': 'battle',
+      '2': 'armory',
+      '3': 'wardrobe',
+      '4': 'upgrades'
+    };
+    if (tabHotkeys[k]) {
+      const targetTab = tabHotkeys[k];
+      if (targetTab !== 'armory') this.selectedArmoryIdx = -1;
+      if (this.lobbyTab !== targetTab) {
+        this.lobbyTab = targetTab;
+        this.platform.playSfx('tab_switch');
+      }
+      return;
+    }
+
+    if (k === 'u') {
+      this.closeAllLobbyModals();
+      this.showUltModal = true;
+      this.platform.playSfx('click');
+      return;
+    }
+
+    if (this.lobbyTab === 'battle') {
+      if (k === 'ArrowLeft') {
+        if (this.save.selectedStage > 1) {
+          this.save.selectedStage--;
+          this.persistSave();
+          this.platform.playSfx('click');
+        }
+      } else if (k === 'ArrowRight') {
+        if (this.save.selectedStage < this.save.unlockedStage) {
+          this.save.selectedStage++;
+          this.persistSave();
+          this.platform.playSfx('click');
+        }
+      } else if (k === ' ' || k === 'Enter') {
+        this.startBattle();
+      } else if (k === 'g') {
+        this.closeAllLobbyModals();
+        this.showStageSelectModal = true;
+        this.platform.playSfx('click');
+      }
+      return;
+    }
+
+    if (this.lobbyTab === 'wardrobe') {
+      if (k === 'q' && this.codexMode !== 'heroes') {
+        this.codexMode = 'heroes';
+        this.wardrobeScrollY = 0;
+        this.wardrobeScrollVel = 0;
+        this.platform.playSfx('tab_switch');
+      } else if (k === 'e' && this.codexMode !== 'villains') {
+        this.codexMode = 'villains';
+        this.wardrobeScrollY = 0;
+        this.wardrobeScrollVel = 0;
+        this.platform.playSfx('tab_switch');
+      } else if (k === 'PageUp') {
+        this.scrollDrawer(-260);
+      } else if (k === 'PageDown') {
+        this.scrollDrawer(260);
       }
     }
   }
@@ -3548,7 +3699,33 @@ export class GameApp {
       b.drawLabel(`${this.fps}FPS · ${dc}DC · ${this.currentDpr.toFixed(1)}x`, 98, ty + 12, 13, '#67E8F9', 'center', 1, 3, 158);
     }
 
-    // 5. Simulated Rewarded Ad Overlay & Cinematic Boss Entrance Intro (100% WebGL)
+    // 5. Simulated Rewarded Ad Overlay, Boss Shatter Victory Banner & Cinematic Boss Entrance Intro (Topmost Layer!)
+    if (
+      this.bossDeathFx.active &&
+      this.bossDeathFx.shattered &&
+      this.screenMode === 'playing' &&
+      !this.isBattlePaused
+    ) {
+      const df = this.bossDeathFx;
+      const elapsed = df.duration - df.timer;
+      const postT = Math.min(1, Math.max(0, (elapsed - 0.72) / 1.13));
+      const banIn = Math.min(1, postT / 0.22);
+      const banOut = postT > 0.78 ? Math.max(0, 1 - (postT - 0.78) / 0.22) : 1;
+      const banA = banIn * banOut;
+      if (banA > 0.02) {
+        const banY = Math.round(df.y + 42);
+        b.drawNineSlice(df.isDarkHero ? 'ui_btn_purple' : 'ui_btn_gold', 95, banY - 22, 260, 44, 6, 2, 1, 1, 1, 0.96 * banA);
+        b.drawLabel(
+          df.isDarkHero ? '笑破防了 · 当场感化入籍!' : '无了！首领已原地散架!',
+          225,
+          banY,
+          18,
+          df.isDarkHero ? '#FDE047' : '#181425',
+          'center',
+          banA
+        );
+      }
+    }
     if (
       this.bossIntro.active &&
       this.screenMode === 'playing' &&
@@ -4278,26 +4455,10 @@ export class GameApp {
             0
           );
         }
-        // Expanding glowing victory flash + triumphant pixel banner during breathing buffer
+        // Expanding glowing victory flash during breathing buffer (victory banner renders on topmost overlay layer in renderFrame!)
         if (postT < 0.35) {
           const flashA = (1 - postT / 0.35) * 0.42;
           this.pushPropGlow('vfx_glow_orb', df.x, df.y, df.targetSpan * 2.8, df.targetSpan * 2.8, 0, 1.0, 0.92, 0.45, flashA);
-        }
-        const banIn = Math.min(1, postT / 0.22);
-        const banOut = postT > 0.78 ? Math.max(0, 1 - (postT - 0.78) / 0.22) : 1;
-        const banA = banIn * banOut;
-        if (banA > 0.02) {
-          const banY = Math.round(df.y + 42);
-          b.drawNineSlice(df.isDarkHero ? 'ui_btn_purple' : 'ui_btn_gold', 95, banY - 22, 260, 44, 6, 2, 1, 1, 1, 0.95 * banA);
-          b.drawLabel(
-            df.isDarkHero ? '笑破防了 · 当场感化入籍!' : '无了！首领已原地散架!',
-            225,
-            banY,
-            18,
-            df.isDarkHero ? '#FDE047' : '#181425',
-            'center',
-            banA
-          );
         }
       }
     }
@@ -7769,6 +7930,10 @@ export class GameApp {
         3,
         uw - 10
       );
+      if (this.desktopKeyboardActive) {
+        b.drawNineSlice('ui_panel_dark', ux + 10, uy - 24, uw - 20, 20, 4, 1, 1, 1, 1, 0.88);
+        b.drawLabel(ready ? '[空格]释放' : '[空格]', ux + uw * 0.5, uy - 14, 13, ready ? '#FDE047' : '#CBD5E1', 'center', 1, 3, uw - 24);
+      }
 
       // Step 3 Onboarding Hand pointing accurately to the 88x88 Meme Ultimate Button
       if (ready && !this.save.tutorial.castFirstUlt) {
@@ -7954,7 +8119,12 @@ export class GameApp {
       b.drawLabel(`${def.title}${stackNote}`, 178, cy + 26, 16, def.accentHex, 'left', 1, 3, 162);
 
       b.drawNineSlice(comboEvo ? 'ui_btn_gold' : 'ui_btn_green', 346, cy + 11, 68, 30, 6, 1.5);
-      b.drawLabel(comboEvo ? '进化!' : '选择', 380, cy + 26, 14, comboEvo ? '#181425' : '#FFFFFF');
+      const draftBtnTxt = this.desktopKeyboardActive
+        ? `[${i + 1}]${comboEvo ? '进化' : '选择'}`
+        : comboEvo
+          ? '进化!'
+          : '选择';
+      b.drawLabel(draftBtnTxt, 380, cy + 26, 13, comboEvo ? '#181425' : '#FFFFFF', 'center', 1, 3, 62);
 
       // 2-line wrapped description strictly inside x=108..412 (maxWidth = 304px -> ZERO off-screen overflow!)
       if (comboEvo) {
@@ -9327,9 +9497,9 @@ export class GameApp {
     );
 
     const tips = [
-      ['1. 全屏自由 2D 走位', '无空气墙束缚！按住任意方向拖动秒木桶、躲技能！'],
-      ['2. 强化门射至★MAX满级穿透', '把门射至★MAX即变色满级，子弹直接打穿轰杀门后怪！'],
-      ['3. 7大奶蛙表情包大招 · 圣光净化', '主城/图鉴自由换大招！击败黑化魔王免费收编百变蛙！'],
+      ['1. 全屏自由 2D 走位 · 电脑键位', '触屏拖动或 WASD/方向键走位，按住Shift慢走躲弹，空格放大招！'],
+      ['2. 电脑快捷操作一览', '1~4切主城页 · Q/E切图鉴 · 1/2/3三选一 · P/Esc暂停 · M静音！'],
+      ['3. 强化门射至★MAX满级穿透', '把门射至★MAX即变色满级，子弹直接打穿轰杀门后怪！'],
       ['4. 兵工厂点选拆解 & 拖拽合神装', '点选格子可一键穿戴或拆解返币，同级拖拽合成18阶！']
     ];
     for (let i = 0; i < tips.length; i++) {
