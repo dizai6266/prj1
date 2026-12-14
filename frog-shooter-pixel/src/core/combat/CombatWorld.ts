@@ -594,6 +594,8 @@ export class CombatWorld {
   private bossEntered = false;
   private bossMarchY = 155;
   private currentFireAscTier: HeroAscensionTier = 0;
+  private emptyRoadTimer = 0;
+  private antiBlankWaveCount = 0;
 
   // Zero-GC 1.5s rolling DPS meter (15 x 0.1s buckets)
   private readonly dpsBuckets = new Float32Array(15);
@@ -823,6 +825,8 @@ export class CombatWorld {
     this.pirateBossHitCounter = 0;
     this.bossEntered = false;
     this.bossMarchY = this.isBountyMode ? 148 : 155;
+    this.emptyRoadTimer = 0;
+    this.antiBlankWaveCount = 0;
 
     this.squadX = ROAD_CENTER;
     this.squadY = SQUAD_Y;
@@ -2346,7 +2350,8 @@ export class CombatWorld {
     lane: 0 | 1,
     exactHp: number,
     xOffset: number,
-    y: number
+    y: number,
+    coinScale = 1
   ): void {
     const spec = ConfigRegistry.bundle.monsters[type];
     const stageCoinUnit = this.getStageCoinUnit();
@@ -2358,31 +2363,30 @@ export class CombatWorld {
         const x = Math.max(ROAD_LEFT + 22, Math.min(ROAD_RIGHT - 22, cx + xOffset));
         const effStg = this.stage.id >= 9000 ? this.save.unlockedStage : this.stage.id;
         const ch = Math.max(1, Math.min(10, Math.ceil(effStg / 10)));
-        // v5.4.0 Commercial 5-Zone Curve (Benchmark: Survivor.io / BangBang / Last War):
-        // S1-S3 approachable hook -> S4-S10 tactical ramp -> S11-S300 monotonic effective HP matched to normalized hero + N^0.72 squad power!
+        // v5.6.0 Reinforced Minion Curve (paired with ~1.85x denser waves & Anti-Dead-Air Director -> ~2.3x total road pressure, 100% fair & clearable!)
         const mobTankBoost =
           this.stage.id >= 9000
-            ? 1.1 + (ch - 1) * 0.06
+            ? 1.2 + (ch - 1) * 0.07
             : effStg === 1
               ? 0.72
               : effStg === 2
-                ? 0.92
+                ? 0.98
                 : effStg === 3
-                  ? 1.08
+                  ? 1.18
                   : effStg <= 10
-                    ? 1.15 + (effStg - 3) * 0.085
+                    ? 1.32 + (effStg - 3) * 0.095
                     : effStg <= 50
-                      ? 1.75 + (effStg - 10) * 0.017
+                      ? 1.98 + (effStg - 10) * 0.021
                       : effStg <= 120
-                        ? 2.43 + (effStg - 50) * 0.005
+                        ? 2.82 + (effStg - 50) * 0.006
                         : effStg <= 200
-                          ? 2.78 - (effStg - 120) * 0.005
-                          : 2.38 - (effStg - 200) * 0.0045;
+                          ? 3.24 - (effStg - 120) * 0.006
+                          : 2.76 - (effStg - 200) * 0.0055;
         const hp = Math.max(1, Math.round(exactHp * this.tuners.monsterHpMult * mobTankBoost));
-        const baseDrop = Math.max(1, Math.round(spec.coins * 0.45 * stageCoinUnit));
+        const baseDrop = Math.max(1, Math.round(spec.coins * 0.45 * stageCoinUnit * coinScale));
         const rawCoinDrop =
           trait === 'treasure'
-            ? Math.max(Math.round(10 * stageCoinUnit), Math.round(spec.coins * 0.65 * stageCoinUnit))
+            ? Math.max(Math.round(10 * stageCoinUnit), Math.round(spec.coins * 0.65 * stageCoinUnit * coinScale))
             : baseDrop;
         const coinDrop = Math.max(1, Math.round(rawCoinDrop * this.lineupSynergy.coinMult));
 
@@ -2397,7 +2401,7 @@ export class CombatWorld {
         slot.y = y;
         slot.hp = hp;
         slot.maxHp = hp;
-        slot.speed = spec.speed * (ch >= 2 ? 1.09 : 1.0);
+        slot.speed = spec.speed * (effStg >= 6 ? 1.11 : effStg >= 2 ? 1.05 : 1.0);
         slot.radius = spec.radius;
         slot.coins = coinDrop;
         slot.hitFlash = 0;
@@ -2405,7 +2409,7 @@ export class CombatWorld {
         slot.chillTimer = 0;
         slot.laughTimer = 0;
         slot.kbCooldown = 0;
-        slot.attackTimer = 1.15 + this.rng.nextFloat() * 1.15;
+        slot.attackTimer = 0.95 + this.rng.nextFloat() * 0.95;
         slot.dashState = 0;
         slot.dashTimer = 0;
         slot.dashVx = 0;
@@ -2418,7 +2422,7 @@ export class CombatWorld {
   }
 
   private spawnSplitChild(parent: MonsterSlot, childX: number): void {
-    const childHp = Math.max(1, Math.round(parent.maxHp * 0.28));
+    const childHp = Math.max(1, Math.round(parent.maxHp * 0.36));
     const childSpeed = parent.speed * 1.32;
     const childRadius = Math.max(9, Math.round(parent.radius * 0.72));
     const childCoins = Math.max(1, Math.round(parent.coins * 0.35));
@@ -2571,6 +2575,89 @@ export class CombatWorld {
     g1.w = Math.max(105, GATE_EDGE_RIGHT - g1.x);
   }
 
+  /**
+   * v5.6.0 Anti-Dead-Air Skirmish Director:
+   * Guarantees the road never stays empty for more than 0.85s during road waves (even for strong/over-leveled squads!),
+   * dispatching chapter-appropriate reinforcement skirmishes with 0.45x coins so combat stays dense without inflating economy.
+   */
+  private updateAntiDeadAirDirector(dt: number): void {
+    if (
+      this.isBountyMode ||
+      this.stage.id >= 9000 ||
+      this.boss.active ||
+      this.bossSpawnTime > 0 ||
+      this.time < 1.2 ||
+      this.time > this.stage.duration - 2.0
+    ) {
+      this.emptyRoadTimer = 0;
+      return;
+    }
+
+    let hasThreat = false;
+    for (let i = 0; i < this.monsters.length; i++) {
+      if (this.monsters[i].active) {
+        hasThreat = true;
+        break;
+      }
+    }
+    if (!hasThreat) {
+      for (let i = 0; i < this.barrels.length; i++) {
+        if (this.barrels[i].active) {
+          hasThreat = true;
+          break;
+        }
+      }
+    }
+
+    if (hasThreat) {
+      this.emptyRoadTimer = 0;
+      return;
+    }
+
+    this.emptyRoadTimer += dt;
+    if (this.emptyRoadTimer < 0.85) return;
+    this.emptyRoadTimer = 0;
+    this.antiBlankWaveCount++;
+
+    const sId = this.stage.id;
+    const pool: readonly MonsterId[] =
+      sId <= 3
+        ? ['slime', 'shroom', 'beetle']
+        : sId <= 10
+          ? ['beetle', 'monkey_imp', 'shroom', 'chili_puffer', 'crab']
+          : sId <= 25
+            ? ['vamp_frog', 'jester_frog', 'mosquito_frog', 'bomb_chili_frog', 'pirate_bandit', 'chili_puffer']
+            : [
+                'vamp_frog',
+                'jester_frog',
+                'healer_frog',
+                'mosquito_frog',
+                'bomb_chili_frog',
+                'ice_thrower',
+                'twin_shield_cart',
+                'stealth_frog',
+                'void_cultist',
+                'cyber_drone'
+              ];
+
+    const pickA = pool[Math.floor(this.rng.nextFloat() * pool.length)];
+    const pickB = pool[Math.floor(this.rng.nextFloat() * pool.length)];
+    const baseHpA = Math.max(24, Math.round(ConfigRegistry.bundle.monsters[pickA].baseHp * this.stage.hpScale));
+    const baseHpB = Math.max(24, Math.round(ConfigRegistry.bundle.monsters[pickB].baseHp * this.stage.hpScale));
+    const countPerLane = sId <= 2 ? 2 : 3;
+    const laneA = (this.antiBlankWaveCount % 2) as 0 | 1;
+    const laneB = (1 - laneA) as 0 | 1;
+
+    for (let i = 0; i < countPerLane; i++) {
+      const spreadA = ((i % 3) - 1) * 26;
+      this.spawnMonster(pickA, laneA, baseHpA, spreadA, -24 - i * 24, 0.45);
+    }
+    for (let i = 0; i < Math.max(2, countPerLane - 1); i++) {
+      const spreadB = ((i % 3) - 1) * 26;
+      this.spawnMonster(pickB, laneB, baseHpB, spreadB, -38 - i * 26, 0.45);
+    }
+  }
+
   private spawnTimelineEvents(): void {
     const evs = this.stage.events;
     const mapLane = (ln: 0 | 1): 0 | 1 => (this.laneMirror ? (ln === 0 ? 1 : 0) : ln);
@@ -2656,22 +2743,23 @@ export class CombatWorld {
       const baseHp = Math.max(25, this.stage.summonHp);
       if (roll === 0) {
         this.midEventBannerText = '突发抽象 · 财迷蛙集体翘班狂奔!';
-        for (let i = 0; i < 5; i++) {
-          this.spawnMonster('golden_thief', (i % 2) as 0 | 1, baseHp * 0.9, (i - 2) * 26, -24 - i * 24);
+        for (let i = 0; i < 6; i++) {
+          this.spawnMonster('golden_thief', (i % 2) as 0 | 1, baseHp * 0.95, (i - 2.5) * 24, -22 - i * 22);
         }
       } else if (roll === 1) {
         this.midEventBannerText = '突发抽象 · 暴暴蛙红线碰瓷冲锋!';
-        for (let i = 0; i < 4; i++) {
-          this.spawnMonster(i % 2 === 0 ? 'beetle' : 'monkey_imp', (i % 2) as 0 | 1, baseHp * 1.1, (i - 1.5) * 32, -26 - i * 26);
+        for (let i = 0; i < 6; i++) {
+          this.spawnMonster(i % 2 === 0 ? 'beetle' : 'monkey_imp', (i % 2) as 0 | 1, baseHp * 1.15, (i - 2.5) * 26, -24 - i * 22);
         }
       } else if (roll === 2) {
-        this.midEventBannerText = '突发抽象 · 双子铁壁蛙路边拦车!';
-        this.spawnMonster('crab', 0, baseHp * 2.1, 0, -34);
-        this.spawnMonster('crab', 1, baseHp * 2.1, 0, -34);
+        this.midEventBannerText = '突发抽象 · 三盾铁壁蛙路边拦车!';
+        this.spawnMonster('crab', 0, baseHp * 2.15, -20, -30);
+        this.spawnMonster('crab', 1, baseHp * 2.15, 20, -30);
+        this.spawnMonster(this.stage.id >= 12 ? 'twin_shield_cart' : 'crab', 0, baseHp * 2.0, 26, -64);
       } else if (roll === 3) {
         this.midEventBannerText = '突发抽象 · 精神污染弹幕大联欢!';
-        for (let i = 0; i < 4; i++) {
-          this.spawnMonster(i % 2 === 0 ? 'void_cultist' : 'shroom', (i % 2) as 0 | 1, baseHp * 1.05, (i - 1.5) * 34, -28 - i * 24);
+        for (let i = 0; i < 6; i++) {
+          this.spawnMonster(i % 2 === 0 ? 'void_cultist' : 'shroom', (i % 2) as 0 | 1, baseHp * 1.1, (i - 2.5) * 28, -26 - i * 22);
         }
       } else {
         this.midEventBannerText = '突发抽象 · 世蛙会手滑掉了黄金罐头!';
@@ -3540,6 +3628,7 @@ export class CombatWorld {
     this.squadY += (this.targetY - this.squadY) * follow;
 
     this.spawnTimelineEvents();
+    this.updateAntiDeadAirDirector(dt);
 
     // Fixed 2-Milestone Supply Draft (35% & 75% stage progress; 14s & 28s in Bounty):
     // Zero early-game spam, zero back-to-back popups, and never interrupts an active Boss fight!

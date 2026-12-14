@@ -604,6 +604,8 @@ describe('v4.0 100-Stage Campaign, Anti-Inflation Math, 20-Boss Variety & Max-Ga
     // 4. Full-width zero-bypass gates & synchronized sliding divider (zero overlap even when oscillating!)
     const world = new CombatWorld();
     const save = createInitialSave();
+    save.unlockedStage = 15;
+    save.upgrades = { atk: 18, squad: 5, rate: 12 };
     // Stage 15+ has oscillating gates; also directly verify extreme left/right squadX cannot bypass a gate
     world.resetRun(15, save, 4444, false);
     world.setTargetPos(MIN_SQUAD_X, world.squadY);
@@ -1444,5 +1446,52 @@ describe('v4.0 100-Stage Campaign, Anti-Inflation Math, 20-Boss Variety & Max-Ga
     expect(appSrc).toContain('renderVillainCodexSection');
     expect(appSrc).toContain('renderVillainDetailModal');
     expect(appSrc).toContain('btn_codex_mode_villains');
+  });
+
+  it('enforces v5.6.0 dense zero-blank stage pacing (Anti-Dead-Air Director) and reinforced minion toughness', () => {
+    const b = ConfigRegistry.bundle;
+
+    // 1. Tightened stage durations eliminate 8-13s dead-air gaps before Boss spawns
+    for (const stg of b.stages) {
+      const lastEvTime = stg.events.reduce((m, e) => Math.max(m, e.timeSec), 0);
+      expect(stg.duration - lastEvTime, `Stage ${stg.id} tail dead-air too long`).toBeLessThanOrEqual(4.5);
+    }
+
+    // 2. Real 60Hz run with a strong over-leveled squad: Anti-Dead-Air Director keeps screen packed (>= 85% active, max blank <= 1.2s)!
+    const strongSave = createInitialSave();
+    strongSave.unlockedStage = 30;
+    strongSave.upgrades = { atk: 45, squad: 8, rate: 30 };
+    strongSave.heroes.wukong = { unlocked: true, level: 15 };
+    strongSave.heroes.chef = { unlocked: true, level: 15 };
+    strongSave.armory.equipped.blaster = { uid: 1, slot: 'blaster', level: 8 };
+    strongSave.armory.equipped.ammo = { uid: 2, slot: 'ammo', level: 8 };
+    strongSave.armory.equipped.ult = { uid: 3, slot: 'ult', level: 8 };
+    strongSave.armory.equipped.charm = { uid: 4, slot: 'charm', level: 8 };
+
+    const world = new CombatWorld();
+    world.resetRun(10, strongSave, 2026560, false);
+    let roadFrames = 0;
+    let activeFrames = 0;
+    let emptyStreak = 0;
+    let maxEmptyStreak = 0;
+    for (let f = 0; f < 60 * 50 && !world.boss.active && !world.isFinished; f++) {
+      stepBotDecision(world, 'smart');
+      world.step(FIXED_DT);
+      if (world.time >= 1.5 && world.time <= world.stage.duration - 2.2) {
+        roadFrames++;
+        const hasThreat = world.monsters.some((m) => m.active) || world.barrels.some((br) => br.active);
+        if (hasThreat) {
+          activeFrames++;
+          emptyStreak = 0;
+        } else {
+          emptyStreak++;
+          maxEmptyStreak = Math.max(maxEmptyStreak, emptyStreak);
+        }
+      }
+      world.events.clear();
+    }
+    expect(roadFrames).toBeGreaterThan(600);
+    expect(activeFrames / roadFrames).toBeGreaterThanOrEqual(0.85);
+    expect(maxEmptyStreak / 60).toBeLessThanOrEqual(1.2);
   });
 });
