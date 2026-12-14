@@ -930,7 +930,7 @@ export class CombatWorld {
     // Vulnerable Stun Bonus (+50% dmg right after breaking Phase-3 Weakness Shield!)
     const stunMult = this.boss.stunVulnerabilityTimer > 0 ? 1.5 : 1.0;
     // Reaper Execute Bonus (+45% dmg when Boss HP < 35%!) + Tier-3 Ascension Boss-Slayer (+12%)
-    const execMult = sourceHero === 'reaper' && this.boss.hp < this.boss.maxHp * 0.35 ? 1.45 : 1.0;
+    const execMult = sourceHero === 'reaper' && this.boss.hp < this.boss.maxHp * 0.35 ? 1.25 : 1.0;
     const ascBossMult = sourceHero ? getHeroTierDef(this.save.heroes[sourceHero]?.level || 1).bossDmgMult : 1.0;
     // Commercial Boss Phase-Lock Super-Armor: takes 10% chip damage during enrage roar, and NEVER bypasses phase locks!
     let effRaw = (this.boss.phaseArmorTimer > 0 ? rawAmount * 0.1 : rawAmount) * stunMult * execMult * ascBossMult;

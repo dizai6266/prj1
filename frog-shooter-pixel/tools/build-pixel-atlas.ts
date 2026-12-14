@@ -6206,16 +6206,16 @@ function main() {
     { file: 'hero_pharaoh.png', key: 'hero_pharaoh', w: 54, h: 58, fallbackFrom: 'hero_basic.png' },
     { file: 'hero_astro.png', key: 'hero_astro', w: 54, h: 56, fallbackFrom: 'hero_basic.png' },
     { file: 'hero_mecha.png', key: 'hero_mecha', w: 58, h: 58, fallbackFrom: 'hero_basic.png' },
-    // v5.0 9 Brand-New Authentic Naiwa Heroes (4 Gold-Buy + 3 Rewarded-Ad + 2 Vol.2/3 Milestones!)
-    { file: 'hero_caishen.png', key: 'hero_caishen', w: 56, h: 58, fallbackFrom: 'hero_basic.png' },
-    { file: 'hero_kungfu.png', key: 'hero_kungfu', w: 54, h: 58, fallbackFrom: 'hero_basic.png' },
-    { file: 'hero_dj.png', key: 'hero_dj', w: 56, h: 58, fallbackFrom: 'hero_basic.png' },
-    { file: 'hero_thor.png', key: 'hero_thor', w: 58, h: 58, fallbackFrom: 'hero_mecha.png' },
-    { file: 'hero_dino.png', key: 'hero_dino', w: 56, h: 58, fallbackFrom: 'hero_devil.png' },
-    { file: 'hero_neko_astro.png', key: 'hero_neko_astro', w: 56, h: 58, fallbackFrom: 'hero_astro.png' },
-    { file: 'hero_reaper.png', key: 'hero_reaper', w: 58, h: 58, fallbackFrom: 'hero_wizard.png' },
-    { file: 'hero_abyss_dragon.png', key: 'hero_abyss_dragon', w: 60, h: 60, fallbackFrom: 'hero_devil.png' },
-    { file: 'hero_cosmos_god.png', key: 'hero_cosmos_god', w: 60, h: 60, fallbackFrom: 'hero_angel.png' }
+    // v5.0 9 Brand-New Authentic 16-bit Pixel Naiwa Heroes (Unified height & framing with original 11!)
+    { file: 'hero_caishen.png', key: 'hero_caishen', w: 54, h: 56, fallbackFrom: 'hero_basic.png' },
+    { file: 'hero_kungfu.png', key: 'hero_kungfu', w: 52, h: 54, fallbackFrom: 'hero_basic.png' },
+    { file: 'hero_dj.png', key: 'hero_dj', w: 54, h: 56, fallbackFrom: 'hero_basic.png' },
+    { file: 'hero_thor.png', key: 'hero_thor', w: 56, h: 56, fallbackFrom: 'hero_mecha.png' },
+    { file: 'hero_dino.png', key: 'hero_dino', w: 54, h: 56, fallbackFrom: 'hero_devil.png' },
+    { file: 'hero_neko_astro.png', key: 'hero_neko_astro', w: 54, h: 56, fallbackFrom: 'hero_astro.png' },
+    { file: 'hero_reaper.png', key: 'hero_reaper', w: 56, h: 56, fallbackFrom: 'hero_wizard.png' },
+    { file: 'hero_abyss_dragon.png', key: 'hero_abyss_dragon', w: 56, h: 58, fallbackFrom: 'hero_devil.png' },
+    { file: 'hero_cosmos_god.png', key: 'hero_cosmos_god', w: 56, h: 58, fallbackFrom: 'hero_angel.png' }
   ];
 
   for (const spec of chromaSpecs) {

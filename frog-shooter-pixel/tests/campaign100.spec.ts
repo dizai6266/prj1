@@ -25,6 +25,7 @@ import {
   calcDynamicAdBoxCoins,
   canBuyGoldHero,
   canUpgradeHero,
+  claimFlyer100GrandReward,
   claimFreeSupply,
   claimNaiwaMilestone,
   claimPatrolRewards,
@@ -38,11 +39,14 @@ import {
   getBountyTierThreshold,
   getClaimableMilestoneCount,
   getFreeSupplyPreview,
+  getGlobalFlyersSent,
   getHeroAscensionTier,
   getHeroCost,
   getHeroDamageMultAtLevel,
   getUpgradeCost,
   recordAdHeroWatch,
+  recordGlobalFlyerWatch,
+  syncCumulativeAdHeroUnlocks,
   getTechSpriteKey,
   getUltimateBossHpCapPct,
   getUltimateLevel,
@@ -282,6 +286,29 @@ describe('v4.0 100-Stage Campaign, Anti-Inflation Math, 20-Boss Variety & Max-Ga
       expect(manifest.frames[ic], `Missing bespoke icon ${ic} in combat_atlas.json`).toBeDefined();
     }
 
+    // 3b. Armory "一键整理" (recycleRedundantGridItems) MUST protect high-tier merge chains (eqLv - 1) and NEVER wipe all 12 items!
+    const safeArmorySave = createInitialSave();
+    safeArmorySave.armory.equipped = {
+      blaster: { uid: 1, slot: 'blaster', level: 7 },
+      ammo: { uid: 2, slot: 'ammo', level: 7 },
+      charm: { uid: 3, slot: 'charm', level: 7 },
+      ult: { uid: 4, slot: 'ult', level: 7 }
+    };
+    const slots4: readonly ('blaster' | 'ammo' | 'charm' | 'ult')[] = ['blaster', 'ammo', 'charm', 'ult'];
+    let uidSeq = 100;
+    for (let s = 0; s < 4; s++) {
+      safeArmorySave.armory.grid[s * 3 + 0] = { uid: uidSeq++, slot: slots4[s], level: 6 };
+      safeArmorySave.armory.grid[s * 3 + 1] = { uid: uidSeq++, slot: slots4[s], level: 5 };
+      safeArmorySave.armory.grid[s * 3 + 2] = { uid: uidSeq++, slot: slots4[s], level: 4 };
+    }
+    const safeRes = recycleRedundantGridItems(safeArmorySave.armory, 30);
+    expect(safeRes.count).toBe(3); // ONLY clears 3 lowest-tier Lv.4 items to open 3 empty cells!
+    const remaining = safeArmorySave.armory.grid.filter((x) => x !== null);
+    expect(remaining.length).toBe(9);
+    // All four Lv.6 (eqLv - 1) and all four Lv.5 merge-chain materials MUST survive intact!
+    expect(remaining.filter((x) => x!.level === 6).length).toBe(4);
+    expect(remaining.filter((x) => x!.level === 5).length).toBe(4);
+
     // 3. Even 12 cells stuffed with MAX_EQUIP_LEVEL items never deadlock spawnArmoryItem!
     for (let i = 0; i < 12; i++) {
       save.armory.grid[i] = { uid: 500 + i, slot: 'blaster', level: MAX_EQUIP_LEVEL };
@@ -289,6 +316,7 @@ describe('v4.0 100-Stage Campaign, Anti-Inflation Math, 20-Boss Variety & Max-Ga
     save.armory.equipped.blaster = { uid: 499, slot: 'blaster', level: MAX_EQUIP_LEVEL };
     const recycled = recycleRedundantGridItems(save.armory);
     expect(recycled.count).toBeGreaterThan(0);
+    expect(recycled.count).toBeLessThanOrEqual(3);
     expect(spawnArmoryItem(save.armory, 12345, 10)).not.toBeNull();
 
     // 4. Gold Rush Farming Stage (9001) runs cleanly at 60Hz and yields >= 5x S1 normal coins + multi-level XP drafts
@@ -997,23 +1025,60 @@ describe('v4.0 100-Stage Campaign, Anti-Inflation Math, 20-Boss Variety & Max-Ga
     expect(save.heroes.caishen.unlocked).toBe(true);
     expect(save.coins).toBe(5000 - b.heroes.caishen.unlockCost);
 
-    // Stage-gated Cumulative Ad-Leaflet unlock for Dino Naiwa (S8 gate + 6 leaflets -> permanently unlocked)
+    // Stage-gated Global Cumulative Ad-Leaflet unlock (10 / 30 / 60 / 100 cumulative tiers, persists across reload without ever resetting to 0!)
     expect(getAdHeroProgress(save, 'dino').stageLocked).toBe(true);
     expect(recordAdHeroWatch(save, 'dino').stageLocked).toBe(true);
-    save.unlockedStage = 9;
+    save.unlockedStage = 13;
     expect(getAdHeroProgress(save, 'dino')).toEqual({
       watched: 0,
-      required: 6,
+      required: 10,
       unlocked: false,
-      reqStage: 8,
-      stageLocked: false
+      reqStage: 12,
+      stageLocked: false,
+      globalTotal: 0,
+      readyToClaim: false
     });
-    for (let k = 0; k < 5; k++) {
+    for (let k = 0; k < 9; k++) {
       expect(recordAdHeroWatch(save, 'dino').unlockedNow).toBe(false);
     }
     const finAd = recordAdHeroWatch(save, 'dino');
     expect(finAd.unlockedNow).toBe(true);
     expect(save.heroes.dino.unlocked).toBe(true);
+    expect(getGlobalFlyersSent(save)).toBe(10);
+    // Downstream ad heroes share the exact monotonic cumulative total (10/30, 10/60) AND survive save/reload with ZERO reset!
+    expect(getAdHeroProgress(save, 'neko_astro').watched).toBe(10);
+    expect(getAdHeroProgress(save, 'neko_astro').required).toBe(30);
+    expect(getAdHeroProgress(save, 'reaper').watched).toBe(10);
+    expect(getAdHeroProgress(save, 'reaper').required).toBe(60);
+    const reloaded = migrateSaveWithReport(JSON.parse(JSON.stringify(save)), Date.now()).save;
+    expect(getGlobalFlyersSent(reloaded)).toBe(10);
+    expect(getAdHeroProgress(reloaded, 'neko_astro').watched).toBe(10);
+    expect(getAdHeroProgress(reloaded, 'reaper').watched).toBe(10);
+
+    // Reaching 30 / 60 / 100 cumulative flyers unlocks Neko (S35), Reaper (S75), and 100-flyer grand prize!
+    reloaded.unlockedStage = 76;
+    for (let k = 0; k < 20; k++) recordGlobalFlyerWatch(reloaded);
+    expect(getGlobalFlyersSent(reloaded)).toBe(30);
+    expect(reloaded.heroes.neko_astro.unlocked).toBe(true);
+    expect(reloaded.heroes.reaper.unlocked).toBe(false);
+    for (let k = 0; k < 30; k++) recordGlobalFlyerWatch(reloaded);
+    expect(getGlobalFlyersSent(reloaded)).toBe(60);
+    expect(reloaded.heroes.reaper.unlocked).toBe(true);
+    expect(claimFlyer100GrandReward(reloaded).ok).toBe(false);
+    for (let k = 0; k < 40; k++) recordGlobalFlyerWatch(reloaded);
+    expect(getGlobalFlyersSent(reloaded)).toBe(100);
+    const grand100 = claimFlyer100GrandReward(reloaded);
+    expect(grand100.ok).toBe(true);
+    expect(grand100.coins).toBe(25000);
+    expect(grand100.crates).toBe(5);
+    expect(syncCumulativeAdHeroUnlocks(reloaded).length).toBe(0);
+    expect(claimFlyer100GrandReward(reloaded).ok).toBe(false); // one-time only!
+
+    // Ad-unlock utility heroes must stay deliberately weaker in raw DPS than same-tier Purify Boss carries (e.g. Dino < Wukong, Neko < Agent, Reaper < Mecha)
+    const rawDps = (hid: keyof typeof b.heroes) => (b.heroes[hid].dmgMult * Math.max(1, b.heroes[hid].pellets)) / b.heroes[hid].fireInterval;
+    expect(rawDps('dino')).toBeLessThan(rawDps('wukong'));
+    expect(rawDps('neko_astro')).toBeLessThan(rawDps('agent'));
+    expect(rawDps('reaper')).toBeLessThan(rawDps('mecha'));
 
     // 3. Cosmos God Omni Wildcard Synergy adds +1 to arcane, martial, AND cyber simultaneously!
     save.heroes.cosmos_god.unlocked = true;

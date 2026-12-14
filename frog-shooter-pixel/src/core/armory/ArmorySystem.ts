@@ -366,9 +366,33 @@ export function disassembleArmoryGridItem(
 }
 
 /**
- * 一键合成并清理冗余占格旧装备：
- * 先执行全自动合成与穿戴（严格校验已解锁槽位）；若剩余空格 <= 2，自动熔炼所有低于当前已穿戴等级的淘汰旧件
- * 以及已穿戴 Lv.12 满阶时的重复溢出 Lv.12 装备，严格按当前章节拆解公式返还金币（不再硬编码 35/级）。
+ * 将工作台现有装备按「品阶从高到低 + 部位有序」整齐排齐到前排，空格留在末尾。
+ */
+export function sortAndCompactArmoryGrid(armory: ArmoryState): void {
+  const items: ArmoryItem[] = [];
+  for (let i = 0; i < armory.grid.length; i++) {
+    const cell = armory.grid[i];
+    if (cell) items.push(cell);
+    armory.grid[i] = null;
+  }
+  const slotRank: Record<EquipSlotType, number> = { blaster: 0, ammo: 1, charm: 2, ult: 3 };
+  items.sort((a, b) => {
+    if (b.level !== a.level) return b.level - a.level;
+    if (slotRank[a.slot] !== slotRank[b.slot]) return slotRank[a.slot] - slotRank[b.slot];
+    return a.uid - b.uid;
+  });
+  for (let i = 0; i < items.length && i < armory.grid.length; i++) {
+    armory.grid[i] = items[i];
+  }
+}
+
+/**
+ * 一键整理（合并 + 排齐 + 保护性清理最低阶旧装）：
+ * 1. 先执行全自动合成与穿戴（严格校验已解锁槽位）并按品阶排齐工作台；
+ * 2. 严格保护所有高阶合成坯（距离当前已穿戴仅差 1 级及以上的 `cell.level >= eqLv - 1` 绝不误卖）；
+ * 3. 若空格不足 3 格，仅从最低等级的淘汰旧装（`level <= eqLv - 2` 或满阶溢出重复件）中逐件回收，
+ *    腾满 3 格即止，绝不把整个工作台装备全部卖光！
+ * 4. 极端死锁兜底：若清理后依然 0 空格，仅回收最底层的 1 件腾格。
  */
 export function recycleRedundantGridItems(
   armory: ArmoryState,
@@ -376,21 +400,58 @@ export function recycleRedundantGridItems(
   allowedSlots?: readonly EquipSlotType[]
 ): { count: number; coins: number } {
   quickMergeAndEquipAll(armory, allowedSlots);
+  sortAndCompactArmoryGrid(armory);
   let count = 0;
   let coins = 0;
-  if (countEmptyGridCells(armory) <= 2) {
+  const TARGET_EMPTY_CELLS = 3;
+
+  if (countEmptyGridCells(armory) < TARGET_EMPTY_CELLS) {
+    // Collect ONLY strictly low-tier trash (<= eqLv - 2) or excess MAX_EQUIP_LEVEL duplicates, lowest level first!
+    const safeCandidates: { idx: number; item: ArmoryItem }[] = [];
     for (let i = 0; i < armory.grid.length; i++) {
       const cell = armory.grid[i];
       if (!cell) continue;
       const eqLv = armory.equipped[cell.slot]?.level ?? 0;
-      const isLowerThanEquipped = cell.level < eqLv;
       const isExcessMax = cell.level >= MAX_EQUIP_LEVEL && eqLv >= MAX_EQUIP_LEVEL;
-      if (isLowerThanEquipped || isExcessMax) {
-        coins += getDisassembleCoinValue(cell, unlockedStage);
-        count++;
-        armory.grid[i] = null;
+      const isLowTrash = eqLv >= 2 && cell.level <= eqLv - 2;
+      if (isExcessMax || isLowTrash) {
+        safeCandidates.push({ idx: i, item: cell });
       }
     }
+    safeCandidates.sort((a, b) => {
+      if (a.item.level !== b.item.level) return a.item.level - b.item.level;
+      return a.item.uid - b.item.uid;
+    });
+
+    for (const cand of safeCandidates) {
+      if (countEmptyGridCells(armory) >= TARGET_EMPTY_CELLS) break;
+      coins += getDisassembleCoinValue(cand.item, unlockedStage);
+      count++;
+      armory.grid[cand.idx] = null;
+    }
+
+    // Emergency deadlock guard ONLY when 0 empty cells remain: recycle at most 1 lowest-level item (never wipe board!)
+    if (countEmptyGridCells(armory) === 0) {
+      let victimIdx = -1;
+      let victimLv = Infinity;
+      let victimUid = Infinity;
+      for (let i = 0; i < armory.grid.length; i++) {
+        const cell = armory.grid[i];
+        if (!cell) continue;
+        if (cell.level < victimLv || (cell.level === victimLv && cell.uid < victimUid)) {
+          victimLv = cell.level;
+          victimUid = cell.uid;
+          victimIdx = i;
+        }
+      }
+      if (victimIdx !== -1) {
+        const victim = armory.grid[victimIdx]!;
+        coins += getDisassembleCoinValue(victim, unlockedStage);
+        count++;
+        armory.grid[victimIdx] = null;
+      }
+    }
+    sortAndCompactArmoryGrid(armory);
   }
   return { count, coins };
 }

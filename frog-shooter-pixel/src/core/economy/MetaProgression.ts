@@ -298,11 +298,18 @@ export interface SaveSnapshot {
   bountyClaimedTiers: number[];
   selectedUltimate: UltimateMemeId;
   ultimateLevels: Record<UltimateMemeId, number>;
-  /** v5.0: cumulative rewarded-ad watch progress per ad-unlockable hero */
+  /** v5.0 legacy per-hero ad mirror (kept for save compatibility) */
   heroAdProgress: Partial<Record<HeroId, number>>;
+  /** v5.3: monotonic global cumulative flyer count (10 / 30 / 60 / 100 cumulative tiers, never resets!) */
+  totalFlyersSent: number;
+  /** v5.3: one-time 100-flyer grand prize claimed flag */
+  claimedFlyer100Reward: boolean;
   /** v5.1: claimed 10-tier Naiwa Merit Milestones (奶学功勋) */
   claimedMilestones: string[];
 }
+
+export const FLYER_CUMULATIVE_TIERS = [10, 30, 60, 100] as const;
+export const FLYER_GRAND_GOAL = 100;
 
 export const MAX_HERO_LEVEL = 40;
 export const MAX_LINEUP_SLOTS = 4;
@@ -568,6 +575,8 @@ export function createInitialSave(): SaveSnapshot {
     selectedUltimate: 'laugh',
     ultimateLevels: createInitialUltimateLevels(),
     heroAdProgress: {},
+    totalFlyersSent: 0,
+    claimedFlyer100Reward: false,
     claimedMilestones: []
   };
 }
@@ -717,14 +726,36 @@ export function migrateSaveWithReport(raw: unknown, nowMs = 0): SaveMigrationRep
   const safeSelectedStage = Math.min(safeUnlockedStage, rawSelectedStage);
 
   const heroAdProgress: Partial<Record<HeroId, number>> = {};
+  let legacyFlyerSum = 0;
+  let legacyFlyerMax = 0;
   if (srcRaw.heroAdProgress && typeof srcRaw.heroAdProgress === 'object') {
     for (const hid of ALL_HERO_IDS) {
       const v = srcRaw.heroAdProgress[hid];
       if (typeof v === 'number' && Number.isFinite(v) && v > 0) {
-        heroAdProgress[hid] = Math.floor(v);
+        const iv = Math.floor(v);
+        heroAdProgress[hid] = iv;
+        legacyFlyerSum += iv;
+        if (iv > legacyFlyerMax) legacyFlyerMax = iv;
       }
     }
   }
+  const hasGlobalFlyerField = typeof srcRaw.totalFlyersSent === 'number' && Number.isFinite(srcRaw.totalFlyersSent);
+  const rawTotalFlyers =
+    hasGlobalFlyerField && (srcRaw.totalFlyersSent as number) > 0
+      ? Math.floor(srcRaw.totalFlyersSent as number)
+      : 0;
+  // Backward-compatible migration: ONLY sum legacy per-hero flyer counts on pre-v5.3 saves without `totalFlyersSent`!
+  let unlockedAdMin = 0;
+  for (const hid of ALL_HERO_IDS) {
+    const hCfg = ConfigRegistry.bundle.heroes[hid];
+    if (hCfg?.unlockMode === 'ad' && heroes[hid]?.unlocked) {
+      unlockedAdMin = Math.max(unlockedAdMin, hCfg.unlockAdCount || 0);
+    }
+  }
+  const totalFlyersSent = hasGlobalFlyerField
+    ? Math.max(rawTotalFlyers, unlockedAdMin)
+    : Math.max(legacyFlyerSum, legacyFlyerMax, unlockedAdMin);
+  const claimedFlyer100Reward = Boolean(srcRaw.claimedFlyer100Reward);
 
   const safePatrolLastMs =
     typeof srcRaw.patrol?.lastClaimAtMs === 'number' &&
@@ -792,6 +823,8 @@ export function migrateSaveWithReport(raw: unknown, nowMs = 0): SaveMigrationRep
     selectedUltimate,
     ultimateLevels,
     heroAdProgress,
+    totalFlyersSent,
+    claimedFlyer100Reward,
     claimedMilestones
   };
 
@@ -1626,46 +1659,165 @@ export function buyGoldHero(save: SaveSnapshot, heroId: HeroId): boolean {
   return true;
 }
 
+export function getGlobalFlyersSent(save: Readonly<SaveSnapshot>): number {
+  return Math.max(0, Math.floor(save.totalFlyersSent || 0));
+}
+
 export function getAdHeroProgress(
   save: Readonly<SaveSnapshot>,
   heroId: HeroId
-): { watched: number; required: number; unlocked: boolean; reqStage: number; stageLocked: boolean } {
+): {
+  watched: number;
+  required: number;
+  unlocked: boolean;
+  reqStage: number;
+  stageLocked: boolean;
+  globalTotal: number;
+  readyToClaim: boolean;
+} {
   const cfg = ConfigRegistry.bundle.heroes[heroId];
   const required = Math.max(0, cfg?.unlockAdCount || 0);
   const reqStage = Math.max(0, cfg?.unlockStageReq || 0);
   const unlocked = Boolean(save.heroes[heroId]?.unlocked);
   const stageLocked = !unlocked && reqStage > 0 && save.unlockedStage <= reqStage && !save.clearedStages?.[reqStage];
-  const watched = unlocked ? required : Math.max(0, Math.min(required, save.heroAdProgress?.[heroId] || 0));
-  return { watched, required, unlocked, reqStage, stageLocked };
+  const globalTotal = getGlobalFlyersSent(save);
+  const watched = unlocked ? required : Math.min(required, globalTotal);
+  const readyToClaim = !unlocked && !stageLocked && required > 0 && globalTotal >= required;
+  return { watched, required, unlocked, reqStage, stageLocked, globalTotal, readyToClaim };
+}
+
+/**
+ * 同步解锁所有已同时满足「前置通关关卡 + 全局累计传单数」的同好传单奶蛙（绝不丢失、绝不冲突归零）。
+ */
+export function syncCumulativeAdHeroUnlocks(save: SaveSnapshot): HeroId[] {
+  const newlyUnlocked: HeroId[] = [];
+  const total = getGlobalFlyersSent(save);
+  for (const hid of ALL_HERO_IDS) {
+    const cfg = ConfigRegistry.bundle.heroes[hid];
+    if (!cfg || cfg.unlockMode !== 'ad' || cfg.unlockAdCount <= 0) continue;
+    if (save.heroes[hid]?.unlocked) continue;
+    const reqStage = Math.max(0, cfg.unlockStageReq || 0);
+    const stageLocked = reqStage > 0 && save.unlockedStage <= reqStage && !save.clearedStages?.[reqStage];
+    if (!stageLocked && total >= cfg.unlockAdCount) {
+      save.heroes[hid] = { unlocked: true, level: Math.max(1, save.heroes[hid]?.level || 1) };
+      if (save.deployedLineup.length < MAX_LINEUP_SLOTS && !save.deployedLineup.includes(hid)) {
+        save.deployedLineup.push(hid);
+      }
+      newlyUnlocked.push(hid);
+    }
+  }
+  return newlyUnlocked;
+}
+
+/**
+ * 全局累计传单 +1（任意激励补给/派发传单均永久计入 `totalFlyersSent`，支持 10 / 30 / 60 / 100 累计档位）。
+ */
+export function recordGlobalFlyerWatch(save: SaveSnapshot): {
+  totalFlyers: number;
+  newlyUnlocked: HeroId[];
+} {
+  const nextTotal = getGlobalFlyersSent(save) + 1;
+  save.totalFlyersSent = nextTotal;
+  if (!save.heroAdProgress) save.heroAdProgress = {};
+  for (const hid of ALL_HERO_IDS) {
+    const cfg = ConfigRegistry.bundle.heroes[hid];
+    if (cfg?.unlockMode === 'ad' && cfg.unlockAdCount > 0) {
+      save.heroAdProgress[hid] = Math.min(cfg.unlockAdCount, nextTotal);
+    }
+  }
+  const newlyUnlocked = syncCumulativeAdHeroUnlocks(save);
+  return { totalFlyers: nextTotal, newlyUnlocked };
 }
 
 export function recordAdHeroWatch(
   save: SaveSnapshot,
   heroId: HeroId
-): { watched: number; required: number; unlockedNow: boolean; stageLocked: boolean } {
+): {
+  watched: number;
+  required: number;
+  unlockedNow: boolean;
+  stageLocked: boolean;
+  totalFlyers: number;
+  newlyUnlocked: HeroId[];
+} {
   const cfg = ConfigRegistry.bundle.heroes[heroId];
   if (!cfg || cfg.unlockMode !== 'ad' || cfg.unlockAdCount <= 0) {
-    return { watched: 0, required: 0, unlockedNow: false, stageLocked: false };
+    return {
+      watched: 0,
+      required: 0,
+      unlockedNow: false,
+      stageLocked: false,
+      totalFlyers: getGlobalFlyersSent(save),
+      newlyUnlocked: []
+    };
   }
   const prog = getAdHeroProgress(save, heroId);
   if (prog.stageLocked) {
-    return { watched: prog.watched, required: prog.required, unlockedNow: false, stageLocked: true };
+    return {
+      watched: prog.watched,
+      required: prog.required,
+      unlockedNow: false,
+      stageLocked: true,
+      totalFlyers: prog.globalTotal,
+      newlyUnlocked: []
+    };
   }
   if (save.heroes[heroId]?.unlocked) {
-    return { watched: cfg.unlockAdCount, required: cfg.unlockAdCount, unlockedNow: false, stageLocked: false };
+    return {
+      watched: cfg.unlockAdCount,
+      required: cfg.unlockAdCount,
+      unlockedNow: false,
+      stageLocked: false,
+      totalFlyers: prog.globalTotal,
+      newlyUnlocked: []
+    };
   }
-  if (!save.heroAdProgress) save.heroAdProgress = {};
-  const next = Math.min(cfg.unlockAdCount, (save.heroAdProgress[heroId] || 0) + 1);
-  save.heroAdProgress[heroId] = next;
-  let unlockedNow = false;
-  if (next >= cfg.unlockAdCount) {
-    save.heroes[heroId] = { unlocked: true, level: Math.max(1, save.heroes[heroId]?.level || 1) };
-    if (save.deployedLineup.length < MAX_LINEUP_SLOTS && !save.deployedLineup.includes(heroId)) {
-      save.deployedLineup.push(heroId);
+  // If cumulative flyers already reached target before clearing stage gate, unlock immediately!
+  if (prog.globalTotal >= cfg.unlockAdCount) {
+    const unlocked = syncCumulativeAdHeroUnlocks(save);
+    return {
+      watched: cfg.unlockAdCount,
+      required: cfg.unlockAdCount,
+      unlockedNow: unlocked.includes(heroId),
+      stageLocked: false,
+      totalFlyers: prog.globalTotal,
+      newlyUnlocked: unlocked
+    };
+  }
+  const { totalFlyers, newlyUnlocked } = recordGlobalFlyerWatch(save);
+  return {
+    watched: Math.min(cfg.unlockAdCount, totalFlyers),
+    required: cfg.unlockAdCount,
+    unlockedNow: newlyUnlocked.includes(heroId),
+    stageLocked: false,
+    totalFlyers,
+    newlyUnlocked
+  };
+}
+
+export function claimFlyer100GrandReward(save: SaveSnapshot): {
+  ok: boolean;
+  coins: number;
+  crates: number;
+  upgradedHeroes: HeroId[];
+} {
+  if (save.claimedFlyer100Reward || getGlobalFlyersSent(save) < FLYER_GRAND_GOAL) {
+    return { ok: false, coins: 0, crates: 0, upgradedHeroes: [] };
+  }
+  save.claimedFlyer100Reward = true;
+  const coins = 25000;
+  const crates = 5;
+  save.coins += coins;
+  save.armory.pendingCrates += crates;
+  const upgradedHeroes: HeroId[] = [];
+  for (const hid of ALL_HERO_IDS) {
+    const cfg = ConfigRegistry.bundle.heroes[hid];
+    if (cfg?.unlockMode === 'ad' && save.heroes[hid]?.unlocked) {
+      save.heroes[hid].level = Math.min(MAX_HERO_LEVEL, save.heroes[hid].level + 2);
+      upgradedHeroes.push(hid);
     }
-    unlockedNow = true;
   }
-  return { watched: next, required: cfg.unlockAdCount, unlockedNow, stageLocked: false };
+  return { ok: true, coins, crates, upgradedHeroes };
 }
 
 // ============================================================================
