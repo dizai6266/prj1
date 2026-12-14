@@ -593,6 +593,7 @@ export class GameApp {
   private screenMode: UiScreenMode = 'lobby';
   private lobbyTab: LobbyTabId = 'battle';
   private wardrobeScrollY = 0;
+  private wardrobeScrollVel = 0;
   private wardrobeFilter: 'all' | 'purify' | 'gold' | 'ad' = 'all';
   private isGoldRushRun = false;
   private isBountyRun = false;
@@ -1307,12 +1308,26 @@ export class GameApp {
     if (this.adOverlay.active || this.isRequestingAd) return;
 
     if (ev.type === 'down') {
+      const lay = this.getLobbyLayout();
+      const wardrobeListTop = lay.deckY + WARDROBE_DECK_HEADER_H;
+      const inWardrobeList =
+        !this.hasBlockingLobbyModal() &&
+        this.screenMode === 'lobby' &&
+        this.lobbyTab === 'wardrobe' &&
+        ly >= wardrobeListTop &&
+        ly <= lay.deckY + lay.deckH;
+
       // 1. Check top-to-bottom UI hit regions first (independent pointerId so tapping Ult never breaks Left-Thumb drag!)
+      // NOTE: Inside the scrollable wardrobe list, DO NOT return early when a card button is pressed —
+      // allow the same pointer to seamlessly turn into a vertical scroll gesture (and cancel the tap if dragged > 10px)!
       for (let i = this.buttons.length - 1; i >= 0; i--) {
         const b = this.buttons[i];
         if (lx >= b.x && lx <= b.x + b.w && ly >= b.y && ly <= b.y + b.h) {
           this.pressedBtnId = b.id;
           this.activeBtnPointerId = ev.pointerId;
+          if (inWardrobeList && b.y >= wardrobeListTop - 12) {
+            break;
+          }
           // Tactile press-down micro-snap on real interactive buttons (skip passive modal backdrop/panel catchers)
           if (!b.id.endsWith('_backdrop') && !b.id.endsWith('_panel')) {
             this.platform.vibrate('tick');
@@ -1329,6 +1344,7 @@ export class GameApp {
       this.dragStartY = ly;
       this.dragMoved = false;
       this.scrollDragDist = 0;
+      this.wardrobeScrollVel = 0;
       this.dragPointerX = lx;
       this.dragPointerY = ly;
 
@@ -1398,11 +1414,15 @@ export class GameApp {
         !this.hasBlockingLobbyModal() &&
         this.screenMode === 'lobby' &&
         this.lobbyTab === 'wardrobe' &&
-        this.dragStartY > this.getLobbyLayout().deckY + WARDROBE_DECK_HEADER_H
+        this.dragStartY >= this.getLobbyLayout().deckY + WARDROBE_DECK_HEADER_H
       ) {
         const maxScroll = this.getWardrobeMaxScroll();
         this.wardrobeScrollY = Math.max(0, Math.min(maxScroll, this.wardrobeScrollY - dy));
-        if (this.scrollDragDist > 14) this.pressedBtnId = '';
+        this.wardrobeScrollVel = Math.max(-1800, Math.min(1800, this.wardrobeScrollVel * 0.45 + -dy * 60 * 0.55));
+        if (this.scrollDragDist > 10) {
+          this.pressedBtnId = '';
+          this.activeBtnPointerId = null;
+        }
       }
     } else if (ev.type === 'up' || ev.type === 'cancel') {
       if (this.dragArmoryIdx >= 0 && (this.activeMovePointerId === null || ev.pointerId === this.activeMovePointerId)) {
@@ -2208,6 +2228,30 @@ export class GameApp {
 
     if (this.toast.timer > 0) this.toast.timer = Math.max(0, this.toast.timer - dt);
     if (this.screenShake > 0) this.screenShake = Math.max(0, this.screenShake - dt * 28);
+
+    // Smooth native-feel inertial coasting for Wardrobe hero list scrolling
+    if (
+      !this.pointerDown &&
+      Math.abs(this.wardrobeScrollVel) > 6 &&
+      this.screenMode === 'lobby' &&
+      this.lobbyTab === 'wardrobe' &&
+      !this.hasBlockingLobbyModal()
+    ) {
+      const maxScroll = this.getWardrobeMaxScroll();
+      const nextY = this.wardrobeScrollY + this.wardrobeScrollVel * dt;
+      if (nextY <= 0) {
+        this.wardrobeScrollY = 0;
+        this.wardrobeScrollVel = 0;
+      } else if (nextY >= maxScroll) {
+        this.wardrobeScrollY = maxScroll;
+        this.wardrobeScrollVel = 0;
+      } else {
+        this.wardrobeScrollY = nextY;
+        this.wardrobeScrollVel *= Math.exp(-dt * 8.0);
+      }
+    } else if (!this.pointerDown) {
+      this.wardrobeScrollVel = 0;
+    }
 
     if (this.screenMode === 'playing' && !this.adOverlay.active && !this.isRequestingAd && !this.showSettingsModal) {
       // Freeze combat physics & Boss intro/shatter animations cleanly while Pause or Supply Draft is open!
@@ -6207,6 +6251,7 @@ export class GameApp {
         if (this.wardrobeFilter !== fs.id) {
           this.wardrobeFilter = fs.id;
           this.wardrobeScrollY = 0;
+          this.wardrobeScrollVel = 0;
           this.platform.playSfx('click');
         }
       });
@@ -6503,6 +6548,18 @@ export class GameApp {
 
     this.flushPropGlows();
     b.clearScissor();
+
+    // Subtle crisp vertical scrollbar thumb along right edge so players can see scroll range cleanly
+    if (maxScroll > 2) {
+      const trackX = 435;
+      const trackY = contentY + 4;
+      const trackH = Math.max(24, contentH - 8);
+      const totalH = contentH + maxScroll;
+      const thumbH = Math.max(28, Math.round((contentH / totalH) * trackH));
+      const thumbY = trackY + Math.round((this.wardrobeScrollY / maxScroll) * (trackH - thumbH));
+      b.drawRect(trackX, trackY, 4, trackH, 0.15, 0.2, 0.3, 0.45);
+      b.drawRect(trackX, thumbY, 4, thumbH, 0.4, 0.88, 0.98, 0.88);
+    }
   }
 
   // ============================================================================

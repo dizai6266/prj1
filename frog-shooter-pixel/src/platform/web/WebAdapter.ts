@@ -111,7 +111,14 @@ export class WebAdapter implements IPlatformAdapter {
         pointerId: e.pointerId
       });
     };
-    this.canvas.addEventListener('pointerdown', (e) => emit('down', e));
+    this.canvas.addEventListener('pointerdown', (e) => {
+      try {
+        this.canvas.setPointerCapture(e.pointerId);
+      } catch {
+        // Ignore on synthetic/non-capturable pointer events
+      }
+      emit('down', e);
+    });
     window.addEventListener('pointermove', (e) => emit('move', e));
     window.addEventListener('pointerup', (e) => emit('up', e));
     window.addEventListener('pointercancel', (e) => emit('cancel', e));

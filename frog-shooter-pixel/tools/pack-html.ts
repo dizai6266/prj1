@@ -59,7 +59,7 @@ async function packSingleHtml(): Promise<void> {
       name="viewport"
       content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover"
     />
-    <title>百变奶蛙突击 v5.2.1</title>
+    <title>百变奶蛙突击 v5.2.2</title>
     <style>
       ${fontFaceCss}
       * {
@@ -172,7 +172,7 @@ async function packSingleHtml(): Promise<void> {
   const distHtml = path.join(outDir, 'index.html');
   fs.writeFileSync(distHtml, html, 'utf-8');
 
-  const releaseHtml = path.resolve(ROOT, '../百变奶蛙突击-v5.2.1.html');
+  const releaseHtml = path.resolve(ROOT, '../百变奶蛙突击-v5.2.2.html');
   fs.writeFileSync(releaseHtml, html, 'utf-8');
 
   const kb = (Buffer.byteLength(html, 'utf-8') / 1024).toFixed(1);
