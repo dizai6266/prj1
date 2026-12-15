@@ -14,7 +14,12 @@ function clampX(x: number): number {
 }
 
 export function chooseBotTargetX(world: CombatWorld, profile: BotProfile): number {
-  // Dodge imminent lava geyser & new full-screen Boss/Monster enemyHazards if smart/average
+  // Pos 6 Fun Finale: aim straight at Giant Golden Vault Chest!
+  if (world.funVaultChest.active) {
+    return clampX(world.funVaultChest.x);
+  }
+
+  // Dodge imminent lava geyser, road obstacles (barricade / saw_blade), and enemyHazards if smart/average
   if (profile !== 'naive') {
     for (const hz of world.hazards) {
       if (
@@ -26,6 +31,56 @@ export function chooseBotTargetX(world: CombatWorld, profile: BotProfile): numbe
       ) {
         return hz.x > ROAD_CENTER ? world.laneCenterX(0) : world.laneCenterX(1);
       }
+    }
+
+    // Active road obstacle slalom avoidance (barricade / saw_blade) + safe-lane coin/boost scooping!
+    let nearestObstacleDanger = false;
+    for (const ob of world.obstacles) {
+      if (!ob.active) continue;
+      if ((ob.kind === 'barricade' || ob.kind === 'saw_blade') && ob.y > world.squadY - 220 && ob.y < world.squadY + 34) {
+        nearestObstacleDanger = true;
+        break;
+      }
+    }
+    if (nearestObstacleDanger) {
+      const candidates = [64, 114, 165, 225, 285, 336, 386];
+      let bestX = world.squadX;
+      let bestScore = -1e9;
+      for (const cx of candidates) {
+        let score = -Math.abs(cx - world.squadX) * 0.12;
+        for (const ob of world.obstacles) {
+          if (!ob.active) continue;
+          if (ob.y < world.squadY - 240 || ob.y > world.squadY + 36) continue;
+          if (ob.kind === 'barricade') {
+            const margin = ob.w * 0.5 + 34;
+            if (Math.abs(cx - ob.x) < margin) {
+              score -= 3200 - Math.max(0, world.squadY - ob.y) * 6;
+            }
+          } else if (ob.kind === 'saw_blade') {
+            const tHit = Math.max(0, (world.squadY - ob.y) / Math.max(40, ob.vy));
+            const predX = Math.max(66, Math.min(384, ob.x + ob.vx * Math.min(0.65, tHit)));
+            if (Math.abs(cx - predX) < ob.radius + 42) {
+              score -= 2600;
+            }
+          } else if (ob.kind === 'boost_pad' && Math.abs(cx - ob.x) < 42) {
+            score += 360;
+          } else if (ob.kind === 'coin_orb' && Math.abs(cx - ob.x) < 34) {
+            score += 180;
+          }
+        }
+        for (const eh of world.enemyHazards) {
+          if (!eh.active || eh.telegraphTimer > 0.65) continue;
+          if (eh.kind === 'laser_col' && Math.abs(cx - eh.x) < eh.width * 0.5 + 28) score -= 2800;
+          if (eh.kind === 'meteor_ring' && Math.abs(world.squadY - eh.y) < eh.radius + 32 && Math.abs(cx - eh.x) < eh.radius + 28) {
+            score -= 2200;
+          }
+        }
+        if (score > bestScore) {
+          bestScore = score;
+          bestX = cx;
+        }
+      }
+      return clampX(bestX);
     }
     if (profile === 'smart' && !world.boss.active) {
       // Find a safe X away from active/imminent laser_col & meteor_ring hazards!

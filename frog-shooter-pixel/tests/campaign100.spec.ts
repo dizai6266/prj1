@@ -15,7 +15,7 @@ import {
   SLOT_META,
   spawnArmoryItem
 } from '../src/core/armory/ArmorySystem';
-import { CombatWorld, FIXED_DT, MAX_SQUAD_X, MIN_SQUAD_X } from '../src/core/combat/CombatWorld';
+import { CombatWorld, FIXED_DT, getStageCycleMeta, MAX_SQUAD_X, MIN_SQUAD_X } from '../src/core/combat/CombatWorld';
 import { getComboPartnerHint, ROGUE_SKILL_DEFS, ROGUE_SKILL_ORDER } from '../src/core/combat/RogueSkills';
 import {
   autoSelectStrongestLineup,
@@ -24,8 +24,11 @@ import {
   calcCombatPower,
   calcDynamicAdBoxCoins,
   canBuyGoldHero,
+  canClaimChapterChest,
   canUpgradeHero,
+  CHAPTER_CHEST_TIERS,
   claimAllVillainCodexEntries,
+  claimChapterChest,
   claimFlyer100GrandReward,
   claimFreeSupply,
   claimNaiwaMilestone,
@@ -40,6 +43,8 @@ import {
   getBaseDamage,
   getBountyChapterTierKey,
   getBountyTierThreshold,
+  getChapterClearedCount,
+  getClaimableChapterChestCount,
   getClaimableMilestoneCount,
   getClaimableVillainCodexCount,
   getFreeSupplyPreview,
@@ -47,9 +52,11 @@ import {
   getHeroAscensionTier,
   getHeroCost,
   getHeroDamageMultAtLevel,
+  getNextHookBanner,
   getUpgradeCost,
   getVillainCodexAtkMult,
   getVillainKillCount,
+  isChapterChestClaimed,
   isVillainCodexClaimed,
   recordAdHeroWatch,
   recordGlobalFlyerWatch,
@@ -1493,5 +1500,96 @@ describe('v4.0 100-Stage Campaign, Anti-Inflation Math, 20-Boss Variety & Max-Ga
     expect(roadFrames).toBeGreaterThan(600);
     expect(activeFrames / roadFrames).toBeGreaterThanOrEqual(0.85);
     expect(maxEmptyStreak / 60).toBeLessThanOrEqual(1.2);
+  });
+
+  it('enforces 10-stage chapter cycle (Pos 6/7 fun obstacle stages + Pos 10 Wall), 6 physical Super-Weapon Evos, and per-chapter 3-tier chests', () => {
+    // 1. 10-Stage Chapter Cycle Metadata across all 300 stages
+    for (let ch = 1; ch <= 30; ch++) {
+      const sBase = (ch - 1) * 10;
+      const m1 = getStageCycleMeta(sBase + 1);
+      const m6 = getStageCycleMeta(sBase + 6);
+      const m7 = getStageCycleMeta(sBase + 7);
+      const m10 = getStageCycleMeta(sBase + 10);
+      expect(m1.role).toBe('opener');
+      expect(m6.role).toBe('fun_obstacle');
+      expect(m6.isVaultFinale).toBe(true);
+      expect(m6.funMode).toBe(ch % 2 === 1 ? 'obstacle_slalom' : 'gold_vault_rush');
+      expect(m7.role).toBe('fun_gimmick');
+      expect(m7.funMode).toBe(ch % 2 === 1 ? 'laser_gauntlet' : 'meteor_dodge_frenzy');
+      expect(m10.role).toBe('chapter_wall');
+      expect(m10.bossMult).toBeGreaterThanOrEqual(1.25);
+      expect(m10.rewardMult).toBeGreaterThanOrEqual(1.3);
+    }
+
+    // 2. Real 60Hz Pos 6 Fun Obstacle Stage (Stage 6): spawns obstacles, Smart bot dodges & smashes Giant Golden Vault Chest to Victory!
+    const save = createInitialSave();
+    save.unlockedStage = 10;
+    save.upgrades = { atk: 14, squad: 5, rate: 10 };
+    save.armory.equipped.blaster = { uid: 1, slot: 'blaster', level: 4 };
+    save.armory.equipped.ammo = { uid: 2, slot: 'ammo', level: 4 };
+    const w6 = new CombatWorld();
+    w6.resetRun(6, save, 2026570, false);
+    let sawBarricade = false;
+    let sawVaultChest = false;
+    for (let f = 0; f < 60 * 55 && !w6.isFinished; f++) {
+      stepBotDecision(w6, 'smart');
+      w6.step(FIXED_DT);
+      if (w6.obstacles.some((o) => o.active && o.kind === 'barricade')) sawBarricade = true;
+      if (w6.funVaultChest.active) sawVaultChest = true;
+      w6.events.clear();
+    }
+    expect(sawBarricade).toBe(true);
+    expect(sawVaultChest).toBe(true);
+    expect(w6.isVictory).toBe(true);
+
+    // 3. Super-Weapon Visual Evolution Spectacle (blizzard / thunder_lance / bullet_storm)
+    const wEvo = new CombatWorld();
+    wEvo.resetRun(10, save, 2026571, false);
+    wEvo.pickRogueSkill('frost_nova');
+    wEvo.pickRogueSkill('multishot_fan');
+    expect(wEvo.activeSuperEvos).toContain('blizzard');
+    expect(wEvo.superEvoBannerText).toContain('极寒暴风雪');
+    // Spawn a monster so blizzard periodic icicles fire within 0.5s!
+    const tm = wEvo.monsters[0];
+    tm.active = true;
+    tm.id = 9101;
+    tm.type = 'slime';
+    tm.trait = 'none';
+    tm.x = 225;
+    tm.y = 260;
+    tm.hp = 50000;
+    tm.maxHp = 50000;
+    tm.radius = 18;
+    let sawEvoIcicle = false;
+    for (let f = 0; f < 40; f++) {
+      wEvo.step(FIXED_DT);
+      if (wEvo.ultEntities.some((u) => u.active && u.kind === 'icicle_drop')) sawEvoIcicle = true;
+      wEvo.events.clear();
+    }
+    expect(sawEvoIcicle).toBe(true);
+
+    // 4. Per-Chapter 3-Tier Progress Chests (3 / 7 / 10) & Next-Hook Carrot Engine
+    const cSave = createInitialSave();
+    expect(CHAPTER_CHEST_TIERS).toEqual([3, 7, 10]);
+    expect(getChapterClearedCount(cSave, 1)).toBe(0);
+    expect(canClaimChapterChest(cSave, 1, 3)).toBe(false);
+    cSave.clearedStages = { 1: true, 2: true, 3: true };
+    cSave.unlockedStage = 4;
+    expect(getChapterClearedCount(cSave, 1)).toBe(3);
+    expect(canClaimChapterChest(cSave, 1, 3)).toBe(true);
+    expect(getClaimableChapterChestCount(cSave)).toBe(1);
+    const hookBefore = getNextHookBanner(cSave);
+    expect(hookBefore.claimableChest).toEqual({ chapter: 1, tier: 3 });
+
+    const coinsBefore = cSave.coins;
+    const cratesBefore = cSave.armory.pendingCrates;
+    const res3 = claimChapterChest(cSave, 1, 3);
+    expect(res3.ok).toBe(true);
+    expect(res3.crates).toBe(1);
+    expect(cSave.coins).toBe(coinsBefore + res3.coins);
+    expect(cSave.armory.pendingCrates).toBe(cratesBefore + 1);
+    expect(isChapterChestClaimed(cSave, 1, 3)).toBe(true);
+    expect(claimChapterChest(cSave, 1, 3).ok).toBe(false); // anti-double-claim!
+    expect(getClaimableChapterChestCount(cSave)).toBe(0);
   });
 });

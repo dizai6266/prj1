@@ -7,7 +7,6 @@ import {
   MAX_CAMPAIGN_STAGE,
   MonsterId,
   MonsterTrait,
-  StageTier,
   UpgradeId
 } from '../config/schema';
 import {
@@ -40,6 +39,7 @@ import {
   FIXED_DT,
   GateInstance,
   getBossFactionAffinity,
+  getStageCycleMeta,
   MAX_SQUAD_FROGS,
   MonsterSlot,
   PLAYFIELD_H,
@@ -49,7 +49,7 @@ import {
   ROAD_RIGHT,
   ROAD_WIDTH
 } from '../core/combat/CombatWorld';
-import { getComboPartnerHint, ROGUE_SKILL_DEFS, ROGUE_SKILL_ORDER, RogueSkillId } from '../core/combat/RogueSkills';
+import { COMBO_EVO_DEFS, getComboPartnerHint, ROGUE_SKILL_DEFS, ROGUE_SKILL_ORDER, RogueSkillId } from '../core/combat/RogueSkills';
 import {
   ALL_HERO_IDS,
   ARMORY_SLOT_UNLOCK_CLEAR_STAGE,
@@ -59,8 +59,11 @@ import {
   calcCombatPower,
   calcOverloadDamageMult,
   canBuyGoldHero,
+  canClaimChapterChest,
   canUpgradeHero,
+  CHAPTER_CHEST_TIERS,
   claimAllVillainCodexEntries,
+  claimChapterChest,
   claimFlyer100GrandReward,
   claimFreeSupply,
   claimNaiwaMilestone,
@@ -74,6 +77,9 @@ import {
   FREE_SUPPLY_FULL_CHARGES,
   getAdHeroProgress,
   getBountyTierThreshold,
+  getChapterChestReward,
+  getChapterClearedCount,
+  getClaimableChapterChestCount,
   getClaimableMilestoneCount,
   getClaimableVillainCodexCount,
   getEliteSquadAtkBonus,
@@ -84,6 +90,7 @@ import {
   getHeroDamageMult,
   getHeroDamageMultAtLevel,
   getHeroTierDef,
+  getNextHookBanner,
   getStageMilestoneUnlockNotices,
   getTechSpriteKey,
   getTechTierLabel,
@@ -104,6 +111,7 @@ import {
   HERO_FACTION_MAP,
   HeroAscensionTier,
   isArmorySlotUnlocked,
+  isChapterChestClaimed,
   isMilestoneReached,
   isTechUpgradeUnlocked,
   isUltimateMemeUnlocked,
@@ -298,13 +306,19 @@ const HERO_PURIFY_STAGE: Partial<Record<HeroId, number>> = {
   cosmos_god: 300
 };
 
-const STAGE_TIER_LABEL: Record<StageTier, string> = {
-  normal: '普通',
-  tactical: '战术',
-  hard: '高难',
-  super_hard: '魔王',
-  relief: '爽关'
-};
+/** Lightweight 1-line 《奶蛙学》 Chapter Micro-Theme Hooks (zero blocking dialogs!) */
+const CHAPTER_THEME_STORIES: readonly string[] = [
+  '黄桃罐头失窃案',
+  '夜市爆辣秘方战',
+  '熔岩温泉抢座记',
+  '黑珍珠逃税大追捕',
+  '赛博宽带断网案',
+  '金字塔蹦迪扰民案',
+  '竹林假大圣打假记',
+  '毒菇火锅中毒事件',
+  '月背 WiFi 信号抢修',
+  '机甲城年终大考'
+];
 
 const MONSTER_TRAIT_CODEX: Record<
   MonsterTrait,
@@ -2443,10 +2457,11 @@ export class GameApp {
 
     if (victory) {
       this.platform.playSfx('victory');
-      bonus += stg.clearBonus;
+      const cycleMeta = getStageCycleMeta(stg.id);
+      bonus += Math.round(stg.clearBonus * cycleMeta.rewardMult);
       cratesEarned = isFirstClear ? 2 : 1;
       if (isFirstClear) {
-        bonus += stg.firstBonus;
+        bonus += Math.round(stg.firstBonus * (cycleMeta.role === 'chapter_wall' ? 1.25 : 1.0));
         this.save.clearedStages[stg.id] = true;
       }
       if (this.save.unlockedStage <= stg.id) {
@@ -3819,6 +3834,77 @@ export class GameApp {
           this.pushPropGlow('vfx_glow_orb', hx, hy, diam * 0.95, diam * 0.95, 0, 0.58, 0.42, 1.0, 0.65);
         }
       }
+    }
+
+    // 2b. Pos 6/7 Fun Obstacle Course Entities (Steel Barricades, Sweeping Saw Blades, Coin Ribbons, Boost Pads!)
+    for (const ob of w.obstacles) {
+      if (!ob.active) continue;
+      const ox = ob.x + shakeX;
+      const oyPos = ob.y + oy;
+      if (ob.kind === 'barricade') {
+        const bw = ob.w;
+        const bh = ob.h;
+        const bx0 = ox - bw * 0.5;
+        const by0 = oyPos - bh * 0.5;
+        // Dark-steel body + yellow-black hazard stripes + flashing crimson corner beacons
+        b.drawRect(bx0 - 2, by0 + 4, bw + 4, bh + 4, 0.04, 0.05, 0.09, 0.62);
+        b.drawRect(bx0, by0, bw, bh, 0.14, 0.16, 0.22, 0.98);
+        const stripeCount = Math.max(4, Math.floor(bw / 22));
+        const stripeW = bw / stripeCount;
+        for (let si = 0; si < stripeCount; si++) {
+          if (si % 2 === 0) {
+            b.drawRect(bx0 + si * stripeW + 2, by0 + 4, stripeW - 4, bh - 8, 0.98, 0.78, 0.12, 0.95);
+          }
+        }
+        b.drawRect(bx0, by0, bw, 3, 0.65, 0.72, 0.82, 0.95);
+        b.drawRect(bx0, by0 + bh - 3, bw, 3, 0.35, 0.4, 0.5, 0.95);
+        const beacon = 0.55 + 0.45 * Math.sin(this.animTime * 14 + ob.id);
+        this.pushPropGlow('vfx_glow_orb', bx0 + 8, oyPos, 18, 18, 0, 1.0, 0.22, 0.22, 0.85 * beacon);
+        this.pushPropGlow('vfx_glow_orb', bx0 + bw - 8, oyPos, 18, 18, 0, 1.0, 0.22, 0.22, 0.85 * beacon);
+        b.drawLabel('绕行', ox, oyPos, 13, '#FFF9DB');
+        // Clear safe-corridor indicator on the open side!
+        if (ob.safeLane === 0 || ob.safeLane === 1) {
+          const safeX = ob.safeLane === 0 ? ROAD_LEFT + 72 : ROAD_RIGHT - 72;
+          const safePulse = 0.55 + 0.35 * Math.sin(this.animTime * 10);
+          b.drawLabel('安全道', safeX + shakeX, oyPos, 13, '#4ADE80', 'center', safePulse);
+        }
+      } else if (ob.kind === 'saw_blade') {
+        const d = ob.radius * 2.25;
+        b.drawSprite('vfx_fire_ring', ox, oyPos, d, d, 0.5, 0.5, ob.rot, 1.0, 0.28, 0.24, 0.96);
+        b.drawSprite('vfx_shield_ring', ox, oyPos, d * 0.68, d * 0.68, 0.5, 0.5, -ob.rot * 1.4, 0.92, 0.95, 1.0, 0.95);
+        this.pushPropGlow('vfx_glow_orb', ox, oyPos, d * 0.72, d * 0.72, 0, 1.0, 0.35, 0.18, 0.68);
+        this.pushPropGlow('vfx_sparkle_4pt', ox, oyPos, 24, 24, ob.rot * 1.6, 1.0, 0.92, 0.45, 0.92);
+      } else if (ob.kind === 'coin_orb') {
+        const bob = Math.sin(this.animTime * 8 + ob.id) * 3;
+        this.pushPropGlow('vfx_glow_orb', ox, oyPos + bob, 28, 28, 0, 1.0, 0.85, 0.2, 0.48);
+        b.drawSprite('vfx_coin', ox, oyPos + bob, 22, 22);
+      } else if (ob.kind === 'boost_pad') {
+        const pulse = 0.85 + 0.15 * Math.sin(this.animTime * 12);
+        b.drawNineSlice('ui_panel_cyan', ox - ob.w * 0.5, oyPos - ob.h * 0.5, ob.w, ob.h, 6, 1.5, 1, 1, 1, 0.92);
+        this.pushPropGlow('vfx_glow_orb', ox, oyPos, ob.w * 1.2 * pulse, ob.h * 1.2 * pulse, 0, 0.2, 0.95, 1.0, 0.52);
+        b.drawLabel('加速', ox, oyPos, 13, '#FDE047');
+      }
+    }
+
+    // 2c. Pos 6 Finale: Giant Golden Vault Chest Pinata!
+    if (w.funVaultChest.active) {
+      const vc = w.funVaultChest;
+      const vx = vc.x + shakeX;
+      const vy = vc.y + oy;
+      const hitJitter = vc.hitFlash > 0 ? Math.sin(this.animTime * 110) * 4 : 0;
+      const pulse = 1.0 + Math.sin(this.animTime * 8) * 0.05 + (vc.hitFlash > 0 ? 0.08 : 0);
+      b.drawSprite('vfx_shield_ring', vx, vy + 4, 134 * pulse, 134 * pulse, 0.5, 0.5, this.animTime * 2.2, 1.0, 0.85, 0.2, 0.65);
+      this.pushPropGlow('vfx_glow_orb', vx, vy, 148 * pulse, 148 * pulse, 0, 1.0, 0.82, 0.18, 0.55);
+      b.drawSprite('eq_crate', vx + hitJitter, vy, 92 * pulse, 92 * pulse);
+      // Vault HP Bar & Smash Countdown
+      const barW = 190;
+      const barX = vx - barW * 0.5;
+      const barY = vy - 68;
+      const pct = Math.max(0, Math.min(1, vc.hp / Math.max(1, vc.maxHp)));
+      b.drawNineSlice('ui_panel_dark', barX - 6, barY - 22, barW + 12, 42, 6, 1.5, 1, 1, 1, 0.92);
+      b.drawLabel(`终点黄金大宝箱 · ${vc.timer.toFixed(1)}s`, vx, barY - 10, 13, '#FDE047');
+      b.drawRect(barX, barY + 2, barW, 12, 0.1, 0.08, 0.14, 0.95);
+      b.drawRect(barX + 2, barY + 4, (barW - 4) * pct, 8, 1.0, 0.82, 0.16, 1);
     }
 
     // Soft 2D Squad Ground Ring (skipped when squad is pure basic gun Naiwas with no overdrive)
@@ -5406,9 +5492,10 @@ export class GameApp {
 
     const patrolPreview = computePatrolRewards(this.save, Date.now());
     const claimableMilestones = getClaimableMilestoneCount(this.save);
+    const claimableChapterChests = getClaimableChapterChestCount(this.save);
     const battleBadge =
       this.lobbyTab !== 'battle'
-        ? (patrolPreview.ready || patrolPreview.crates > 0 ? 1 : 0) + claimableMilestones
+        ? (patrolPreview.ready || patrolPreview.crates > 0 ? 1 : 0) + claimableMilestones + claimableChapterChests
         : 0;
 
     const tabs: { id: LobbyTabId; iconKey: string; label: string; activeStyle: string; darkText: boolean; badgeCount: number }[] = [
@@ -5517,65 +5604,155 @@ export class GameApp {
     const titleFont = bannerLabel.length > 12 ? 14 : 16;
     this.drawIconLabel('ui_map', bannerLabel, 225, cy + 21 + (pStageSel ? 1 : 0), titleFont, '#FFF9DB', 'center', titleFont + 2, 1, 276);
 
-    const tierText = STAGE_TIER_LABEL[stg.tierTag] ?? '挑战';
+    const cycleMeta = getStageCycleMeta(this.save.selectedStage);
     const pwrColor =
-      power >= stg.recPower ? '#4ADE80' : power >= stg.recPower * 0.78 ? '#FB923C' : '#FF6B6B';
-    b.drawLabel(`[${tierText}] 推荐战力 ${formatCompactNum(stg.recPower)}`, 225, cy + 46 + (pStageSel ? 1 : 0), 14, pwrColor, 'center', 1, 3, 280);
+      cycleMeta.role === 'fun_obstacle' || cycleMeta.role === 'fun_gimmick'
+        ? cycleMeta.badgeColorHex
+        : cycleMeta.role === 'chapter_wall'
+          ? '#FB7185'
+          : power >= stg.recPower
+            ? '#4ADE80'
+            : power >= stg.recPower * 0.78
+              ? '#FB923C'
+              : '#FF6B6B';
+    b.drawLabel(`[${cycleMeta.badge}] 推荐战力 ${formatCompactNum(stg.recPower)}`, 225, cy + 46 + (pStageSel ? 1 : 0), 14, pwrColor, 'center', 1, 3, 280);
 
-    // 2. Boss & Holy Purification Preview Banner (h = 52px)
+    // 2. Boss & Holy Purification Preview Banner (h = 52px) — Pos 6 previews Giant Golden Vault Chest Finale!
     const by = lay.bannerY;
     const bossCfg = ConfigRegistry.bundle.bosses[stg.bossId];
-    const isDarkHero = bossCfg.bossTier === 'dark_hero';
-    b.drawNineSlice(isDarkHero ? 'ui_btn_purple' : 'ui_panel_dark', 10, by, 430, lay.bannerH, 6, 2);
+    const isDarkHero = !cycleMeta.isVaultFinale && bossCfg.bossTier === 'dark_hero';
+    b.drawNineSlice(
+      cycleMeta.isVaultFinale ? 'ui_panel_cyan' : isDarkHero ? 'ui_btn_purple' : 'ui_panel_dark',
+      10,
+      by,
+      430,
+      lay.bannerH,
+      6,
+      2
+    );
 
-    const bossHex = parseInt(bossCfg.colorHex.slice(1), 16) || 0x22c55e;
-    const bCr = ((bossHex >> 16) & 255) / 255;
-    const bCg = ((bossHex >> 8) & 255) / 255;
-    const bCb = (bossHex & 255) / 255;
-
-    const bossFrame = Math.floor(this.animTime * 4) % 2;
-    const bossSp = this.resolveBossSprite(stg.bossId, bossFrame);
-    const bossFr = b.getFrame(bossSp);
-    const previewSpan = isDarkHero ? 52 : 48;
-    b.drawSprite('vfx_shield_ring', 40, by + 26, previewSpan + 4, previewSpan + 4, 0.5, 0.5, this.animTime * 1.6, bCr, bCg, bCb, 0.62);
-    this.pushPropGlow('vfx_glow_orb', 40, by + 26, previewSpan + 10, previewSpan + 10, 0, bCr, bCg, bCb, 0.5);
-    if (bossFr) {
-      const pMax = Math.max(1, bossFr.w, bossFr.h);
-      b.drawSprite(bossSp, 40, by + 26, (bossFr.w / pMax) * previewSpan, (bossFr.h / pMax) * previewSpan);
+    if (cycleMeta.isVaultFinale) {
+      const chestPulse = 0.94 + Math.sin(this.animTime * 6) * 0.08;
+      b.drawSprite('vfx_shield_ring', 40, by + 26, 48 * chestPulse, 48 * chestPulse, 0.5, 0.5, this.animTime * 1.8, 1.0, 0.85, 0.2, 0.72);
+      b.drawSprite('eq_crate', 40, by + 26, 40, 40);
+      this.drawIconLabel('ui_chest', `趣味关 · ${cycleMeta.badge}（终点大宝箱）`, 72, by + 16, 15, '#FDE047', 'left', 16, 1, 354);
+      b.drawLabel('无常规魔王！蛇形绕路障吃金币串，终点狂轰黄金大宝箱！', 72, by + 37, 13, '#FFF9DB', 'left', 1, 3, 354);
     } else {
-      b.drawSprite(bossSp, 40, by + 26, previewSpan, previewSpan);
-    }
+      const bossHex = parseInt(bossCfg.colorHex.slice(1), 16) || 0x22c55e;
+      const bCr = ((bossHex >> 16) & 255) / 255;
+      const bCg = ((bossHex >> 8) & 255) / 255;
+      const bCb = (bossHex & 255) / 255;
 
-    const bossAff = getBossFactionAffinity(stg.bossId, stg.id);
-    this.drawIconLabel(isDarkHero ? 'ui_skull' : 'ui_sword', bossCfg.name, 72, by + 16, 16, '#FFF9DB', 'left', 17, 1, bossAff ? 204 : 350);
-    if (bossAff) {
-      b.drawLabel(`弱:${bossAff.weakLabel}+30% 抗:${bossAff.resistLabel}-20%`, 432, by + 16, 13, '#67E8F9', 'right', 1, 3, 154);
-    }
-
-    const isFirstClearPending = !this.save.clearedStages[stg.id];
-    if (bossCfg.purifyHeroId) {
-      const heroCfg = ConfigRegistry.bundle.heroes[bossCfg.purifyHeroId];
-      const heroSaved = this.save.heroes[bossCfg.purifyHeroId];
-      if (!heroSaved?.unlocked) {
-        this.drawIconLabel('ui_spark', `首通净化免费解锁【${heroCfg.name}】`, 72, by + 37, 14, '#FDE047', 'left');
-      } else if (isFirstClearPending) {
-        this.drawIconLabel('ui_star', `首通圣光净化【${heroCfg.name} 免费升星 ★+1】`, 72, by + 37, 14, '#67E8F9', 'left');
+      const bossFrame = Math.floor(this.animTime * 4) % 2;
+      const bossSp = this.resolveBossSprite(stg.bossId, bossFrame);
+      const bossFr = b.getFrame(bossSp);
+      const previewSpan = isDarkHero ? 52 : 48;
+      b.drawSprite('vfx_shield_ring', 40, by + 26, previewSpan + 4, previewSpan + 4, 0.5, 0.5, this.animTime * 1.6, bCr, bCg, bCb, 0.62);
+      this.pushPropGlow('vfx_glow_orb', 40, by + 26, previewSpan + 10, previewSpan + 10, 0, bCr, bCg, bCb, 0.5);
+      if (bossFr) {
+        const pMax = Math.max(1, bossFr.w, bossFr.h);
+        b.drawSprite(bossSp, 40, by + 26, (bossFr.w / pMax) * previewSpan, (bossFr.h / pMax) * previewSpan);
       } else {
-        b.drawLabel(`已感化通关 · 复刷奖 +${formatCompactNum(stg.clearBonus)}币 + 奶盒`, 72, by + 37, 14, '#8FD18E', 'left');
+        b.drawSprite(bossSp, 40, by + 26, previewSpan, previewSpan);
       }
-    } else {
-      const firstTotal = stg.clearBonus + stg.firstBonus;
-      const rewardLine = isFirstClearPending
-        ? `首通大奖 +${formatCompactNum(firstTotal)}币 + 潘多拉奶盒`
-        : `通关奖励 +${formatCompactNum(stg.clearBonus)}币 + 潘多拉奶盒`;
-      b.drawLabel(rewardLine, 72, by + 37, 14, isFirstClearPending ? '#FDE047' : '#8FD18E', 'left');
+
+      const bossAff = getBossFactionAffinity(stg.bossId, stg.id);
+      this.drawIconLabel(isDarkHero ? 'ui_skull' : 'ui_sword', bossCfg.name, 72, by + 16, 16, '#FFF9DB', 'left', 17, 1, bossAff ? 204 : 350);
+      if (bossAff) {
+        b.drawLabel(`弱:${bossAff.weakLabel}+30% 抗:${bossAff.resistLabel}-20%`, 432, by + 16, 13, '#67E8F9', 'right', 1, 3, 154);
+      }
+
+      const isFirstClearPending = !this.save.clearedStages[stg.id];
+      if (bossCfg.purifyHeroId) {
+        const heroCfg = ConfigRegistry.bundle.heroes[bossCfg.purifyHeroId];
+        const heroSaved = this.save.heroes[bossCfg.purifyHeroId];
+        if (!heroSaved?.unlocked) {
+          this.drawIconLabel('ui_spark', `首通净化免费解锁【${heroCfg.name}】`, 72, by + 37, 14, '#FDE047', 'left');
+        } else if (isFirstClearPending) {
+          this.drawIconLabel('ui_star', `首通圣光净化【${heroCfg.name} 免费升星 ★+1】`, 72, by + 37, 14, '#67E8F9', 'left');
+        } else {
+          b.drawLabel(`已感化通关 · 复刷奖 +${formatCompactNum(stg.clearBonus)}币 + 奶盒`, 72, by + 37, 14, '#8FD18E', 'left');
+        }
+      } else {
+        const firstTotal = Math.round(stg.clearBonus * cycleMeta.rewardMult) + stg.firstBonus;
+        const rewardLine = isFirstClearPending
+          ? `首通大奖 +${formatCompactNum(firstTotal)}币 + 潘多拉奶盒`
+          : `通关奖励 +${formatCompactNum(Math.round(stg.clearBonus * cycleMeta.rewardMult))}币 + 潘多拉奶盒`;
+        b.drawLabel(rewardLine, 72, by + 37, 14, isFirstClearPending ? '#FDE047' : '#8FD18E', 'left');
+      }
     }
 
-    // 3. Giant Open-Air Animated Naiwa Squad Diorama (1.22x Enlarged Showcase Scale!)
+    // 3. Compact 58px Chapter 3-Chest Progress Strip + Next-Goal Motivation Carrot (ZERO overlap with Diorama & Orbs!)
     const dy = lay.dioramaY;
     const dh = lay.dioramaH;
-    const dummyY = dy + 38;
-    const centerGroundY = dy + Math.round(dh * 0.62);
+    const stripY = dy;
+    const stripH = 58;
+    const curCh = cycleMeta.chapter;
+    const chCleared = getChapterClearedCount(this.save, curCh);
+    const chTheme = CHAPTER_THEME_STORIES[(curCh - 1) % CHAPTER_THEME_STORIES.length] ?? '奶蛙奇案';
+    const nextHook = getNextHookBanner(this.save);
+
+    b.drawNineSlice('ui_panel_dark', 10, stripY, 430, stripH, 6, 1.5, 1, 1, 1, 0.9);
+    // Row 1 (y = stripY + 14): Next-Goal Carrot Hook + Chapter 1-line Theme
+    this.drawIconLabel('ui_spark', nextHook.text, 225, stripY + 14, 13, nextHook.accentHex, 'center', 14, 1, 412);
+
+    // Row 2 (y = stripY + 28..54): Left Chapter Progress Bar + Right 3 Clickable Milestone Chests (3/7/10!)
+    b.drawLabel(`第${curCh}章·${chTheme} (${chCleared}/10)`, 18, stripY + 41, 13, '#CBD5E1', 'left', 1, 3, 184);
+    for (let ti = 0; ti < CHAPTER_CHEST_TIERS.length; ti++) {
+      const tier = CHAPTER_CHEST_TIERS[ti];
+      const cx = 208 + ti * 74;
+      const cyChest = stripY + 28;
+      const cw = 70;
+      const chBtn = 26;
+      const ready = canClaimChapterChest(this.save, curCh, tier);
+      const claimed = isChapterChestClaimed(this.save, curCh, tier);
+      const rw = getChapterChestReward(curCh, tier);
+      const bounce = ready ? Math.sin(this.animTime * 9 + ti) * 1.5 : 0;
+
+      this.registerButton(`btn_ch_chest_${curCh}_${tier}`, cx, cyChest, cw, chBtn, () => {
+        if (ready) {
+          const res = claimChapterChest(this.save, curCh, tier);
+          if (res.ok) {
+            this.persistSave();
+            this.platform.playSfx('upgrade');
+            this.platform.vibrate('confirm');
+            this.showToast(`开启第${curCh}章 ${tier}关${res.label}！+${formatCompactNum(res.coins)}币 +${res.crates}奶盒`);
+          }
+        } else if (claimed) {
+          this.showToast(`第${curCh}章 ${tier}关${rw.label}已领取！`);
+        } else {
+          this.showToast(`本章累计通关 ${tier} 关可领${rw.label}（+${formatCompactNum(rw.coins)}币 +${rw.crates}奶盒，当前 ${chCleared}/${tier}）`);
+        }
+      });
+
+      b.drawNineSlice(
+        ready ? 'ui_btn_gold' : claimed ? 'ui_panel_cyan' : 'ui_panel_card',
+        cx,
+        cyChest + bounce,
+        cw,
+        chBtn,
+        4,
+        1.2
+      );
+      const chestLabel = claimed ? `${tier}✓` : ready ? `领${rw.label}` : `${tier}关箱`;
+      b.drawLabel(
+        chestLabel,
+        cx + cw * 0.5,
+        cyChest + 13 + bounce,
+        13,
+        ready ? '#181425' : claimed ? '#4ADE80' : '#E2E8F0',
+        'center',
+        1,
+        3,
+        cw - 6
+      );
+    }
+
+    // 3b. Giant Open-Air Animated Naiwa Squad Diorama (cleanly positioned below 58px Chapter Chest Strip!)
+    const dioTop = dy + stripH + 4;
+    const dioH = Math.max(160, dh - stripH - 4);
+    const dummyY = dioTop + 26;
+    const centerGroundY = dioTop + Math.round(dioH * 0.62);
     const heroList = this.getDioramaHeroList();
 
     // Subtle open-air spotlight ring tracking live squad center (only when special heroes are present!)
@@ -5649,8 +5826,8 @@ export class GameApp {
       }
     }
 
-    // Tap anywhere in Diorama center -> Fun 360° celebratory backflip + peak abstract 《奶蛙学》 cheer popup!
-    this.registerButton('btn_naiwa_diorama', 88, dy + 16, 274, Math.max(100, dh - 52), () => {
+    // Tap anywhere in Diorama center (below Chapter Chest Strip!) -> Fun 360° celebratory backflip + cheer popup!
+    this.registerButton('btn_naiwa_diorama', 88, dioTop + 8, 274, Math.max(80, dioH - 46), () => {
       this.lobbyFlipTimer = 0.68;
       const cheers = [
         '我是奶蛙！我才是奶蛙！',
@@ -5729,8 +5906,8 @@ export class GameApp {
       }
     }
 
-    // Floating Side Quick-Supply Orbs inside Diorama Margins (68x68px easy thumb buttons!)
-    const orbMidY = dy + Math.round(dh * 0.45);
+    // Floating Side Quick-Supply Orbs inside Diorama Margins (cleanly below 58px Chapter Chest Strip!)
+    const orbMidY = Math.max(dioTop + 76, dioTop + Math.round(dioH * 0.44));
     const nowMs = Date.now();
     const freeSupply = getFreeSupplyPreview(this.save, nowMs);
     const patrol = computePatrolRewards(this.save, nowMs);
@@ -7867,6 +8044,13 @@ export class GameApp {
         420
       );
       b.drawLabel(w.bossPhaseBannerText || '召唤护卫 · 终焉螺旋弹幕解禁!', 225, bY + 52, 14, '#FFE4E6', 'center', alpha, 3, 420);
+    } else if (w.superEvoBannerTimer > 0) {
+      const alpha = Math.min(1, w.superEvoBannerTimer * 2.0);
+      const eY = topSafeY + 148;
+      b.drawRect(18, eY, this.viewW - 36, 56, 0.14, 0.06, 0.26, 0.92 * alpha);
+      b.drawRect(18, eY, this.viewW - 36, 3, 1.0, 0.84, 0.2, alpha);
+      b.drawRect(18, eY + 53, this.viewW - 36, 3, 1.0, 0.84, 0.2, alpha);
+      this.drawIconLabel('ui_star', w.superEvoBannerText, 225, eY + 28, 16, '#FDE047', 'center', 18, alpha, this.viewW - 52);
     } else if (w.midEventBannerTimer > 0 && !w.boss.active) {
       const alpha = Math.min(1, w.midEventBannerTimer * 2.0);
       const eY = topSafeY + 150;
@@ -7874,6 +8058,33 @@ export class GameApp {
       b.drawRect(22, eY, this.viewW - 44, 3, 0.98, 0.78, 0.18, alpha);
       b.drawRect(22, eY + 49, this.viewW - 44, 3, 0.98, 0.78, 0.18, alpha);
       this.drawIconLabel('ui_spark', w.midEventBannerText, 225, eY + 26, 15, '#FDE047', 'center', 17, alpha, this.viewW - 60);
+    }
+
+    // 4c. Zero-Interruption Floating Boss Speech Bubble (1.8-2.6s comic micro-quip above Boss!)
+    if (w.boss.active && w.bossSpeechTimer > 0 && w.bossSpeechText && !this.bossIntro.active) {
+      const spA = Math.min(1, w.bossSpeechTimer * 2.2);
+      const bubW = Math.min(276, Math.max(168, w.bossSpeechText.length * 14 + 28));
+      const bubX = Math.max(12, Math.min(this.viewW - bubW - 12, Math.round(w.boss.x - bubW * 0.5)));
+      const bubY = Math.max(topSafeY + 122, Math.round(w.boss.y + this.playOffsetY - w.boss.radius - 44));
+      b.drawNineSlice('ui_panel_dark', bubX, bubY, bubW, 30, 6, 1.5, 1, 1, 1, 0.9 * spA);
+      b.drawLabel(w.bossSpeechText, bubX + bubW * 0.5, bubY + 15, 13, '#FDE047', 'center', spA, 3, bubW - 14);
+    }
+
+    // 4d. Bottom-Left Active Super-Weapon & Boost Pad Status Pills (zero clutter, clear visual progression!)
+    if (this.screenMode === 'playing' && !this.isBattlePaused) {
+      let pillBottomY = this.viewH - this.bottomPad - (this.showTelemetry ? 66 : 36);
+      if (w.activeSuperEvos.length > 0) {
+        const evoDef = COMBO_EVO_DEFS.find((c) => c.id === w.activeSuperEvos[w.activeSuperEvos.length - 1]);
+        if (evoDef) {
+          b.drawNineSlice('ui_btn_purple', 12, pillBottomY, 178, 28, 6, 1.5, 1, 1, 1, 0.9);
+          this.drawIconLabel('ui_spark', `超武·${evoDef.name}`, 101, pillBottomY + 14, 13, '#FDE047', 'center', 14, 1, 166);
+          pillBottomY -= 32;
+        }
+      }
+      if (w.boostPadTimer > 0) {
+        b.drawNineSlice('ui_panel_cyan', 12, pillBottomY, 152, 26, 6, 1.5, 1, 1, 1, 0.9);
+        this.drawIconLabel('ui_bolt', `加速狂飙 ${w.boostPadTimer.toFixed(1)}s`, 88, pillBottomY + 13, 13, '#FFF9DB', 'center', 14, 1, 140);
+      }
     }
 
     // 5. Enlarged Bottom-Right Active Naiwa Meme Ultimate Button (88 x 88px, above bottomPad!)
@@ -9352,14 +9563,15 @@ export class GameApp {
       }
     }
 
-    // Chapter Subtitle Banner
+    // Chapter Subtitle Banner (includes 1-line 《奶蛙学》 Chapter Micro-Theme!)
     const chIdx = curChClamped;
     const startStg = (chIdx - 1) * 10 + 1;
     const endStg = chIdx * 10;
     const biomeName = CHAPTER_BIOME_NAMES[chIdx - 1] ?? '未知禁地';
+    const storyTag = CHAPTER_THEME_STORIES[(chIdx - 1) % CHAPTER_THEME_STORIES.length] ?? '奶蛙奇案';
     const subY = py + 204;
     b.drawNineSlice('ui_panel_card', px + 14, subY, pw - 28, 36, 6, 1.5);
-    b.drawLabel(`第 ${chIdx} 章 · ${biomeName}（第 ${startStg}–${endStg} 关）`, 225, subY + 18, 15, '#67E8F9');
+    b.drawLabel(`第${chIdx}章 · ${biomeName} · ${storyTag}`, 225, subY + 18, 14, '#67E8F9', 'center', 1, 3, pw - 40);
 
     // Stage Grid (2 rows x 5 cols, 72x56px buttons for the 10 stages of stageSelectChapter)
     const stW = 72;
@@ -9379,6 +9591,9 @@ export class GameApp {
       const isLocked = stage > this.save.unlockedStage;
       const isCleared = stage < this.save.unlockedStage || Boolean(this.save.clearedStages[stage]);
       const isSelected = stage === this.save.selectedStage;
+      const stMeta = getStageCycleMeta(stage);
+      const isFunStage = stMeta.role === 'fun_obstacle' || stMeta.role === 'fun_gimmick';
+      const isWallStage = stMeta.role === 'chapter_wall';
       const isBossStage = stage % 5 === 0;
 
       const pStg = this.registerButton(`btn_sel_stage_${stage}`, sx, sy, stW, stH, () => {
@@ -9389,20 +9604,32 @@ export class GameApp {
         this.save.selectedStage = stage;
         this.persistSave();
         this.showStageSelectModal = false;
-        this.showToast(`已切换至第 ${stage} 关！`);
+        this.showToast(`已切换至第 ${stage} 关（${stMeta.badge}）！`);
       });
 
       const stBg = isSelected
         ? 'ui_btn_gold'
         : isLocked
           ? 'ui_btn_gray'
-          : isBossStage
-            ? 'ui_btn_purple'
-            : 'ui_panel_card';
+          : isWallStage
+            ? 'ui_btn_red'
+            : isFunStage
+              ? 'ui_panel_cyan'
+              : isBossStage
+                ? 'ui_btn_purple'
+                : 'ui_panel_card';
       b.drawNineSlice(stBg, sx, sy + (pStg ? 1 : 0), stW, stH, 6, 1.5);
 
       const numColor = isSelected ? '#181425' : isLocked ? '#94A3B8' : '#FFF9DB';
       b.drawLabel(`${stage}`, sx + stW * 0.5, sy + 19 + (pStg ? 1 : 0), 17, numColor);
+      if (isFunStage && !isLocked) {
+        b.drawLabel(stMeta.pos === 6 ? '过障' : '机关', sx + stW * 0.5, sy + 41 + (pStg ? 1 : 0), 13, isSelected ? '#181425' : '#FDE047');
+        continue;
+      }
+      if (isWallStage && !isLocked) {
+        b.drawLabel(isCleared ? '大坎✓' : '大坎', sx + stW * 0.5, sy + 41 + (pStg ? 1 : 0), 13, isSelected ? '#181425' : '#FDE047');
+        continue;
+      }
 
       const iconY = sy + 42 + (pStg ? 1 : 0);
       if (isLocked) {

@@ -40,6 +40,8 @@ import { CombatEventBuffer } from '../events/CombatEvents';
 import { Mulberry32 } from '../math/Mulberry32';
 import { DualLaneBuckets } from '../spatial/DualLaneBuckets';
 import {
+  COMBO_EVO_DEFS,
+  ComboEvoId,
   createEmptyPickedSkills,
   getComboPartnerSkillId,
   hasComboEvo,
@@ -69,6 +71,184 @@ export const MAX_SQUAD_Y = 748;
 export const FIXED_DT = 1 / 60;
 
 export const MAX_SQUAD_FROGS = 10;
+
+// ============================================================================
+// 10-Stage Chapter Cycle & Fun Obstacle / Gimmick Stage Metadata (Single Source)
+// ============================================================================
+
+export type FunStageMode =
+  | 'none'
+  | 'obstacle_slalom'
+  | 'gold_vault_rush'
+  | 'laser_gauntlet'
+  | 'meteor_dodge_frenzy';
+
+export type CycleRole =
+  | 'opener'
+  | 'mid_check'
+  | 'fun_obstacle'
+  | 'fun_gimmick'
+  | 'escalate'
+  | 'chapter_wall';
+
+export interface StageCycleMeta {
+  chapter: number;
+  pos: number;
+  role: CycleRole;
+  badge: string;
+  badgeColorHex: string;
+  funMode: FunStageMode;
+  isVaultFinale: boolean;
+  mobMult: number;
+  bossMult: number;
+  rewardMult: number;
+  introBanner: string;
+}
+
+export interface RoadObstacleSlot {
+  active: boolean;
+  id: number;
+  kind: 'barricade' | 'saw_blade' | 'coin_orb' | 'boost_pad';
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+  radius: number;
+  vx: number;
+  vy: number;
+  rot: number;
+  passed: boolean;
+  value: number;
+  /** 0 = left corridor safe, 1 = right corridor safe, 2 = both wings safe */
+  safeLane: 0 | 1 | 2;
+}
+
+export interface FunVaultChestState {
+  active: boolean;
+  x: number;
+  y: number;
+  hp: number;
+  maxHp: number;
+  timer: number;
+  maxTimer: number;
+  bonusCoins: number;
+  hitFlash: number;
+  cracked: boolean;
+}
+
+export function getStageCycleMeta(stageId: number): StageCycleMeta {
+  if (stageId >= 9000 || stageId < 1) {
+    return {
+      chapter: 1,
+      pos: 1,
+      role: 'opener',
+      badge: '试炼',
+      badgeColorHex: '#67E8F9',
+      funMode: 'none',
+      isVaultFinale: false,
+      mobMult: 1.0,
+      bossMult: 1.0,
+      rewardMult: 1.0,
+      introBanner: ''
+    };
+  }
+  const chapter = Math.floor((stageId - 1) / 10) + 1;
+  const pos = ((stageId - 1) % 10) + 1;
+  const oddCh = chapter % 2 === 1;
+
+  if (pos <= 3) {
+    return {
+      chapter,
+      pos,
+      role: 'opener',
+      badge: stageId === 1 ? '新手首战' : '开章爽推',
+      badgeColorHex: '#4ADE80',
+      funMode: 'none',
+      isVaultFinale: false,
+      mobMult: stageId === 1 ? 1.0 : pos === 1 ? 0.80 : pos === 2 ? 0.84 : 0.88,
+      bossMult: stageId === 1 ? 1.0 : pos === 1 ? 0.80 : pos === 2 ? 0.85 : 0.90,
+      rewardMult: 1.0,
+      introBanner: ''
+    };
+  }
+  if (pos <= 5) {
+    return {
+      chapter,
+      pos,
+      role: 'mid_check',
+      badge: pos === 5 ? '半章小考' : '战术推进',
+      badgeColorHex: '#FACC15',
+      funMode: 'none',
+      isVaultFinale: false,
+      mobMult: pos === 4 ? 0.94 : 1.02,
+      bossMult: pos === 4 ? 0.95 : 1.04,
+      rewardMult: pos === 5 ? 1.1 : 1.0,
+      introBanner: ''
+    };
+  }
+  if (pos === 6) {
+    return {
+      chapter,
+      pos,
+      role: 'fun_obstacle',
+      badge: oddCh ? '趣味过障' : '障碍淘金',
+      badgeColorHex: '#38BDF8',
+      funMode: oddCh ? 'obstacle_slalom' : 'gold_vault_rush',
+      isVaultFinale: true,
+      mobMult: 0.76,
+      bossMult: 0.78,
+      rewardMult: oddCh ? 1.25 : 1.45,
+      introBanner: oddCh
+        ? '趣味过障关 · 绕路障躲电锯，冲终点狂轰黄金大宝箱!'
+        : '障碍淘金关 · 穿路障扫财迷，终点黄金大宝箱爆金!'
+    };
+  }
+  if (pos === 7) {
+    return {
+      chapter,
+      pos,
+      role: 'fun_gimmick',
+      badge: oddCh ? '激光机关' : '流星疾跑',
+      badgeColorHex: '#67E8F9',
+      funMode: oddCh ? 'laser_gauntlet' : 'meteor_dodge_frenzy',
+      isVaultFinale: false,
+      mobMult: 0.82,
+      bossMult: 0.84,
+      rewardMult: 1.2,
+      introBanner: oddCh
+        ? '激光机关关 · 看预警躲激光踩加速带，顺手收割银箱!'
+        : '流星疾跑关 · 极限身法躲流星电锯，踩加速带狂轰!'
+    };
+  }
+  if (pos <= 9) {
+    return {
+      chapter,
+      pos,
+      role: 'escalate',
+      badge: pos === 9 ? '战前蓄力' : '高压爬坡',
+      badgeColorHex: '#FB923C',
+      funMode: 'none',
+      isVaultFinale: false,
+      mobMult: pos === 8 ? 1.05 : 1.10,
+      bossMult: pos === 8 ? 1.06 : 1.10,
+      rewardMult: 1.1,
+      introBanner: ''
+    };
+  }
+  return {
+    chapter,
+    pos: 10,
+    role: 'chapter_wall',
+    badge: '第十关大坎',
+    badgeColorHex: '#FB7185',
+    funMode: 'none',
+    isVaultFinale: false,
+    mobMult: 1.04,
+    bossMult: 1.30,
+    rewardMult: 1.35,
+    introBanner: `第${chapter}章·第十关大坎！全力构筑超武击碎魔王防线!`
+  };
+}
 
 // Clean, Zero-Overlap 10-Frog Tactical Formation (46-48px horizontal, 36px vertical spacing!)
 const SQUAD_SLOTS: readonly { x: number; y: number }[] = [
@@ -495,16 +675,34 @@ export class CombatWorld {
   public runKills = 0;
   public trialHeroUsed: HeroId | null = null;
 
-  // In-Battle Milestone Supply Draft (fixed 2 clean milestones instead of spammy 16-XP popups!)
+  // In-Battle Milestone Supply Draft (18% early build pick -> 52% guaranteed 2-in-1 Super-Weapon Evo right at midpoint!)
   public runXp = 0;
   public runLevel = 1;
   public nextLevelXp = 100;
-  public readonly supplyMilestonePcts: readonly number[] = [0.28, 0.68];
+  public readonly supplyMilestonePcts: readonly number[] = [0.18, 0.52];
   public supplyMilestonesClaimed = 0;
   public pendingDraftChoices: RogueSkillId[] = [];
   public pickedSkillCount = 0;
   public readonly pickedSkills: Record<RogueSkillId, number> = createEmptyPickedSkills();
   public liveDps = 0;
+  public activeSuperEvos: ComboEvoId[] = [];
+  public superEvoBannerTimer = 0;
+  public superEvoBannerText = '';
+  public boostPadTimer = 0;
+  public perfectDodges = 0;
+  public bossSpeechText = '';
+  public bossSpeechTimer = 0;
+  private obstacleDirectorTimer = 0;
+  private obstacleWaveIdx = 0;
+  private funIntroShown = false;
+  private readonly superEvoTimers: Record<ComboEvoId, number> = {
+    blizzard: 0.4,
+    thunder_lance: 0.4,
+    bullet_storm: 0.4,
+    egg_cyclone: 0.4,
+    tape_silence: 0.5,
+    immortal_legion: 0.5
+  };
 
   // In-Battle Active Ultimate Skill State (0..100)
   public ultCharge = 15;
@@ -551,7 +749,21 @@ export class CombatWorld {
   public readonly bossProjectiles: BossProjSlot[] = [];
   public readonly enemyHazards: EnemyHazardSlot[] = [];
   public readonly ultEntities: UltFieldEntity[] = [];
+  public readonly obstacles: RoadObstacleSlot[] = [];
   public readonly chainScratch: { x: number; y: number }[] = [];
+
+  public readonly funVaultChest: FunVaultChestState = {
+    active: false,
+    x: ROAD_CENTER,
+    y: -60,
+    hp: 1000,
+    maxHp: 1000,
+    timer: 0,
+    maxTimer: 8.5,
+    bonusCoins: 0,
+    hitFlash: 0,
+    cracked: false
+  };
 
   public readonly boss: BossState = {
     active: false,
@@ -723,6 +935,24 @@ export class CombatWorld {
         timer: 0,
         maxTimer: 1.1,
         triggered: false
+      });
+    }
+    for (let i = 0; i < 24; i++) {
+      this.obstacles.push({
+        active: false,
+        id: 0,
+        kind: 'barricade',
+        x: ROAD_CENTER,
+        y: -40,
+        w: 136,
+        h: 28,
+        radius: 22,
+        vx: 0,
+        vy: 112,
+        rot: 0,
+        passed: false,
+        value: 0,
+        safeLane: 1
       });
     }
     for (let i = 0; i < 180; i++) {
@@ -905,6 +1135,22 @@ export class CombatWorld {
     this.orbitAngle = 0;
     this.orbitTickTimer = 0;
     this.vampKillCounter = 0;
+    this.activeSuperEvos = [];
+    this.superEvoBannerTimer = 0;
+    this.superEvoBannerText = '';
+    this.boostPadTimer = 0;
+    this.perfectDodges = 0;
+    this.bossSpeechText = '';
+    this.bossSpeechTimer = 0;
+    this.obstacleDirectorTimer = 1.25;
+    this.obstacleWaveIdx = 0;
+    this.funIntroShown = false;
+    this.superEvoTimers.blizzard = 0.4;
+    this.superEvoTimers.thunder_lance = 0.4;
+    this.superEvoTimers.bullet_storm = 0.4;
+    this.superEvoTimers.egg_cyclone = 0.4;
+    this.superEvoTimers.tape_silence = 0.5;
+    this.superEvoTimers.immortal_legion = 0.5;
 
     for (const b of this.bullets) b.active = false;
     this.activeBulletCount = 0;
@@ -916,6 +1162,15 @@ export class CombatWorld {
     for (const bp of this.bossProjectiles) bp.active = false;
     for (const eh of this.enemyHazards) eh.active = false;
     for (const ue of this.ultEntities) ue.active = false;
+    for (const ob of this.obstacles) {
+      if (ob.kind === 'barricade' || ob.kind === 'saw_blade') ob.active = false;
+    }
+    for (const ob of this.obstacles) ob.active = false;
+    this.funVaultChest.active = false;
+    this.funVaultChest.cracked = false;
+    this.funVaultChest.timer = 0;
+    this.funVaultChest.bonusCoins = 0;
+    this.funVaultChest.hitFlash = 0;
     this.boss.active = false;
     this.boss.hp = this.isBountyMode
       ? 999_999_999
@@ -949,6 +1204,9 @@ export class CombatWorld {
     for (const bp of this.bossProjectiles) bp.active = false;
     for (const eh of this.enemyHazards) eh.active = false;
     for (const ue of this.ultEntities) ue.active = false;
+    for (const ob of this.obstacles) {
+      if (ob.kind === 'barricade' || ob.kind === 'saw_blade') ob.active = false;
+    }
     for (const hz of this.hazards) {
       if (hz.kind === 'lava_geyser') hz.active = false;
     }
@@ -1298,12 +1556,22 @@ export class CombatWorld {
         this.events.push('SHIELD_GAINED', this.squadX, this.squadY, this.shieldCharges, true, 'angel');
         break;
     }
-    // Check 2-in-1 Super-Weapon Combo Evolution unlocks!
-    if (hasComboEvo(this.pickedSkills, 'egg_cyclone')) {
-      this.orbitBladeCount = 5;
-    }
-    if (hasComboEvo(this.pickedSkills, 'bullet_storm')) {
-      this.runRateMult += 0.2;
+    // Check 2-in-1 Super-Weapon Combo Evolution unlocks & trigger dramatic Awakening spectacle!
+    for (const cDef of COMBO_EVO_DEFS) {
+      if (hasComboEvo(this.pickedSkills, cDef.id) && !this.activeSuperEvos.includes(cDef.id)) {
+        this.activeSuperEvos.push(cDef.id);
+        this.superEvoBannerText = `超武觉醒！【${cDef.name}】形态质变！`;
+        this.superEvoBannerTimer = 2.6;
+        this.superEvoTimers[cDef.id] = 0.25; // fire its first spectacular attack almost immediately!
+        if (cDef.id === 'egg_cyclone') {
+          this.orbitBladeCount = 5;
+        }
+        if (cDef.id === 'bullet_storm') {
+          this.runRateMult += 0.2;
+        }
+        this.events.push('ULT_IMPACT', this.squadX, this.squadY - 40, 2, true, 'wukong', cDef.name);
+        this.events.push('GATE_UPGRADED', this.squadX, this.squadY - 52, 0, true, 'wukong', `超武觉醒:${cDef.name}`);
+      }
     }
     this.events.push('ROGUE_SKILL_PICKED', this.squadX, this.squadY, this.runLevel, true, 'basic', skillId);
   }
@@ -1666,6 +1934,16 @@ export class CombatWorld {
         met.dmg = totalMobPower * 0.55;
         met.bossDmg = totalBossPower * 0.34;
       }
+    }
+
+    if (this.boss.active && this.boss.hp > 0) {
+      const ultQuips = [
+        '停停停！笑得我腹肌抽筋了！',
+        '不讲武德！怎么还放表情包大招？！',
+        '住手！我快笑破防了！'
+      ];
+      this.bossSpeechText = ultQuips[(this.ultCastCount + this.stage.id) % ultQuips.length];
+      this.bossSpeechTimer = 2.2;
     }
 
     this.events.push(
@@ -2363,9 +2641,10 @@ export class CombatWorld {
         const x = Math.max(ROAD_LEFT + 22, Math.min(ROAD_RIGHT - 22, cx + xOffset));
         const effStg = this.stage.id >= 9000 ? this.save.unlockedStage : this.stage.id;
         const ch = Math.max(1, Math.min(10, Math.ceil(effStg / 10)));
-        // v5.6.0 Reinforced Minion Curve (paired with ~1.85x denser waves & Anti-Dead-Air Director -> ~2.3x total road pressure, 100% fair & clearable!)
+        const cycleMobMult = this.stage.id < 9000 ? getStageCycleMeta(this.stage.id).mobMult : 1.0;
+        // v5.7 Reinforced Minion Curve modulated by 10-stage chapter cycle (easier Pos 1-3, lighter fun Pos 6-7, tough Pos 10 Wall!)
         const mobTankBoost =
-          this.stage.id >= 9000
+          (this.stage.id >= 9000
             ? 1.2 + (ch - 1) * 0.07
             : effStg === 1
               ? 0.72
@@ -2381,7 +2660,7 @@ export class CombatWorld {
                         ? 2.82 + (effStg - 50) * 0.006
                         : effStg <= 200
                           ? 3.24 - (effStg - 120) * 0.006
-                          : 2.76 - (effStg - 200) * 0.0055;
+                          : 2.76 - (effStg - 200) * 0.0055) * cycleMobMult;
         const hp = Math.max(1, Math.round(exactHp * this.tuners.monsterHpMult * mobTankBoost));
         const baseDrop = Math.max(1, Math.round(spec.coins * 0.45 * stageCoinUnit * coinScale));
         const rawCoinDrop =
@@ -2581,10 +2860,13 @@ export class CombatWorld {
    * dispatching chapter-appropriate reinforcement skirmishes with 0.45x coins so combat stays dense without inflating economy.
    */
   private updateAntiDeadAirDirector(dt: number): void {
+    const cycleMeta = getStageCycleMeta(this.stage.id);
     if (
       this.isBountyMode ||
       this.stage.id >= 9000 ||
+      cycleMeta.funMode !== 'none' ||
       this.boss.active ||
+      this.funVaultChest.active ||
       this.bossSpawnTime > 0 ||
       this.time < 1.2 ||
       this.time > this.stage.duration - 2.0
@@ -2655,6 +2937,407 @@ export class CombatWorld {
     for (let i = 0; i < Math.max(2, countPerLane - 1); i++) {
       const spreadB = ((i % 3) - 1) * 26;
       this.spawnMonster(pickB, laneB, baseHpB, spreadB, -38 - i * 26, 0.45);
+    }
+  }
+
+  private allocObstacle(): RoadObstacleSlot | null {
+    for (let i = 0; i < this.obstacles.length; i++) {
+      if (!this.obstacles[i].active) return this.obstacles[i];
+    }
+    return null;
+  }
+
+  private spawnRoadObstacle(
+    kind: RoadObstacleSlot['kind'],
+    x: number,
+    y: number,
+    w: number,
+    h: number,
+    radius: number,
+    vx: number,
+    vy: number,
+    value: number,
+    safeLane: 0 | 1 | 2
+  ): void {
+    const ob = this.allocObstacle();
+    if (!ob) return;
+    ob.active = true;
+    ob.id = this.nextEntityId++;
+    ob.kind = kind;
+    ob.x = x;
+    ob.y = y;
+    ob.w = w;
+    ob.h = h;
+    ob.radius = radius;
+    ob.vx = vx;
+    ob.vy = vy;
+    ob.rot = 0;
+    ob.passed = false;
+    ob.value = value;
+    ob.safeLane = safeLane;
+  }
+
+  /**
+   * Pos 6 & Pos 7 Fun Obstacle / Trap Gimmick Stage Director!
+   * Dispatches curated slalom barricades, sweeping saw blades, coin ribbons, boost pads,
+   * and rhythmic laser/meteor corridors so every 10-stage chapter has 2 genuinely distinct arcade stages!
+   */
+  private updateFunStageDirector(dt: number): void {
+    const meta = getStageCycleMeta(this.stage.id);
+    if (this.isBountyMode || this.stage.id >= 9000) return;
+
+    // One-time banner on Pos 6, Pos 7, or Pos 10 Wall at t >= 0.35s!
+    if (!this.funIntroShown && meta.introBanner && this.time >= 0.35) {
+      this.funIntroShown = true;
+      this.midEventBannerText = meta.introBanner;
+      this.midEventBannerTimer = 2.8;
+    }
+
+    if (meta.funMode === 'none' || this.boss.active || this.funVaultChest.active || this.bossSpawnTime > 0) {
+      return;
+    }
+    if (this.time < 1.1 || this.time > this.stage.duration - 2.3) return;
+
+    this.obstacleDirectorTimer -= dt;
+    if (this.obstacleDirectorTimer > 0) return;
+    this.obstacleWaveIdx++;
+
+    const coinUnit = Math.max(3, Math.round(this.getStageCoinUnit() * 1.45));
+    const idx = this.obstacleWaveIdx;
+    const mode = meta.funMode;
+
+    if (mode === 'obstacle_slalom' || mode === 'gold_vault_rush') {
+      this.obstacleDirectorTimer = mode === 'gold_vault_rush' ? 2.15 : 2.3;
+      const pattern = idx % 3;
+      // Alternating Left-Block / Right-Block / Center-Block steel barricades with juicy safe-lane coin ribbons!
+      if (pattern === 0) {
+        this.spawnRoadObstacle('barricade', ROAD_LEFT + 78, -42, 138, 28, 22, 0, 118, coinUnit * 2, 1);
+        for (let c = 0; c < 4; c++) {
+          this.spawnRoadObstacle('coin_orb', ROAD_RIGHT - 74, -20 - c * 34, 24, 24, 15, 0, 118, coinUnit, 1);
+        }
+      } else if (pattern === 1) {
+        this.spawnRoadObstacle('barricade', ROAD_RIGHT - 78, -42, 138, 28, 22, 0, 118, coinUnit * 2, 0);
+        for (let c = 0; c < 4; c++) {
+          this.spawnRoadObstacle('coin_orb', ROAD_LEFT + 74, -20 - c * 34, 24, 24, 15, 0, 118, coinUnit, 0);
+        }
+      } else {
+        this.spawnRoadObstacle('barricade', ROAD_CENTER, -42, 136, 28, 22, 0, 118, coinUnit * 2, 2);
+        const sideX = idx % 2 === 0 ? ROAD_LEFT + 54 : ROAD_RIGHT - 54;
+        this.spawnRoadObstacle('boost_pad', sideX, -42, 56, 44, 26, 0, 118, coinUnit * 2, 2);
+      }
+
+      if (mode === 'obstacle_slalom' && idx % 2 === 0) {
+        // Sweeping horizontal crimson saw blade!
+        const startLeft = idx % 4 === 0;
+        this.spawnRoadObstacle(
+          'saw_blade',
+          startLeft ? ROAD_LEFT + 44 : ROAD_RIGHT - 44,
+          -112,
+          44,
+          44,
+          21,
+          startLeft ? 128 : -128,
+          104,
+          coinUnit * 2,
+          2
+        );
+      } else if (mode === 'gold_vault_rush' && idx % 2 === 1) {
+        // Golden thief caravan darting down the safe lane!
+        const baseHp = Math.max(24, Math.round(ConfigRegistry.bundle.monsters.golden_thief.baseHp * this.stage.hpScale * 0.72));
+        const ln = (pattern === 0 ? 1 : 0) as 0 | 1;
+        this.spawnMonster('golden_thief', ln, baseHp, 0, -56, 1.35);
+      }
+    } else if (mode === 'laser_gauntlet') {
+      this.obstacleDirectorTimer = 2.45;
+      const laneIdx = idx % 2;
+      const dangerX = this.laneCenterX(laneIdx as 0 | 1);
+      const safeX = this.laneCenterX((1 - laneIdx) as 0 | 1);
+      // Telegraphed vertical laser corridor on one lane + safe-lane boost pad & coins on the other!
+      this.spawnEnemyHazard('laser_col', dangerX, 0, 82, 0, 1, 1.15, 0.55);
+      if (idx % 2 === 0) {
+        this.spawnRoadObstacle('boost_pad', safeX, -42, 56, 44, 26, 0, 116, coinUnit * 2, (1 - laneIdx) as 0 | 1);
+      } else {
+        for (let c = 0; c < 3; c++) {
+          this.spawnRoadObstacle('coin_orb', safeX, -24 - c * 36, 24, 24, 15, 0, 116, coinUnit, (1 - laneIdx) as 0 | 1);
+        }
+      }
+      if (idx % 3 === 0) {
+        this.spawnRoadObstacle('barricade', dangerX, -58, 128, 26, 22, 0, 114, coinUnit * 2, (1 - laneIdx) as 0 | 1);
+      }
+    } else if (mode === 'meteor_dodge_frenzy') {
+      this.obstacleDirectorTimer = 2.35;
+      // Dual telegraphed meteor warning zones leaving crisp dodge lanes + sweeping saw & coins!
+      const offset = ((idx % 3) - 1) * 76;
+      const mx1 = Math.max(ROAD_LEFT + 54, Math.min(ROAD_RIGHT - 54, ROAD_CENTER + offset));
+      const mx2 = mx1 > ROAD_CENTER ? ROAD_LEFT + 68 : ROAD_RIGHT - 68;
+      this.spawnEnemyHazard('meteor_ring', mx1, Math.max(460, Math.min(700, this.squadY - 30)), 0, 52, 1, 1.05, 0.3);
+      if (idx % 2 === 0) {
+        this.spawnRoadObstacle('saw_blade', mx2, -48, 44, 44, 21, mx2 < ROAD_CENTER ? 124 : -124, 108, coinUnit * 2, 2);
+      } else {
+        const safeOrbX = Math.abs(mx1 - ROAD_CENTER) < 40 ? ROAD_LEFT + 64 : ROAD_CENTER;
+        this.spawnRoadObstacle('boost_pad', safeOrbX, -44, 56, 44, 26, 0, 118, coinUnit * 2, 2);
+        for (let c = 0; c < 3; c++) {
+          this.spawnRoadObstacle('coin_orb', safeOrbX, -92 - c * 32, 24, 24, 15, 0, 118, coinUnit, 2);
+        }
+      }
+    }
+  }
+
+  private updateRoadObstacles(dt: number): void {
+    for (let i = 0; i < this.obstacles.length; i++) {
+      const ob = this.obstacles[i];
+      if (!ob.active) continue;
+      ob.y += ob.vy * dt;
+      ob.x += ob.vx * dt;
+      if (ob.kind === 'saw_blade') {
+        ob.rot += dt * 11.5;
+        if (ob.x < ROAD_LEFT + ob.radius + 6) {
+          ob.x = ROAD_LEFT + ob.radius + 6;
+          ob.vx = Math.abs(ob.vx);
+        } else if (ob.x > ROAD_RIGHT - ob.radius - 6) {
+          ob.x = ROAD_RIGHT - ob.radius - 6;
+          ob.vx = -Math.abs(ob.vx);
+        }
+      }
+
+      if (ob.y > PLAYFIELD_H + 64) {
+        ob.active = false;
+        continue;
+      }
+
+      // Check squad pickups / collisions
+      if (ob.kind === 'coin_orb') {
+        const dx = this.squadX - ob.x;
+        const dy = this.squadY - ob.y;
+        const hitR = ob.radius + 36;
+        if (dx * dx + dy * dy <= hitR * hitR) {
+          ob.active = false;
+          const gain = Math.max(2, Math.round(ob.value * this.lineupSynergy.coinMult));
+          this.runCoins += gain;
+          this.addUltCharge(3.0, true);
+          this.events.push('COIN_PICKUP', ob.x, ob.y, gain, false, 'caishen');
+        }
+        continue;
+      }
+
+      if (ob.kind === 'boost_pad') {
+        if (Math.abs(this.squadX - ob.x) <= ob.w * 0.5 + 28 && Math.abs(this.squadY - ob.y) <= ob.h * 0.5 + 26) {
+          ob.active = false;
+          this.boostPadTimer = Math.max(this.boostPadTimer, 2.8);
+          this.runCoins += Math.max(3, ob.value);
+          this.addUltCharge(8, true);
+          this.events.push('GATE_UPGRADED', ob.x, ob.y, 0, true, 'dj', '过障加速 · 射速+35%!');
+        }
+        continue;
+      }
+
+      // Lethal obstacle hit check (barricade / saw_blade) -> Option A: shield first, else -1 frog + shatter + 0.9s invuln!
+      const hitObstacle =
+        ob.kind === 'barricade'
+          ? Math.abs(this.squadX - ob.x) <= ob.w * 0.5 + 16 && Math.abs(this.squadY - ob.y) <= ob.h * 0.5 + 18
+          : (this.squadX - ob.x) * (this.squadX - ob.x) + (this.squadY - ob.y) * (this.squadY - ob.y) <=
+            (ob.radius + 18) * (ob.radius + 18);
+
+      if (hitObstacle) {
+        ob.active = false;
+        this.events.push('EXPLOSION', ob.x, ob.y, 44, false, 'basic');
+        this.damageSquad(ob.x, ob.y, 1);
+        this.invulnTimer = Math.max(this.invulnTimer, 0.9);
+        continue;
+      }
+
+      // Clean Perfect Dodge reward when barricade scrolls cleanly past squad!
+      if (!ob.passed && ob.kind === 'barricade' && ob.y > this.squadY + 34) {
+        ob.passed = true;
+        this.perfectDodges++;
+        const bonus = Math.max(4, Math.round(ob.value * this.lineupSynergy.coinMult));
+        this.runCoins += bonus;
+        this.addUltCharge(4.5, true);
+        this.events.push('COIN_PICKUP', this.squadX, this.squadY - 26, bonus, true, 'angel', '完美过障!');
+      }
+    }
+  }
+
+  /**
+   * Pos 6 Finale: Giant Golden Vault Chest Smash (Option A)!
+   * Zero lethal attacks — 8.5s pure jackpot pinata where smashing HP showers massive coin bursts and finishes with Victory!
+   */
+  private updateFunVaultChest(dt: number): void {
+    const vc = this.funVaultChest;
+    if (!vc.active) return;
+    if (vc.hitFlash > 0) vc.hitFlash = Math.max(0, vc.hitFlash - dt);
+    if (vc.y < 185) {
+      vc.y = Math.min(185, vc.y + 190 * dt);
+    }
+    vc.timer = Math.max(0, vc.timer - dt);
+    if (vc.hp <= 0 || vc.timer <= 0) {
+      const dmgRatio = Math.max(0.25, Math.min(1, 1 - vc.hp / Math.max(1, vc.maxHp)));
+      const payout = Math.max(25, Math.round(this.stage.clearBonus * (0.45 + 0.75 * dmgRatio)));
+      vc.bonusCoins += payout;
+      this.runCoins += payout;
+      vc.active = false;
+      vc.cracked = true;
+      this.events.push('ULT_IMPACT', vc.x, vc.y, 3, true, 'caishen', '黄金大宝箱爆裂!');
+      this.events.push('COIN_PICKUP', vc.x, vc.y, payout, true, 'caishen');
+      this.events.push('GATE_UPGRADED', vc.x, vc.y - 24, payout, true, 'caishen', `宝箱大爆金 +${payout}币!`);
+      this.bossVictoryDelayTimer = 0.75;
+    }
+  }
+
+  /**
+   * 6 Spectacular Physical Super-Weapon Evolutions (benchmark: 向僵尸开炮 / 弹壳特攻队)!
+   * Every synthesized 2-in-1 Combo Evo actively transforms battlefield visuals & output!
+   */
+  private updateSuperWeaponEvos(dt: number): void {
+    if (this.activeSuperEvos.length === 0) return;
+    const baseAtk = this.getMetaBaseDamage() * this.getInRunDmgMult(true) * this.tuners.playerDmgMult;
+    const hasTargets = this.boss.active || this.funVaultChest.active || this.monsters.some((m) => m.active && m.hp > 0);
+    if (!hasTargets) return;
+
+    for (let i = 0; i < this.activeSuperEvos.length; i++) {
+      const evoId = this.activeSuperEvos[i];
+      this.superEvoTimers[evoId] -= dt;
+      if (this.superEvoTimers[evoId] > 0) continue;
+
+      if (evoId === 'blizzard') {
+        this.superEvoTimers.blizzard = 3.0;
+        const burstDmg = baseAtk * 2.1;
+        this.events.push('FROST_RING', ROAD_CENTER, 320, 140, true, 'astro');
+        const mobs = this.monsters.filter((m) => m.active && m.hp > 0 && m.y > 20).sort((a, b) => b.y - a.y);
+        for (let k = 0; k < 3; k++) {
+          const ic = this.allocUltEntity();
+          if (!ic) break;
+          ic.kind = 'icicle_drop';
+          if (this.boss.active && k === 0) {
+            ic.targetBoss = true;
+            ic.targetX = this.boss.x;
+            ic.targetY = this.boss.y;
+          } else if (mobs.length > 0) {
+            const tm = mobs[k % mobs.length];
+            ic.targetBoss = false;
+            ic.targetX = tm.x;
+            ic.targetY = tm.y;
+          } else {
+            ic.targetBoss = false;
+            ic.targetX = ROAD_LEFT + 70 + k * 105;
+            ic.targetY = 260;
+          }
+          ic.x = ic.targetX;
+          ic.y = ic.targetY - 220;
+          ic.vy = 620;
+          ic.radius = 64;
+          ic.maxRadius = 64;
+          ic.timer = 0.24;
+          ic.maxTimer = 0.24;
+          ic.delay = k * 0.1;
+          ic.dmg = burstDmg;
+          ic.bossDmg = burstDmg * 0.85;
+        }
+      } else if (evoId === 'thunder_lance') {
+        this.superEvoTimers.thunder_lance = 2.4;
+        const boltDmg = baseAtk * 2.45;
+        const targets = this.monsters.filter((m) => m.active && m.hp > 0 && m.y > 10).sort((a, b) => b.hp - a.hp);
+        let prevX = this.squadX;
+        let prevY = this.squadY - 28;
+        if (this.boss.active && this.boss.hp > 0) {
+          this.events.push('CHAIN_ARC', prevX, prevY, 0, true, 'wizard', '', this.boss.x, this.boss.y);
+          this.applyBossDamage(boltDmg * 1.15);
+          this.events.push('ENTITY_DAMAGED', this.boss.x, this.boss.y, Math.round(boltDmg * 1.15), true, 'wizard');
+          prevX = this.boss.x;
+          prevY = this.boss.y;
+        }
+        const maxChain = Math.min(5, targets.length);
+        for (let k = 0; k < maxChain; k++) {
+          const tm = targets[k];
+          this.events.push('CHAIN_ARC', prevX, prevY, 0, true, 'wizard', '', tm.x, tm.y);
+          this.applyBulletHitEffects(tm, boltDmg, true, 'wizard', true);
+          prevX = tm.x;
+          prevY = tm.y;
+        }
+      } else if (evoId === 'bullet_storm') {
+        this.superEvoTimers.bullet_storm = 2.6;
+        const orbDmg = baseAtk * 1.25;
+        for (let k = 0; k < 6; k++) {
+          const b = this.allocBullet();
+          if (!b) break;
+          const ang = -0.58 + (k / 5) * 1.16;
+          b.kind = 'neko_astro';
+          b.isSpread = false;
+          b.x = this.squadX + (k - 2.5) * 12;
+          b.y = this.squadY - 22;
+          b.vx = Math.sin(ang) * 620;
+          b.vy = -Math.cos(ang) * 620;
+          b.dmg = orbDmg;
+          b.gateEnergy = orbDmg * 0.4;
+          b.pierce = 1;
+          b.bouncesLeft = 4;
+          b.isCrit = true;
+          b.radius = 8;
+        }
+      } else if (evoId === 'egg_cyclone') {
+        this.superEvoTimers.egg_cyclone = 2.8;
+        const ringDmg = baseAtk * 1.85;
+        this.events.push('AOE_RING', this.squadX, this.squadY, 138, true, 'basic');
+        for (const m of this.monsters) {
+          if (!m.active || m.hp <= 0) continue;
+          const dx = m.x - this.squadX;
+          const dy = m.y - this.squadY;
+          if (dx * dx + dy * dy <= 165 * 165) {
+            m.laughTimer = Math.max(m.laughTimer, 2.2);
+            this.applyBulletHitEffects(m, ringDmg, false, 'basic', true);
+          }
+        }
+      } else if (evoId === 'tape_silence') {
+        this.superEvoTimers.tape_silence = 4.8;
+        const slamDmg = baseAtk * 2.6;
+        let tx = ROAD_CENTER;
+        let ty = 260;
+        if (this.boss.active && this.boss.hp > 0) {
+          tx = this.boss.x;
+          ty = this.boss.y;
+          this.bossSilenceTimer = Math.max(this.bossSilenceTimer, 1.8);
+          this.applyBossDamage(slamDmg);
+          this.events.push('ENTITY_DAMAGED', tx, ty, Math.round(slamDmg), true, 'agent');
+        } else {
+          const front = this.monsters.filter((m) => m.active && m.hp > 0).sort((a, b) => b.y - a.y)[0];
+          if (front) {
+            tx = front.x;
+            ty = front.y;
+          }
+        }
+        this.events.push('AOE_RING', tx, ty, 110, true, 'agent');
+        for (const m of this.monsters) {
+          if (!m.active || m.hp <= 0) continue;
+          const dx = m.x - tx;
+          const dy = m.y - ty;
+          if (dx * dx + dy * dy <= 110 * 110) {
+            this.applyBulletHitEffects(m, slamDmg * 0.9, true, 'agent', true);
+          }
+        }
+      } else if (evoId === 'immortal_legion') {
+        this.superEvoTimers.immortal_legion = 3.4;
+        const burnDps = baseAtk * 1.45;
+        const target = this.boss.active && this.boss.hp > 0
+          ? { x: this.boss.x, y: this.boss.y }
+          : this.monsters.filter((m) => m.active && m.hp > 0 && m.y > 40).sort((a, b) => b.y - a.y)[0] ?? {
+              x: ROAD_CENTER,
+              y: 280
+            };
+        for (const cz of this.chiliZones) {
+          if (!cz.active) {
+            cz.active = true;
+            cz.x = target.x;
+            cz.y = target.y;
+            cz.radius = 66;
+            cz.timer = 2.6;
+            cz.maxTimer = 2.6;
+            cz.dps = burnDps;
+            cz.tickAcc = 0;
+            break;
+          }
+        }
+        this.events.push('EXPLOSION', target.x, target.y, 68, true, 'chef');
+      }
     }
   }
 
@@ -2783,11 +3466,33 @@ export class CombatWorld {
       this.events.push('GATE_UPGRADED', ROAD_CENTER, 160, 0, true, 'angel', this.midEventBannerText);
     }
 
+    const cycleMeta = getStageCycleMeta(this.stage.id);
     const shouldSpawnBoss = this.isBountyMode
       ? !this.boss.active && this.bossSpawnTime === 0 && this.time >= 0.8
-      : !this.boss.active && this.bossSpawnTime === 0 && this.time >= this.stage.duration;
+      : !this.boss.active && !this.funVaultChest.active && this.bossSpawnTime === 0 && this.time >= this.stage.duration;
 
-    if (shouldSpawnBoss) {
+    if (shouldSpawnBoss && cycleMeta.isVaultFinale && !this.isBountyMode) {
+      // Pos 6 Fun Obstacle Finale (Option A): Giant Golden Vault Chest Pinata instead of regular Boss!
+      this.bossSpawnTime = this.time;
+      const vc = this.funVaultChest;
+      const chestHp = Math.max(550, Math.round(this.stage.bossHp * 0.72 * this.tuners.bossHpMult));
+      vc.active = true;
+      vc.x = ROAD_CENTER;
+      vc.y = -60;
+      vc.hp = chestHp;
+      vc.maxHp = chestHp;
+      vc.timer = 8.5;
+      vc.maxTimer = 8.5;
+      vc.bonusCoins = 0;
+      vc.hitFlash = 0;
+      vc.cracked = false;
+      for (const ob of this.obstacles) {
+        if (ob.kind === 'barricade' || ob.kind === 'saw_blade') ob.active = false;
+      }
+      this.midEventBannerText = '终点黄金大宝箱降临！8.5秒全火力狂轰爆金！';
+      this.midEventBannerTimer = 2.6;
+      this.events.push('GATE_UPGRADED', ROAD_CENTER, 175, 0, true, 'caishen', '终点黄金大宝箱！狂轰爆金！');
+    } else if (shouldSpawnBoss) {
       this.bossSpawnTime = this.time;
       this.bossEntryDps = this.estimateSingleTargetDps();
       const bCfg = ConfigRegistry.bundle.bosses[this.stage.bossId];
@@ -2798,8 +3503,6 @@ export class CombatWorld {
             Math.min(30, Math.ceil((this.stage.id >= 9000 ? this.save.unlockedStage : this.stage.id) / 10))
           );
       const isDark = bCfg.bossTier === 'dark_hero';
-      // v5.4.0 Commercial 5-Zone Boss Curve (Benchmark: Survivor.io / BangBang / Last War):
-      // S1 juicy ~7-9s hook (Average win >= 80%) -> S2-S10 tactical ramp -> S11-S300 monotonic effective HP (15-28s multi-phase Boss duels, 300/300 clearable!)
       const sId = this.stage.id;
       const baseBossBoost =
         sId === 1
@@ -2817,10 +3520,28 @@ export class CombatWorld {
                     : sId <= 200
                       ? 4.25 - (sId - 100) * 0.010
                       : 3.25 - (sId - 200) * 0.010;
-      const bossTankBoost = this.isBountyMode ? 1.0 : baseBossBoost * (isDark && sId >= 5 ? 1.14 : 1.0);
+      const cycleBossMult = this.isBountyMode || sId >= 9000 ? 1.0 : cycleMeta.bossMult;
+      const bossTankBoost = this.isBountyMode ? 1.0 : baseBossBoost * cycleBossMult * (isDark && sId >= 5 ? 1.14 : 1.0);
       const hp = this.isBountyMode
         ? 999_999_999
         : Math.max(100, Math.round(this.stage.bossHp * this.tuners.bossHpMult * bossTankBoost));
+      // Lightweight zero-interruption 《奶蛙学》 Boss taunt bubble!
+      if (!this.isBountyMode) {
+        const wallQuips = [
+          '就这战力也敢闯第十关大坎？',
+          '十关守门员在此！合完装备再来！',
+          '想进下一章？先过我这一关！'
+        ];
+        const normalQuips = [
+          '黄桃罐头归我了，奶蛙速退！',
+          '别躲了，正面吃我一记大招！',
+          '今天必须把你们全打成表情包！',
+          '听说你们刚合了超武？我不信！'
+        ];
+        const arr = cycleMeta.role === 'chapter_wall' ? wallQuips : normalQuips;
+        this.bossSpeechText = arr[(sId + chapter) % arr.length];
+        this.bossSpeechTimer = 2.6;
+      }
       const baseWeave = bCfg.bossTier === 'dark_hero' ? 96 : 82;
       const stageBoost = Math.min(26, Math.floor((this.isBountyMode ? this.save.unlockedStage : this.stage.id) * 0.22));
       const weaveSpd = Math.min(126, baseWeave + stageBoost);
@@ -3528,6 +4249,15 @@ export class CombatWorld {
     if (this.midEventBannerTimer > 0) {
       this.midEventBannerTimer = Math.max(0, this.midEventBannerTimer - dt);
     }
+    if (this.superEvoBannerTimer > 0) {
+      this.superEvoBannerTimer = Math.max(0, this.superEvoBannerTimer - dt);
+    }
+    if (this.boostPadTimer > 0) {
+      this.boostPadTimer = Math.max(0, this.boostPadTimer - dt);
+    }
+    if (this.bossSpeechTimer > 0) {
+      this.bossSpeechTimer = Math.max(0, this.bossSpeechTimer - dt);
+    }
     const hasTapeSeal = (this.pickedSkills.tape_seal || 0) > 0 || hasComboEvo(this.pickedSkills, 'tape_silence');
     if (this.tapeSilenceCooldown > 0) {
       this.tapeSilenceCooldown = Math.max(0, this.tapeSilenceCooldown - dt);
@@ -3544,9 +4274,9 @@ export class CombatWorld {
       this.orbitTickTimer -= dt;
       if (this.orbitTickTimer <= 0) {
         this.orbitTickTimer = 0.22;
-        const orbRad = 78;
-        const orbDmg = this.getMetaBaseDamage() * this.getInRunDmgMult(true) * 1.45 * this.tuners.playerDmgMult;
         const isCyclone = hasComboEvo(this.pickedSkills, 'egg_cyclone');
+        const orbRad = isCyclone ? 96 : 78;
+        const orbDmg = this.getMetaBaseDamage() * this.getInRunDmgMult(true) * (isCyclone ? 1.75 : 1.45) * this.tuners.playerDmgMult;
         for (let k = 0; k < this.orbitBladeCount; k++) {
           const ang = this.orbitAngle + (k / this.orbitBladeCount) * Math.PI * 2;
           const ox = this.squadX + Math.cos(ang) * orbRad;
@@ -3628,7 +4358,11 @@ export class CombatWorld {
     this.squadY += (this.targetY - this.squadY) * follow;
 
     this.spawnTimelineEvents();
+    this.updateFunStageDirector(dt);
     this.updateAntiDeadAirDirector(dt);
+    this.updateRoadObstacles(dt);
+    this.updateFunVaultChest(dt);
+    this.updateSuperWeaponEvos(dt);
 
     // Fixed 2-Milestone Supply Draft (35% & 75% stage progress; 14s & 28s in Bounty):
     // Zero early-game spam, zero back-to-back popups, and never interrupts an active Boss fight!
@@ -3654,11 +4388,12 @@ export class CombatWorld {
     const baseDmg = this.getMetaBaseDamage();
     const overloadMult = calcOverloadDamageMult(this.totalFrogCount, this.frogs.length);
     const overdriveRate = this.overdriveTimer > 0 ? 1.45 : 1.0;
+    const boostPadRate = this.boostPadTimer > 0 ? 1.35 : 1.0;
     const djAuraRate = this.hasHeroInSquad('dj') ? 1.08 : 1.0;
     const effRateMult = this.softCapMult(this.runRateMult);
     const globalRate = Math.max(
       0.1,
-      getMetaFireRateMult(this.save) * this.lineupSynergy.rateMult * effRateMult * overdriveRate * djAuraRate
+      getMetaFireRateMult(this.save) * this.lineupSynergy.rateMult * effRateMult * overdriveRate * boostPadRate * djAuraRate
     );
 
     for (const frog of this.frogs) {
@@ -3860,6 +4595,45 @@ export class CombatWorld {
       if (consumed) {
         this.freeBullet(b);
         continue;
+      }
+
+      // Solid steel barricades on Pos 6/7 Fun Stages block bullets with metallic sparks (forcing real 2D dodging!)
+      for (let oi = 0; oi < this.obstacles.length; oi++) {
+        const ob = this.obstacles[oi];
+        if (!ob.active || ob.kind !== 'barricade') continue;
+        if (Math.abs(b.x - ob.x) <= ob.w * 0.5 + b.radius && Math.abs(b.y - ob.y) <= ob.h * 0.5 + b.radius) {
+          consumed = true;
+          break;
+        }
+      }
+      if (consumed) {
+        this.freeBullet(b);
+        continue;
+      }
+
+      // Pos 6 Finale: Giant Golden Vault Chest Smash target!
+      if (this.funVaultChest.active && this.funVaultChest.hp > 0) {
+        const vc = this.funVaultChest;
+        const vRad = 52 + b.radius;
+        const dx = b.x - vc.x;
+        const dy = b.y - vc.y;
+        if (dx * dx + dy * dy <= vRad * vRad) {
+          const prevPct = Math.floor((vc.hp / Math.max(1, vc.maxHp)) * 10);
+          const dealt = Math.max(1, b.dmg * this.getEffectiveBossDmgMult());
+          this.recordLiveDamage(Math.min(vc.hp, dealt));
+          vc.hp = Math.max(0, vc.hp - dealt);
+          vc.hitFlash = 0.08;
+          this.events.push('ENTITY_DAMAGED', vc.x + (this.rng.nextFloat() - 0.5) * 40, vc.y, Math.round(dealt), b.isCrit, b.kind);
+          const nextPct = Math.floor((vc.hp / Math.max(1, vc.maxHp)) * 10);
+          if (nextPct < prevPct) {
+            const coinPop = Math.max(5, Math.round(this.getStageCoinUnit() * 1.8));
+            vc.bonusCoins += coinPop;
+            this.runCoins += coinPop;
+            this.events.push('COIN_PICKUP', vc.x + (this.rng.nextFloat() - 0.5) * 36, vc.y + 12, coinPop, false, 'caishen');
+          }
+          this.freeBullet(b);
+          continue;
+        }
       }
 
       // Barrels (with per-bullet hit de-duplication so piercing shots never multi-hit one barrel!)
@@ -4378,6 +5152,9 @@ export class CombatWorld {
         for (const bp of this.bossProjectiles) bp.active = false;
         for (const eh of this.enemyHazards) eh.active = false;
     for (const ue of this.ultEntities) ue.active = false;
+    for (const ob of this.obstacles) {
+      if (ob.kind === 'barricade' || ob.kind === 'saw_blade') ob.active = false;
+    }
         for (const m of this.monsters) {
           if (m.active) {
             m.active = false;

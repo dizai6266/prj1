@@ -310,6 +310,8 @@ export interface SaveSnapshot {
   codexKills: Record<string, number>;
   /** v5.5: Claimed Villain Codex entry keys (each grants coins + permanent +0.5% Global ATK!) */
   claimedCodexEntries: string[];
+  /** v5.7: Claimed per-chapter 3-tier progress chests (`ch<chapter>_3|7|10`) */
+  claimedChapterChests: string[];
 }
 
 export const FLYER_CUMULATIVE_TIERS = [10, 30, 60, 100] as const;
@@ -583,7 +585,8 @@ export function createInitialSave(): SaveSnapshot {
     claimedFlyer100Reward: false,
     claimedMilestones: [],
     codexKills: {},
-    claimedCodexEntries: []
+    claimedCodexEntries: [],
+    claimedChapterChests: []
   };
 }
 
@@ -806,6 +809,9 @@ export function migrateSaveWithReport(raw: unknown, nowMs = 0): SaveMigrationRep
   const claimedCodexEntries = Array.isArray(srcRaw.claimedCodexEntries)
     ? Array.from(new Set(srcRaw.claimedCodexEntries.filter((k): k is string => typeof k === 'string' && k.length > 0)))
     : [];
+  const claimedChapterChests = Array.isArray(srcRaw.claimedChapterChests)
+    ? Array.from(new Set(srcRaw.claimedChapterChests.filter((k): k is string => typeof k === 'string' && k.length > 0)))
+    : [];
 
   // 5. Add refundedCoins directly to save.coins
   const merged: SaveSnapshot = {
@@ -860,7 +866,8 @@ export function migrateSaveWithReport(raw: unknown, nowMs = 0): SaveMigrationRep
     claimedFlyer100Reward,
     claimedMilestones,
     codexKills,
-    claimedCodexEntries
+    claimedCodexEntries,
+    claimedChapterChests
   };
 
   if (!isUltimateMemeUnlocked(merged, merged.selectedUltimate)) {
@@ -2005,4 +2012,179 @@ export function claimAllVillainCodexEntries(save: SaveSnapshot): { count: number
     }
   }
   return { count, coins };
+}
+
+// ============================================================================
+// Per-Chapter 3-Tier Progress Chests (3 / 7 / 10 cleared per 10-stage cycle)
+// & Next-Goal Short-Term Hook Banner Engine (1-2 stage motivation carrots!)
+// ============================================================================
+
+export const CHAPTER_CHEST_TIERS = [3, 7, 10] as const;
+export type ChapterChestTier = (typeof CHAPTER_CHEST_TIERS)[number];
+
+export function getChapterChestKey(chapter: number, tier: ChapterChestTier): string {
+  return `ch${Math.max(1, Math.floor(chapter))}_${tier}`;
+}
+
+export function getChapterClearedCount(save: Readonly<SaveSnapshot>, chapter: number): number {
+  const ch = Math.max(1, Math.min(30, Math.floor(chapter)));
+  const start = (ch - 1) * 10 + 1;
+  let cleared = 0;
+  for (let s = start; s < start + 10; s++) {
+    if (save.clearedStages?.[s] || save.unlockedStage > s) cleared++;
+  }
+  return cleared;
+}
+
+export function getChapterChestReward(
+  chapter: number,
+  tier: ChapterChestTier
+): { coins: number; crates: number; label: string } {
+  const ch = Math.max(1, Math.min(30, Math.floor(chapter)));
+  const midStageId = Math.min(300, (ch - 1) * 10 + 5);
+  const stg = ConfigRegistry.getStage(midStageId);
+  const base = Math.max(45, stg.clearBonus);
+  if (tier === 3) {
+    return { coins: Math.round(base * 1.6), crates: 1, label: '铜箱' };
+  }
+  if (tier === 7) {
+    return { coins: Math.round(base * 2.4), crates: 2, label: '银箱' };
+  }
+  return { coins: Math.round(base * 4.0), crates: 3, label: '金箱' };
+}
+
+export function isChapterChestClaimed(
+  save: Readonly<SaveSnapshot>,
+  chapter: number,
+  tier: ChapterChestTier
+): boolean {
+  const key = getChapterChestKey(chapter, tier);
+  return Boolean(save.claimedChapterChests?.includes(key));
+}
+
+export function canClaimChapterChest(
+  save: Readonly<SaveSnapshot>,
+  chapter: number,
+  tier: ChapterChestTier
+): boolean {
+  if (isChapterChestClaimed(save, chapter, tier)) return false;
+  return getChapterClearedCount(save, chapter) >= tier;
+}
+
+export function claimChapterChest(
+  save: SaveSnapshot,
+  chapter: number,
+  tier: ChapterChestTier
+): { ok: boolean; coins: number; crates: number; label: string } {
+  if (!canClaimChapterChest(save, chapter, tier)) {
+    return { ok: false, coins: 0, crates: 0, label: '' };
+  }
+  const key = getChapterChestKey(chapter, tier);
+  if (!save.claimedChapterChests) save.claimedChapterChests = [];
+  save.claimedChapterChests.push(key);
+  const rw = getChapterChestReward(chapter, tier);
+  save.coins += rw.coins;
+  save.armory.pendingCrates += rw.crates;
+  return { ok: true, coins: rw.coins, crates: rw.crates, label: rw.label };
+}
+
+export function getClaimableChapterChestCount(save: Readonly<SaveSnapshot>): number {
+  const maxCh = Math.max(1, Math.min(30, Math.ceil(save.unlockedStage / 10)));
+  let n = 0;
+  for (let ch = 1; ch <= maxCh; ch++) {
+    for (const tier of CHAPTER_CHEST_TIERS) {
+      if (canClaimChapterChest(save, ch, tier)) n++;
+    }
+  }
+  return n;
+}
+
+export function getNextHookBanner(save: Readonly<SaveSnapshot>): {
+  text: string;
+  accentHex: string;
+  claimableChest?: { chapter: number; tier: ChapterChestTier };
+} {
+  const curStage = Math.max(1, Math.min(300, save.selectedStage));
+  const curCh = Math.ceil(curStage / 10);
+
+  // 1. Immediate dopamine: if any chest in current chapter is ready to claim, surface it first!
+  for (const tier of CHAPTER_CHEST_TIERS) {
+    if (canClaimChapterChest(save, curCh, tier)) {
+      const rw = getChapterChestReward(curCh, tier);
+      return {
+        text: `第${curCh}章 ${tier}关${rw.label}可领！+${rw.coins}币 +${rw.crates}奶盒`,
+        accentHex: '#FDE047',
+        claimableChest: { chapter: curCh, tier }
+      };
+    }
+  }
+
+  const pos = ((curStage - 1) % 10) + 1;
+  // 2. Highlight current special stage (Pos 6 / Pos 7 Fun Obstacle or Pos 10 Chapter Wall)
+  if (pos === 6) {
+    return {
+      text: curCh % 2 === 1
+        ? '本关趣味过障：躲路障电锯，冲终点狂轰黄金大宝箱！'
+        : '本关障碍淘金：蛇形穿路障扫财迷，终点大宝箱爆金！',
+      accentHex: '#38BDF8'
+    };
+  }
+  if (pos === 7) {
+    return {
+      text: curCh % 2 === 1
+        ? '本关激光机关冲刺！过关即开本章7关银箱(+2奶盒)！'
+        : '本关流星雨身法挑战！过关即开本章7关银箱(+2奶盒)！',
+      accentHex: '#67E8F9'
+    };
+  }
+  if (pos === 10) {
+    const bCfg = ConfigRegistry.bundle.bosses[ConfigRegistry.getStage(curStage).bossId];
+    const purifyHero = bCfg?.purifyHeroId ? ConfigRegistry.bundle.heroes[bCfg.purifyHeroId]?.name : null;
+    return {
+      text: purifyHero
+        ? `第十关大坎！攻克即净化【${purifyHero}】+ 开本章金箱(+3奶盒)！`
+        : `第十关大坎！攻克享 +35% 赏金 + 开本章10关金箱(+3奶盒)！`,
+      accentHex: '#FB7185'
+    };
+  }
+
+  // 3. Look 1-3 stages ahead for the nearest exciting hook!
+  const chEnd = curCh * 10;
+  for (let s = curStage; s <= Math.min(300, curStage + 3, chEnd); s++) {
+    const stg = ConfigRegistry.getStage(s);
+    const bCfg = ConfigRegistry.bundle.bosses[stg.bossId];
+    const dist = s - curStage;
+    if (bCfg?.purifyHeroId && !save.heroes[bCfg.purifyHeroId]?.unlocked) {
+      const hName = ConfigRegistry.bundle.heroes[bCfg.purifyHeroId].name;
+      return {
+        text: dist === 0
+          ? `本关净化收编【${hName}】！击败黑化魔王免费入籍！`
+          : `再过 ${dist} 关 → 第${s}关净化收编【${hName}】！`,
+        accentHex: '#FDE047'
+      };
+    }
+    const p = ((s - 1) % 10) + 1;
+    if (p === 6 && dist > 0) {
+      return {
+        text: `再过 ${dist} 关 → 第${s}关【趣味过障·终点大宝箱】！`,
+        accentHex: '#38BDF8'
+      };
+    }
+    if (p === 10 && dist > 0) {
+      return {
+        text: `再过 ${dist} 关 → 第${s}关【章底大坎】开金箱领 +3 奶盒！`,
+        accentHex: '#FB923C'
+      };
+    }
+  }
+
+  // 4. Fallback: nearest chapter chest tier (3 / 7 / 10)
+  const cleared = getChapterClearedCount(save, curCh);
+  const nextTier = CHAPTER_CHEST_TIERS.find((t) => cleared < t) ?? 10;
+  const need = Math.max(1, nextTier - cleared);
+  const rw = getChapterChestReward(curCh, nextTier);
+  return {
+    text: `再通 ${need} 关 → 解锁本章 ${nextTier}关${rw.label} (+${rw.crates}奶盒)！`,
+    accentHex: '#4ADE80'
+  };
 }
