@@ -37,6 +37,7 @@ import {
   UltimateMemeId
 } from '../economy/MetaProgression';
 import { CombatEventBuffer } from '../events/CombatEvents';
+import { getChapterChronicle, getStageBossQuip } from '../lore/NaiwaChronicles';
 import { Mulberry32 } from '../math/Mulberry32';
 import { DualLaneBuckets } from '../spatial/DualLaneBuckets';
 import {
@@ -108,7 +109,7 @@ export interface StageCycleMeta {
 export interface RoadObstacleSlot {
   active: boolean;
   id: number;
-  kind: 'barricade' | 'saw_blade' | 'coin_orb' | 'boost_pad';
+  kind: 'barricade' | 'saw_blade' | 'coin_orb' | 'boost_pad' | 'explosive_barrel' | 'turret_pad';
   x: number;
   y: number;
   w: number;
@@ -119,6 +120,9 @@ export interface RoadObstacleSlot {
   rot: number;
   passed: boolean;
   value: number;
+  hp: number;
+  maxHp: number;
+  hitFlash: number;
   /** 0 = left corridor safe, 1 = right corridor safe, 2 = both wings safe */
   safeLane: 0 | 1 | 2;
 }
@@ -187,6 +191,7 @@ export function getStageCycleMeta(stageId: number): StageCycleMeta {
     };
   }
   if (pos === 6) {
+    const chChron = getChapterChronicle(chapter);
     return {
       chapter,
       pos,
@@ -198,12 +203,11 @@ export function getStageCycleMeta(stageId: number): StageCycleMeta {
       mobMult: 0.76,
       bossMult: 0.78,
       rewardMult: oddCh ? 1.25 : 1.45,
-      introBanner: oddCh
-        ? '趣味过障关 · 绕路障躲电锯，冲终点狂轰黄金大宝箱!'
-        : '障碍淘金关 · 穿路障扫财迷，终点黄金大宝箱爆金!'
+      introBanner: chChron.pos6Banner
     };
   }
   if (pos === 7) {
+    const chChron = getChapterChronicle(chapter);
     return {
       chapter,
       pos,
@@ -215,9 +219,7 @@ export function getStageCycleMeta(stageId: number): StageCycleMeta {
       mobMult: 0.82,
       bossMult: 0.84,
       rewardMult: 1.2,
-      introBanner: oddCh
-        ? '激光机关关 · 看预警躲激光踩加速带，顺手收割银箱!'
-        : '流星疾跑关 · 极限身法躲流星电锯，踩加速带狂轰!'
+      introBanner: chChron.pos7Banner
     };
   }
   if (pos <= 9) {
@@ -235,6 +237,7 @@ export function getStageCycleMeta(stageId: number): StageCycleMeta {
       introBanner: ''
     };
   }
+  const chChron10 = getChapterChronicle(chapter);
   return {
     chapter,
     pos: 10,
@@ -246,7 +249,7 @@ export function getStageCycleMeta(stageId: number): StageCycleMeta {
     mobMult: 1.04,
     bossMult: 1.30,
     rewardMult: 1.35,
-    introBanner: `第${chapter}章·第十关大坎！全力构筑超武击碎魔王防线!`
+    introBanner: `第${chapter}章·${chChron10.title} · 十关终考!`
   };
 }
 
@@ -568,7 +571,9 @@ export type UltFieldEntityKind =
   | 'icicle_drop'
   | 'egg_meteor'
   | 'taunt_totem'
-  | 'milk_rat';
+  | 'milk_rat'
+  | 'balloon_chariot'
+  | 'lunar_tide';
 
 export interface UltFieldEntity {
   active: boolean;
@@ -689,6 +694,8 @@ export class CombatWorld {
   public superEvoBannerTimer = 0;
   public superEvoBannerText = '';
   public boostPadTimer = 0;
+  public standeeTurretTimer = 0;
+  private standeeTurretFireAcc = 0;
   public perfectDodges = 0;
   public bossSpeechText = '';
   public bossSpeechTimer = 0;
@@ -701,7 +708,9 @@ export class CombatWorld {
     bullet_storm: 0.4,
     egg_cyclone: 0.4,
     tape_silence: 0.5,
-    immortal_legion: 0.5
+    immortal_legion: 0.5,
+    balloon_chariot: 0.45,
+    lunar_tide: 0.55
   };
 
   // In-Battle Active Ultimate Skill State (0..100)
@@ -937,7 +946,7 @@ export class CombatWorld {
         triggered: false
       });
     }
-    for (let i = 0; i < 24; i++) {
+    for (let i = 0; i < 32; i++) {
       this.obstacles.push({
         active: false,
         id: 0,
@@ -952,6 +961,9 @@ export class CombatWorld {
         rot: 0,
         passed: false,
         value: 0,
+        hp: 0,
+        maxHp: 0,
+        hitFlash: 0,
         safeLane: 1
       });
     }
@@ -1139,6 +1151,8 @@ export class CombatWorld {
     this.superEvoBannerTimer = 0;
     this.superEvoBannerText = '';
     this.boostPadTimer = 0;
+    this.standeeTurretTimer = 0;
+    this.standeeTurretFireAcc = 0;
     this.perfectDodges = 0;
     this.bossSpeechText = '';
     this.bossSpeechTimer = 0;
@@ -1151,6 +1165,8 @@ export class CombatWorld {
     this.superEvoTimers.egg_cyclone = 0.4;
     this.superEvoTimers.tape_silence = 0.5;
     this.superEvoTimers.immortal_legion = 0.5;
+    this.superEvoTimers.balloon_chariot = 0.45;
+    this.superEvoTimers.lunar_tide = 0.55;
 
     for (const b of this.bullets) b.active = false;
     this.activeBulletCount = 0;
@@ -1404,6 +1420,10 @@ export class CombatWorld {
           for (const bp of this.bossProjectiles) bp.active = false;
           this.bossPhaseBannerTimer = 2.4;
           this.bossPhaseBannerText = this.triggerBossPhaseMechanic(bCfg.phase2Mechanic, 2);
+          if (!this.isBountyMode) {
+            this.bossSpeechText = getStageBossQuip(this.stage.id, 'phase', 1);
+            this.bossSpeechTimer = 2.4;
+          }
           this.events.push('BOSS_ENRAGED', this.boss.x, this.boss.y, lockHp);
           this.events.push('AOE_RING', this.boss.x, this.boss.y, 155, true, 'devil');
         }
@@ -1418,6 +1438,10 @@ export class CombatWorld {
           for (const bp of this.bossProjectiles) bp.active = false;
           this.bossPhaseBannerTimer = 2.6;
           this.bossPhaseBannerText = this.triggerBossPhaseMechanic(bCfg.phase3Mechanic, 3);
+          if (!this.isBountyMode) {
+            this.bossSpeechText = getStageBossQuip(this.stage.id, 'phase', 2);
+            this.bossSpeechTimer = 2.5;
+          }
           this.events.push('BOSS_ENRAGED', this.boss.x, this.boss.y, lockHp2);
           this.events.push('AOE_RING', this.boss.x, this.boss.y, 180, true, 'mecha');
         }
@@ -1432,6 +1456,10 @@ export class CombatWorld {
           for (const bp of this.bossProjectiles) bp.active = false;
           this.bossPhaseBannerTimer = 2.8;
           this.bossPhaseBannerText = this.triggerBossPhaseMechanic(bCfg.phase4Mechanic, 4);
+          if (!this.isBountyMode) {
+            this.bossSpeechText = getStageBossQuip(this.stage.id, 'phase', 3);
+            this.bossSpeechTimer = 2.6;
+          }
           this.events.push('BOSS_ENRAGED', this.boss.x, this.boss.y, lockHp3);
           this.events.push('AOE_RING', this.boss.x, this.boss.y, 205, true, 'cosmos_god');
         }
@@ -1937,13 +1965,8 @@ export class CombatWorld {
     }
 
     if (this.boss.active && this.boss.hp > 0) {
-      const ultQuips = [
-        '停停停！笑得我腹肌抽筋了！',
-        '不讲武德！怎么还放表情包大招？！',
-        '住手！我快笑破防了！'
-      ];
-      this.bossSpeechText = ultQuips[(this.ultCastCount + this.stage.id) % ultQuips.length];
-      this.bossSpeechTimer = 2.2;
+      this.bossSpeechText = getStageBossQuip(this.stage.id, 'ult', this.ultCastCount);
+      this.bossSpeechTimer = 2.3;
     }
 
     this.events.push(
@@ -2294,6 +2317,91 @@ export class CombatWorld {
             }
           }
           this.events.push('ULT_IMPACT', ue.x, ue.y, 2, false, 'astro');
+          ue.active = false;
+        }
+      } else if (ue.kind === 'balloon_chariot') {
+        // Super-Weapon Evo ⑦: Textbook P30/P37「流动气球车冲锋阵」— bulldozes an entire lane & clears enemy bullets!
+        ue.y += ue.vy * dt;
+        ue.tickCooldown -= dt;
+        // Clear any enemy bullets along the chariot's charging corridor
+        for (let bi = 0; bi < this.bossProjectiles.length; bi++) {
+          const bp = this.bossProjectiles[bi];
+          if (!bp.active) continue;
+          const dx = bp.x - ue.x;
+          const dy = bp.y - ue.y;
+          if (dx * dx + dy * dy <= (ue.radius + 14) * (ue.radius + 14)) {
+            bp.active = false;
+          }
+        }
+        if (ue.tickCooldown <= 0) {
+          ue.tickCooldown = 0.08;
+          let crushed = false;
+          for (const m of this.monsters) {
+            if (!m.active || m.hp <= 0) continue;
+            if (Math.abs(m.x - ue.x) <= ue.radius + m.radius && Math.abs(m.y - ue.y) <= ue.radius + m.radius + 8) {
+              this.applyBulletHitEffects(m, ue.dmg, true, 'caishen', true);
+              m.y -= 26;
+              crushed = true;
+            }
+          }
+          if (!ue.hitBoss && this.boss.active && this.boss.hp > 0 && Math.hypot(this.boss.x - ue.x, this.boss.y - ue.y) <= ue.radius + this.boss.radius) {
+            ue.hitBoss = true;
+            this.applyBossDamage(ue.bossDmg);
+            this.events.push('ENTITY_DAMAGED', this.boss.x, this.boss.y, Math.round(ue.bossDmg), true, 'caishen');
+            crushed = true;
+          }
+          if (this.funVaultChest.active && this.funVaultChest.hp > 0 && Math.hypot(this.funVaultChest.x - ue.x, this.funVaultChest.y - ue.y) <= ue.radius + 54) {
+            this.funVaultChest.hp = Math.max(0, this.funVaultChest.hp - ue.bossDmg * 0.6);
+            this.funVaultChest.hitFlash = 0.1;
+            crushed = true;
+          }
+          if (crushed) {
+            this.events.push('EXPLOSION', ue.x, ue.y - 16, 46, true, 'caishen');
+          }
+        }
+        if (ue.y < -64) {
+          ue.active = false;
+        }
+      } else if (ue.kind === 'lunar_tide') {
+        // Super-Weapon Evo ⑧: Textbook P55「思考潮汐的奶月球」— pulls entire screen into gravity well, then tidal-bursts!
+        ue.timer -= dt;
+        ue.tickCooldown -= dt;
+        const pullR = ue.maxRadius + 55;
+        for (const m of this.monsters) {
+          if (!m.active || m.hp <= 0) continue;
+          const dx = ue.x - m.x;
+          const dy = ue.y - m.y;
+          const dist = Math.hypot(dx, dy);
+          if (dist > 6 && dist <= pullR) {
+            const pullSpd = 210 * (1 - dist / (pullR + 40));
+            m.x = Math.max(ROAD_LEFT + 14, Math.min(ROAD_RIGHT - 14, m.x + (dx / dist) * pullSpd * dt));
+            m.y = Math.max(70, Math.min(SQUAD_Y - 24, m.y + (dy / dist) * pullSpd * dt));
+            m.chillTimer = Math.max(m.chillTimer, 1.2);
+          }
+        }
+        if (ue.tickCooldown <= 0) {
+          ue.tickCooldown = 0.24;
+          for (const m of this.monsters) {
+            if (!m.active || m.hp <= 0) continue;
+            if (Math.hypot(m.x - ue.x, m.y - ue.y) <= ue.maxRadius * 0.72 + m.radius) {
+              this.applyBulletHitEffects(m, ue.dmg * 0.22, false, 'astro', true);
+            }
+          }
+        }
+        if (ue.timer <= 0) {
+          // Tidal collapse detonation!
+          this.events.push('FROST_RING', ue.x, ue.y, ue.maxRadius, true, 'astro');
+          this.events.push('EXPLOSION', ue.x, ue.y, ue.maxRadius * 0.78, true, 'astro');
+          for (const m of this.monsters) {
+            if (!m.active || m.hp <= 0) continue;
+            if (Math.hypot(m.x - ue.x, m.y - ue.y) <= ue.maxRadius + m.radius) {
+              this.applyBulletHitEffects(m, ue.dmg, true, 'astro', true);
+            }
+          }
+          if (this.boss.active && this.boss.hp > 0 && Math.hypot(this.boss.x - ue.x, this.boss.y - ue.y) <= ue.maxRadius + this.boss.radius) {
+            this.applyBossDamage(ue.bossDmg);
+            this.events.push('ENTITY_DAMAGED', this.boss.x, this.boss.y, Math.round(ue.bossDmg), true, 'astro');
+          }
           ue.active = false;
         }
       }
@@ -2957,7 +3065,8 @@ export class CombatWorld {
     vx: number,
     vy: number,
     value: number,
-    safeLane: 0 | 1 | 2
+    safeLane: 0 | 1 | 2,
+    hp = 0
   ): void {
     const ob = this.allocObstacle();
     if (!ob) return;
@@ -2974,7 +3083,139 @@ export class CombatWorld {
     ob.rot = 0;
     ob.passed = false;
     ob.value = value;
+    ob.hp = hp;
+    ob.maxHp = hp;
+    ob.hitFlash = 0;
     ob.safeLane = safeLane;
+  }
+
+  private detonateExplosiveBarrel(ob: RoadObstacleSlot, depth = 0): void {
+    if (!ob.active) return;
+    ob.active = false;
+    const baseAtk = this.getMetaBaseDamage() * this.getInRunDmgMult(true) * this.tuners.playerDmgMult;
+    const blastDmg = Math.max(45, baseAtk * 4.8);
+    const blastR = 128;
+
+    this.events.push('EXPLOSION', ob.x, ob.y, blastR, true, 'devil');
+    this.events.push('AOE_RING', ob.x, ob.y, blastR, true, 'caishen');
+    if (depth === 0) {
+      this.events.push('GATE_UPGRADED', ob.x, ob.y - 18, 0, true, 'devil', '沼气连环爆!');
+    }
+
+    // 1. Blast entire row of nearby monsters!
+    for (let i = 0; i < this.monsters.length; i++) {
+      const m = this.monsters[i];
+      if (!m.active || m.hp <= 0) continue;
+      const dx = m.x - ob.x;
+      const dy = m.y - ob.y;
+      if (dx * dx + dy * dy <= (blastR + m.radius) * (blastR + m.radius)) {
+        this.applyBulletHitEffects(m, blastDmg, true, 'devil', true);
+      }
+    }
+
+    // 2. Blast Boss or Golden Vault Chest if in range
+    if (this.boss.active && this.boss.hp > 0) {
+      const dx = this.boss.x - ob.x;
+      const dy = this.boss.y - ob.y;
+      if (dx * dx + dy * dy <= (blastR + this.boss.radius) * (blastR + this.boss.radius)) {
+        const bDmg = blastDmg * 0.72;
+        this.applyBossDamage(bDmg);
+        this.events.push('ENTITY_DAMAGED', this.boss.x, this.boss.y, Math.round(bDmg), true, 'devil');
+      }
+    }
+    if (this.funVaultChest.active && this.funVaultChest.hp > 0) {
+      const dx = this.funVaultChest.x - ob.x;
+      const dy = this.funVaultChest.y - ob.y;
+      if (dx * dx + dy * dy <= (blastR + 54) * (blastR + 54)) {
+        this.funVaultChest.hp = Math.max(0, this.funVaultChest.hp - blastDmg * 0.7);
+        this.funVaultChest.hitFlash = 0.12;
+      }
+    }
+
+    // 3. Clear enemy bullets & shatter nearby barricades + chain-detonate adjacent explosive barrels!
+    for (let bi = 0; bi < this.bossProjectiles.length; bi++) {
+      const bp = this.bossProjectiles[bi];
+      if (!bp.active) continue;
+      const dx = bp.x - ob.x;
+      const dy = bp.y - ob.y;
+      if (dx * dx + dy * dy <= 118 * 118) bp.active = false;
+    }
+
+    if (depth < 4) {
+      for (let oi = 0; oi < this.obstacles.length; oi++) {
+        const other = this.obstacles[oi];
+        if (!other.active) continue;
+        const dx = other.x - ob.x;
+        const dy = other.y - ob.y;
+        const d2 = dx * dx + dy * dy;
+        if (other.kind === 'barricade' && d2 <= 116 * 116) {
+          other.active = false;
+          this.events.push('EXPLOSION', other.x, other.y, 44, false, 'basic');
+        } else if (other.kind === 'explosive_barrel' && d2 <= 152 * 152) {
+          this.detonateExplosiveBarrel(other, depth + 1);
+        }
+      }
+    }
+  }
+
+  /**
+   * 教材 P30/P33/P34「流动奶蛙立牌机关炮」：踩踏立牌踏板后在左右路肩部署双侧自动发射台！
+   */
+  private updateStandeeTurrets(dt: number): void {
+    if (this.standeeTurretTimer <= 0) return;
+    this.standeeTurretTimer = Math.max(0, this.standeeTurretTimer - dt);
+    this.standeeTurretFireAcc -= dt;
+    if (this.standeeTurretFireAcc > 0) return;
+    this.standeeTurretFireAcc = 0.22;
+
+    const baseAtk = this.getMetaBaseDamage() * this.getInRunDmgMult(true) * this.tuners.playerDmgMult;
+    const shotDmg = Math.max(12, baseAtk * 1.18);
+    const turretY = Math.max(430, Math.min(640, this.squadY - 12));
+    const mounts = [ROAD_LEFT + 22, ROAD_RIGHT - 22];
+
+    for (let mi = 0; mi < mounts.length; mi++) {
+      const mx = mounts[mi];
+      // Aim toward nearest active mob, else Boss/Vault, else straight ahead!
+      let tx = mx;
+      let ty = 120;
+      let bestD2 = Infinity;
+      for (let i = 0; i < this.monsters.length; i++) {
+        const m = this.monsters[i];
+        if (!m.active || m.hp <= 0 || m.y < 16) continue;
+        const d2 = (m.x - mx) * (m.x - mx) + (m.y - turretY) * (m.y - turretY);
+        if (d2 < bestD2) {
+          bestD2 = d2;
+          tx = m.x;
+          ty = m.y;
+        }
+      }
+      if (bestD2 === Infinity) {
+        if (this.boss.active && this.boss.hp > 0) {
+          tx = this.boss.x;
+          ty = this.boss.y;
+        } else if (this.funVaultChest.active && this.funVaultChest.hp > 0) {
+          tx = this.funVaultChest.x;
+          ty = this.funVaultChest.y;
+        }
+      }
+      const dx = tx - mx;
+      const dy = ty - turretY;
+      const dist = Math.max(1, Math.hypot(dx, dy));
+      const b = this.allocBullet();
+      if (!b) continue;
+      b.kind = 'dj';
+      b.isSpread = false;
+      b.x = mx;
+      b.y = turretY - 14;
+      b.vx = (dx / dist) * 680;
+      b.vy = (dy / dist) * 680;
+      b.dmg = shotDmg;
+      b.gateEnergy = shotDmg * 0.45;
+      b.pierce = 1;
+      b.bouncesLeft = 0;
+      b.isCrit = false;
+      b.radius = 7;
+    }
   }
 
   /**
@@ -3005,25 +3246,39 @@ export class CombatWorld {
     const coinUnit = Math.max(3, Math.round(this.getStageCoinUnit() * 1.45));
     const idx = this.obstacleWaveIdx;
     const mode = meta.funMode;
+    const barrelHp = Math.max(18, Math.round(this.getMetaBaseDamage() * 2.2));
 
     if (mode === 'obstacle_slalom' || mode === 'gold_vault_rush') {
       this.obstacleDirectorTimer = mode === 'gold_vault_rush' ? 2.15 : 2.3;
       const pattern = idx % 3;
-      // Alternating Left-Block / Right-Block / Center-Block steel barricades with juicy safe-lane coin ribbons!
+      // Alternating Left-Block / Right-Block / Center-Block steel barricades with juicy safe-lane coin ribbons,
+      // explosive biogas barrel rows, and deployable standee turret pads!
       if (pattern === 0) {
         this.spawnRoadObstacle('barricade', ROAD_LEFT + 78, -42, 138, 28, 22, 0, 118, coinUnit * 2, 1);
         for (let c = 0; c < 4; c++) {
           this.spawnRoadObstacle('coin_orb', ROAD_RIGHT - 74, -20 - c * 34, 24, 24, 15, 0, 118, coinUnit, 1);
+        }
+        // Pair of linked pressurized biogas barrels behind the wave -> shoot one to chain-clear the row!
+        if (idx % 2 === 1) {
+          this.spawnRoadObstacle('explosive_barrel', ROAD_LEFT + 70, -108, 36, 40, 22, 0, 108, coinUnit * 2, 1, barrelHp);
+          this.spawnRoadObstacle('explosive_barrel', ROAD_CENTER + 16, -108, 36, 40, 22, 0, 108, coinUnit * 2, 1, barrelHp);
         }
       } else if (pattern === 1) {
         this.spawnRoadObstacle('barricade', ROAD_RIGHT - 78, -42, 138, 28, 22, 0, 118, coinUnit * 2, 0);
         for (let c = 0; c < 4; c++) {
           this.spawnRoadObstacle('coin_orb', ROAD_LEFT + 74, -20 - c * 34, 24, 24, 15, 0, 118, coinUnit, 0);
         }
+        if (idx % 2 === 0) {
+          this.spawnRoadObstacle('turret_pad', ROAD_LEFT + 74, -158, 60, 44, 28, 0, 118, coinUnit * 2, 0);
+        }
       } else {
         this.spawnRoadObstacle('barricade', ROAD_CENTER, -42, 136, 28, 22, 0, 118, coinUnit * 2, 2);
         const sideX = idx % 2 === 0 ? ROAD_LEFT + 54 : ROAD_RIGHT - 54;
-        this.spawnRoadObstacle('boost_pad', sideX, -42, 56, 44, 26, 0, 118, coinUnit * 2, 2);
+        this.spawnRoadObstacle(idx % 4 === 2 ? 'turret_pad' : 'boost_pad', sideX, -42, 58, 44, 26, 0, 118, coinUnit * 2, 2);
+        // Row of 3 chain-explosive barrels across the lane!
+        this.spawnRoadObstacle('explosive_barrel', ROAD_LEFT + 64, -112, 36, 40, 22, 0, 104, coinUnit * 2, 2, barrelHp);
+        this.spawnRoadObstacle('explosive_barrel', ROAD_CENTER, -112, 36, 40, 22, 0, 104, coinUnit * 2, 2, barrelHp);
+        this.spawnRoadObstacle('explosive_barrel', ROAD_RIGHT - 64, -112, 36, 40, 22, 0, 104, coinUnit * 2, 2, barrelHp);
       }
 
       if (mode === 'obstacle_slalom' && idx % 2 === 0) {
@@ -3052,9 +3307,11 @@ export class CombatWorld {
       const laneIdx = idx % 2;
       const dangerX = this.laneCenterX(laneIdx as 0 | 1);
       const safeX = this.laneCenterX((1 - laneIdx) as 0 | 1);
-      // Telegraphed vertical laser corridor on one lane + safe-lane boost pad & coins on the other!
+      // Telegraphed vertical laser corridor on one lane + safe-lane standee turret pad / boost pad & coins on the other!
       this.spawnEnemyHazard('laser_col', dangerX, 0, 82, 0, 1, 1.15, 0.55);
-      if (idx % 2 === 0) {
+      if (idx % 3 === 1) {
+        this.spawnRoadObstacle('turret_pad', safeX, -42, 60, 44, 28, 0, 116, coinUnit * 2, (1 - laneIdx) as 0 | 1);
+      } else if (idx % 2 === 0) {
         this.spawnRoadObstacle('boost_pad', safeX, -42, 56, 44, 26, 0, 116, coinUnit * 2, (1 - laneIdx) as 0 | 1);
       } else {
         for (let c = 0; c < 3; c++) {
@@ -3063,15 +3320,20 @@ export class CombatWorld {
       }
       if (idx % 3 === 0) {
         this.spawnRoadObstacle('barricade', dangerX, -58, 128, 26, 22, 0, 114, coinUnit * 2, (1 - laneIdx) as 0 | 1);
+      } else if (idx % 3 === 2) {
+        this.spawnRoadObstacle('explosive_barrel', dangerX, -76, 36, 40, 22, 0, 108, coinUnit * 2, (1 - laneIdx) as 0 | 1, barrelHp);
       }
     } else if (mode === 'meteor_dodge_frenzy') {
       this.obstacleDirectorTimer = 2.35;
-      // Dual telegraphed meteor warning zones leaving crisp dodge lanes + sweeping saw & coins!
+      // Dual telegraphed meteor warning zones leaving crisp dodge lanes + sweeping saw, explosive barrels & standee turret pads!
       const offset = ((idx % 3) - 1) * 76;
       const mx1 = Math.max(ROAD_LEFT + 54, Math.min(ROAD_RIGHT - 54, ROAD_CENTER + offset));
       const mx2 = mx1 > ROAD_CENTER ? ROAD_LEFT + 68 : ROAD_RIGHT - 68;
       this.spawnEnemyHazard('meteor_ring', mx1, Math.max(460, Math.min(700, this.squadY - 30)), 0, 52, 1, 1.05, 0.3);
-      if (idx % 2 === 0) {
+      if (idx % 3 === 1) {
+        this.spawnRoadObstacle('turret_pad', mx2, -48, 60, 44, 28, 0, 116, coinUnit * 2, 2);
+        this.spawnRoadObstacle('explosive_barrel', ROAD_CENTER, -110, 36, 40, 22, 0, 106, coinUnit * 2, 2, barrelHp);
+      } else if (idx % 2 === 0) {
         this.spawnRoadObstacle('saw_blade', mx2, -48, 44, 44, 21, mx2 < ROAD_CENTER ? 124 : -124, 108, coinUnit * 2, 2);
       } else {
         const safeOrbX = Math.abs(mx1 - ROAD_CENTER) < 40 ? ROAD_LEFT + 64 : ROAD_CENTER;
@@ -3120,6 +3382,7 @@ export class CombatWorld {
         continue;
       }
 
+      if (ob.hitFlash > 0) ob.hitFlash = Math.max(0, ob.hitFlash - dt);
       if (ob.kind === 'boost_pad') {
         if (Math.abs(this.squadX - ob.x) <= ob.w * 0.5 + 28 && Math.abs(this.squadY - ob.y) <= ob.h * 0.5 + 26) {
           ob.active = false;
@@ -3127,6 +3390,29 @@ export class CombatWorld {
           this.runCoins += Math.max(3, ob.value);
           this.addUltCharge(8, true);
           this.events.push('GATE_UPGRADED', ob.x, ob.y, 0, true, 'dj', '过障加速 · 射速+35%!');
+        }
+        continue;
+      }
+
+      if (ob.kind === 'turret_pad') {
+        if (Math.abs(this.squadX - ob.x) <= ob.w * 0.5 + 28 && Math.abs(this.squadY - ob.y) <= ob.h * 0.5 + 26) {
+          ob.active = false;
+          this.standeeTurretTimer = Math.max(this.standeeTurretTimer, 4.4);
+          this.standeeTurretFireAcc = 0;
+          this.runCoins += Math.max(3, ob.value);
+          this.addUltCharge(9, true);
+          this.events.push('GATE_UPGRADED', ob.x, ob.y, 0, true, 'dj', '流动立牌部署 · 双侧机关炮 4.4s!');
+        }
+        continue;
+      }
+
+      if (ob.kind === 'explosive_barrel') {
+        // Players can either shoot to detonate OR bump-kick it to detonate safely into the wave!
+        const dx = this.squadX - ob.x;
+        const dy = this.squadY - ob.y;
+        const hitR = ob.radius + 26;
+        if (dx * dx + dy * dy <= hitR * hitR) {
+          this.detonateExplosiveBarrel(ob, 0);
         }
         continue;
       }
@@ -3337,6 +3623,64 @@ export class CombatWorld {
           }
         }
         this.events.push('EXPLOSION', target.x, target.y, 68, true, 'chef');
+      } else if (evoId === 'balloon_chariot') {
+        this.superEvoTimers.balloon_chariot = 5.0;
+        const ch = this.allocUltEntity();
+        if (ch) {
+          // Pick densest monster column (or Boss X) to bulldoze straight up the road!
+          let laneX = ROAD_CENTER;
+          if (this.boss.active && this.boss.hp > 0) {
+            laneX = this.boss.x;
+          } else {
+            let bestCount = -1;
+            const cols = [ROAD_LEFT + 70, ROAD_CENTER, ROAD_RIGHT - 70];
+            for (const cx of cols) {
+              let cnt = 0;
+              for (const m of this.monsters) {
+                if (m.active && m.hp > 0 && Math.abs(m.x - cx) <= 64) cnt++;
+              }
+              if (cnt > bestCount) {
+                bestCount = cnt;
+                laneX = cx;
+              }
+            }
+          }
+          ch.kind = 'balloon_chariot';
+          ch.x = laneX;
+          ch.y = PLAYFIELD_H + 34;
+          ch.vx = 0;
+          ch.vy = -560;
+          ch.radius = 46;
+          ch.maxRadius = 46;
+          ch.timer = 2.0;
+          ch.maxTimer = 2.0;
+          ch.tickCooldown = 0;
+          ch.dmg = baseAtk * 3.6;
+          ch.bossDmg = baseAtk * 3.1;
+          ch.hitBoss = false;
+          this.events.push('GATE_UPGRADED', laneX, SQUAD_Y - 10, 0, true, 'caishen', '流动气球车冲锋!');
+        }
+      } else if (evoId === 'lunar_tide') {
+        this.superEvoTimers.lunar_tide = 6.0;
+        const moon = this.allocUltEntity();
+        if (moon) {
+          const leadMob = this.monsters.filter((m) => m.active && m.hp > 0 && m.y > 50).sort((a, b) => b.y - a.y)[0];
+          const mx = leadMob ? leadMob.x : this.boss.active ? this.boss.x : ROAD_CENTER;
+          const my = leadMob ? Math.max(180, Math.min(460, leadMob.y)) : this.boss.active ? this.boss.y : 280;
+          moon.kind = 'lunar_tide';
+          moon.x = mx;
+          moon.y = my;
+          moon.vx = 0;
+          moon.vy = 0;
+          moon.radius = 160;
+          moon.maxRadius = 160;
+          moon.timer = 2.0;
+          moon.maxTimer = 2.0;
+          moon.tickCooldown = 0.1;
+          moon.dmg = baseAtk * 4.2;
+          moon.bossDmg = baseAtk * 3.0;
+          this.events.push('FROST_RING', mx, my, 120, true, 'astro');
+        }
       }
     }
   }
@@ -3525,22 +3869,10 @@ export class CombatWorld {
       const hp = this.isBountyMode
         ? 999_999_999
         : Math.max(100, Math.round(this.stage.bossHp * this.tuners.bossHpMult * bossTankBoost));
-      // Lightweight zero-interruption 《奶蛙学》 Boss taunt bubble!
+      // Lightweight zero-interruption 《奶蛙学》 textbook Boss speech bubble (connected Pos 2 -> Pos 5 -> Pos 10 chapter arc!)
       if (!this.isBountyMode) {
-        const wallQuips = [
-          '就这战力也敢闯第十关大坎？',
-          '十关守门员在此！合完装备再来！',
-          '想进下一章？先过我这一关！'
-        ];
-        const normalQuips = [
-          '黄桃罐头归我了，奶蛙速退！',
-          '别躲了，正面吃我一记大招！',
-          '今天必须把你们全打成表情包！',
-          '听说你们刚合了超武？我不信！'
-        ];
-        const arr = cycleMeta.role === 'chapter_wall' ? wallQuips : normalQuips;
-        this.bossSpeechText = arr[(sId + chapter) % arr.length];
-        this.bossSpeechTimer = 2.6;
+        this.bossSpeechText = getStageBossQuip(sId, 'intro', 0);
+        this.bossSpeechTimer = 2.8;
       }
       const baseWeave = bCfg.bossTier === 'dark_hero' ? 96 : 82;
       const stageBoost = Math.min(26, Math.floor((this.isBountyMode ? this.save.unlockedStage : this.stage.id) * 0.22));
@@ -4361,6 +4693,7 @@ export class CombatWorld {
     this.updateFunStageDirector(dt);
     this.updateAntiDeadAirDirector(dt);
     this.updateRoadObstacles(dt);
+    this.updateStandeeTurrets(dt);
     this.updateFunVaultChest(dt);
     this.updateSuperWeaponEvos(dt);
 
@@ -4607,6 +4940,29 @@ export class CombatWorld {
         }
       }
       if (consumed) {
+        this.freeBullet(b);
+        continue;
+      }
+
+      // Pos 6/7 Pressurized Biogas Explosive Barrels (shoot to chain-detonate entire row!)
+      let hitExpBarrel = false;
+      for (let oi = 0; oi < this.obstacles.length; oi++) {
+        const ob = this.obstacles[oi];
+        if (!ob.active || ob.kind !== 'explosive_barrel') continue;
+        const rad = ob.radius + b.radius;
+        const dx = b.x - ob.x;
+        const dy = b.y - ob.y;
+        if (dx * dx + dy * dy <= rad * rad) {
+          ob.hp -= b.dmg;
+          ob.hitFlash = 0.08;
+          if (ob.hp <= 0) {
+            this.detonateExplosiveBarrel(ob, 0);
+          }
+          hitExpBarrel = true;
+          break;
+        }
+      }
+      if (hitExpBarrel) {
         this.freeBullet(b);
         continue;
       }

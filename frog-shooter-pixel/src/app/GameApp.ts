@@ -1,4 +1,5 @@
 import { ConfigRegistry, getBountyStageId, isBountyStageId } from '../config/ConfigRegistry';
+import { NAIWA_CHAPTER_CHRONICLES } from '../core/lore/NaiwaChronicles';
 import {
   BossId,
   HeroClass,
@@ -306,19 +307,8 @@ const HERO_PURIFY_STAGE: Partial<Record<HeroId, number>> = {
   cosmos_god: 300
 };
 
-/** Lightweight 1-line 《奶蛙学》 Chapter Micro-Theme Hooks (zero blocking dialogs!) */
-const CHAPTER_THEME_STORIES: readonly string[] = [
-  '黄桃罐头失窃案',
-  '夜市爆辣秘方战',
-  '熔岩温泉抢座记',
-  '黑珍珠逃税大追捕',
-  '赛博宽带断网案',
-  '金字塔蹦迪扰民案',
-  '竹林假大圣打假记',
-  '毒菇火锅中毒事件',
-  '月背 WiFi 信号抢修',
-  '机甲城年终大考'
-];
+/** Lightweight 1-line 《奶蛙学》 Chapter Micro-Theme Hooks (strictly synced with NAIWA_CHAPTER_CHRONICLES!) */
+const CHAPTER_THEME_STORIES: readonly string[] = NAIWA_CHAPTER_CHRONICLES.map((c) => c.title);
 
 const MONSTER_TRAIT_CODEX: Record<
   MonsterTrait,
@@ -3934,6 +3924,38 @@ export class GameApp {
         b.drawNineSlice('ui_panel_cyan', ox - ob.w * 0.5, oyPos - ob.h * 0.5, ob.w, ob.h, 6, 1.5, 1, 1, 1, 0.92);
         this.pushPropGlow('vfx_glow_orb', ox, oyPos, ob.w * 1.2 * pulse, ob.h * 1.2 * pulse, 0, 0.2, 0.95, 1.0, 0.52);
         b.drawLabel('加速', ox, oyPos, 13, '#FDE047');
+      } else if (ob.kind === 'turret_pad') {
+        const pulse = 0.88 + 0.14 * Math.sin(this.animTime * 10 + ob.id);
+        b.drawNineSlice('ui_btn_gold', ox - ob.w * 0.5, oyPos - ob.h * 0.5, ob.w, ob.h, 6, 1.5, 1, 1, 1, 0.95);
+        this.pushPropGlow('vfx_glow_orb', ox, oyPos, ob.w * 1.35 * pulse, ob.h * 1.35 * pulse, 0, 1.0, 0.86, 0.22, 0.56);
+        b.drawSprite('hero_dj_0', ox, oyPos - 8, 22, 22);
+        b.drawLabel('立牌炮', ox, oyPos + 10, 13, '#181425');
+      } else if (ob.kind === 'explosive_barrel') {
+        const pulse = 0.9 + 0.12 * Math.sin(this.animTime * 14 + ob.id);
+        const flash = ob.hitFlash > 0 ? 1 : 0;
+        const bx0 = ox - 16;
+        const by0 = oyPos - 19;
+        b.drawSprite('shadow_oval', ox, oyPos + 19, 32, 10, 0.5, 0.5, 0, 1, 1, 1, 0.55);
+        b.drawRect(bx0, by0, 32, 38, flash ? 1.0 : 0.78, flash ? 0.92 : 0.16, flash ? 0.65 : 0.14, 0.98);
+        b.drawRect(bx0 + 2, by0 + 2, 28, 5, 0.98, 0.82, 0.22, 0.96);
+        b.drawRect(bx0 + 2, by0 + 31, 28, 5, 0.98, 0.82, 0.22, 0.96);
+        b.drawRect(bx0 + 3, by0 + 14, 26, 10, 0.16, 0.08, 0.08, 0.92);
+        this.pushPropGlow('vfx_glow_orb', ox, oyPos, 46 * pulse, 46 * pulse, 0, 1.0, 0.42, 0.14, 0.54);
+        b.drawLabel('爆桶', ox, oyPos, 13, '#FDE047');
+      }
+    }
+
+    // 2b-ii. Deployed Dual Shoulder 「流动立牌机关炮」 while standeeTurretTimer > 0!
+    if (w.standeeTurretTimer > 0) {
+      const turretY = Math.max(430, Math.min(640, w.squadY - 12)) + oy;
+      const mounts = [ROAD_LEFT + 22 + shakeX, ROAD_RIGHT - 22 + shakeX];
+      const kick = Math.sin(this.animTime * 28) * 2.5;
+      for (let mi = 0; mi < mounts.length; mi++) {
+        const mx = mounts[mi];
+        b.drawSprite('shadow_oval', mx, turretY + 18, 34, 10, 0.5, 0.5, 0, 1, 1, 1, 0.6);
+        b.drawNineSlice('ui_panel_cyan', mx - 17, turretY - 20 + kick * 0.5, 34, 38, 5, 1.5, 1, 1, 1, 0.96);
+        b.drawSprite('hero_dj_0', mx, turretY - 4 + kick * 0.5, 28, 28);
+        this.pushPropGlow('vfx_glow_orb', mx, turretY - 18, 28, 28, 0, 0.25, 0.95, 1.0, 0.72);
       }
     }
 
@@ -5023,6 +5045,30 @@ export class GameApp {
         const flipRot = Math.max(-0.28, Math.min(0.28, ue.vx * 0.0008));
         b.drawSprite('shadow_oval', ux, uy + 16, 28, 8, 0.5, 0.5, 0, 1, 1, 1, 0.55);
         b.drawSprite(rSp, ux, uy - hop, 44, 44, 0.5, 0.5, flipRot);
+      } else if (ue.kind === 'balloon_chariot') {
+        // Super-Weapon Evo ⑦: 教材 P30/P37 流动气球车纵列冲锋！
+        b.setAdditive(true);
+        b.drawSprite('vfx_glow_orb', ux, uy + 38, 56, 86, 0.5, 0.5, 0, 1.0, 0.62, 0.16, 0.72);
+        b.drawSprite('vfx_fire_ring', ux, uy - 12, 86, 46, 0.5, 0.5, t * 8, 1.0, 0.84, 0.22, 0.8);
+        b.setAdditive(false);
+        b.drawSprite('shadow_oval', ux, uy + 24, 68, 18, 0.5, 0.5, 0, 1, 1, 1, 0.65);
+        b.drawNineSlice('ui_btn_gold', ux - 32, uy - 24, 64, 48, 6, 2);
+        b.drawRect(ux - 36, uy - 14, 6, 14, 0.12, 0.14, 0.2, 0.98);
+        b.drawRect(ux + 30, uy - 14, 6, 14, 0.12, 0.14, 0.2, 0.98);
+        b.drawRect(ux - 36, uy + 6, 6, 14, 0.12, 0.14, 0.2, 0.98);
+        b.drawRect(ux + 30, uy + 6, 6, 14, 0.12, 0.14, 0.2, 0.98);
+        b.drawSprite('hero_caishen_0', ux, uy - 6, 42, 42);
+      } else if (ue.kind === 'lunar_tide') {
+        // Super-Weapon Evo ⑧: 教材 P55 思考潮汐的奶月球引力黑洞！
+        const frac = Math.max(0, Math.min(1, ue.timer / Math.max(0.1, ue.maxTimer)));
+        const swirlR = ue.maxRadius * (0.72 + 0.32 * frac);
+        const portalSp = this.resolveSprite('vfx_portal_swirl', 'vfx_shield_ring');
+        b.setAdditive(true);
+        b.drawSprite(portalSp, ux, uy, swirlR * 1.9, swirlR * 1.9, 0.5, 0.5, t * 4.5, 0.58, 0.34, 1.0, 0.78);
+        b.drawSprite(portalSp, ux, uy, swirlR * 1.15, swirlR * 1.15, 0.5, 0.5, -t * 6.8, 0.22, 0.88, 1.0, 0.86);
+        b.drawSprite('vfx_glow_orb', ux, uy, 88, 88, 0.5, 0.5, 0, 1.0, 0.88, 0.32, 0.65);
+        b.setAdditive(false);
+        b.drawSprite(this.resolveSprite('ult_naidan_0', 'hero_astro_0'), ux, uy, 46, 46, 0.5, 0.5, Math.sin(t * 5) * 0.14);
       }
     }
 
@@ -8141,6 +8187,11 @@ export class GameApp {
           this.drawIconLabel('ui_spark', `超武·${evoDef.name}`, 101, pillBottomY + 14, 13, '#FDE047', 'center', 14, 1, 166);
           pillBottomY -= 32;
         }
+      }
+      if (w.standeeTurretTimer > 0) {
+        b.drawNineSlice('ui_btn_gold', 12, pillBottomY, 166, 26, 6, 1.5, 1, 1, 1, 0.92);
+        this.drawIconLabel('ui_spark', `立牌机关炮 ${w.standeeTurretTimer.toFixed(1)}s`, 95, pillBottomY + 13, 13, '#181425', 'center', 14, 1, 154);
+        pillBottomY -= 30;
       }
       if (w.boostPadTimer > 0) {
         b.drawNineSlice('ui_panel_cyan', 12, pillBottomY, 152, 26, 6, 1.5, 1, 1, 1, 0.9);

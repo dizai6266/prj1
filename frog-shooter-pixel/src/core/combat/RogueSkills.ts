@@ -179,7 +179,9 @@ export type ComboEvoId =
   | 'bullet_storm'
   | 'egg_cyclone'
   | 'tape_silence'
-  | 'immortal_legion';
+  | 'immortal_legion'
+  | 'balloon_chariot'
+  | 'lunar_tide';
 
 export interface ComboEvoDef {
   id: ComboEvoId;
@@ -231,6 +233,20 @@ export const COMBO_EVO_DEFS: readonly ComboEvoDef[] = [
     pair: ['vamp_shield', 'emergency_squad'],
     desc: '每杀 10 怪自动续盾，持盾全军增伤升至 +35%',
     accentHex: '#FDE047'
+  },
+  {
+    id: 'balloon_chariot',
+    name: '气球车冲锋阵',
+    pair: ['hyper_gatling', 'emergency_squad'],
+    desc: '召唤流动气球车纵列冲锋，碾飞怪群并清空沿途敌弹',
+    accentHex: '#FB923C'
+  },
+  {
+    id: 'lunar_tide',
+    name: '奶月球潮汐井',
+    pair: ['frost_nova', 'ult_overcharge'],
+    desc: '展开思考奶月球黑洞吸拢全屏怪，塌缩爆破一炮全清',
+    accentHex: '#A78BFA'
   }
 ];
 
@@ -244,11 +260,16 @@ export function getComboPartnerHint(
   skillId: RogueSkillId,
   picked: Readonly<Record<RogueSkillId, number>>
 ): ComboEvoDef | null {
+  let fallback: ComboEvoDef | null = null;
   for (const c of COMBO_EVO_DEFS) {
-    if (c.pair[0] === skillId && (picked[c.pair[1]] ?? 0) > 0) return c;
-    if (c.pair[1] === skillId && (picked[c.pair[0]] ?? 0) > 0) return c;
+    const matches =
+      (c.pair[0] === skillId && (picked[c.pair[1]] ?? 0) > 0) ||
+      (c.pair[1] === skillId && (picked[c.pair[0]] ?? 0) > 0);
+    if (!matches) continue;
+    if (!hasComboEvo(picked, c.id)) return c;
+    if (!fallback) fallback = c;
   }
-  return null;
+  return fallback;
 }
 
 export function getComboPartnerSkillId(skillId: RogueSkillId): RogueSkillId | null {

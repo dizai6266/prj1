@@ -16,7 +16,8 @@ import {
   spawnArmoryItem
 } from '../src/core/armory/ArmorySystem';
 import { CombatWorld, FIXED_DT, getStageCycleMeta, MAX_SQUAD_X, MIN_SQUAD_X } from '../src/core/combat/CombatWorld';
-import { getComboPartnerHint, ROGUE_SKILL_DEFS, ROGUE_SKILL_ORDER } from '../src/core/combat/RogueSkills';
+import { COMBO_EVO_DEFS, getComboPartnerHint, ROGUE_SKILL_DEFS, ROGUE_SKILL_ORDER } from '../src/core/combat/RogueSkills';
+import { getStageBossQuip, NAIWA_CHAPTER_CHRONICLES } from '../src/core/lore/NaiwaChronicles';
 import {
   autoSelectStrongestLineup,
   buildStartingSquad,
@@ -1591,5 +1592,71 @@ describe('v4.0 100-Stage Campaign, Anti-Inflation Math, 20-Boss Variety & Max-Ga
     expect(isChapterChestClaimed(cSave, 1, 3)).toBe(true);
     expect(claimChapterChest(cSave, 1, 3).ok).toBe(false); // anti-double-claim!
     expect(getClaimableChapterChestCount(cSave)).toBe(0);
+  });
+
+  it('verifies textbook 《奶蛙学》 chronicles, chain-explosive barrels, standee turret pads & balloon/lunar Super-Evos', () => {
+    // 1. All 10 chapter chronicles must strictly honor textbook purity (zero trademark/dev jargon, connected Pos 2/5/6/7/10 beats!)
+    expect(NAIWA_CHAPTER_CHRONICLES.length).toBe(10);
+    const forbidden = /广告白嫖|金币直购|看广告|肉鸽技能|肉鸽等级|肉鸽强化|零氪|激励视频|免费补给|装备盲盒|暴富淘金|魔王悬赏|挂机巡逻|奶龙/;
+    for (let ch = 1; ch <= 10; ch++) {
+      const c = NAIWA_CHAPTER_CHRONICLES[ch - 1];
+      const joined = `${c.title}${c.pos2Boss}${c.pos5Boss}${c.pos6Banner}${c.pos7Banner}${c.pos10Boss}${c.pos10Phase}${c.ultQuip}`;
+      expect(forbidden.test(joined), `Forbidden word in chapter ${ch} chronicle`).toBe(false);
+      expect(getStageBossQuip((ch - 1) * 10 + 2, 'intro')).toBe(c.pos2Boss);
+      expect(getStageBossQuip((ch - 1) * 10 + 5, 'intro')).toBe(c.pos5Boss);
+      expect(getStageBossQuip((ch - 1) * 10 + 10, 'intro')).toBe(c.pos10Boss);
+      expect(getStageBossQuip((ch - 1) * 10 + 10, 'phase')).toBe(c.pos10Phase);
+    }
+
+    // 2. 8 Super-Weapon Evos including textbook P30/P37 balloon_chariot & P55 lunar_tide!
+    expect(COMBO_EVO_DEFS.length).toBe(8);
+    const evoSave = createInitialSave();
+    const ew = new CombatWorld();
+    ew.resetRun(2, evoSave, 20261215, false);
+    ew.pickRogueSkill('hyper_gatling');
+    ew.pickRogueSkill('emergency_squad');
+    ew.pickRogueSkill('frost_nova');
+    ew.pickRogueSkill('ult_overcharge');
+    expect(ew.activeSuperEvos).toContain('balloon_chariot');
+    expect(ew.activeSuperEvos).toContain('lunar_tide');
+
+    let sawChariot = false;
+    let sawLunar = false;
+    for (let f = 0; f < 60 * 10 && !ew.isFinished; f++) {
+      ew.step(FIXED_DT);
+      if (ew.ultEntities.some((ue) => ue.active && ue.kind === 'balloon_chariot')) sawChariot = true;
+      if (ew.ultEntities.some((ue) => ue.active && ue.kind === 'lunar_tide')) sawLunar = true;
+      ew.events.clear();
+    }
+    expect(sawChariot).toBe(true);
+    expect(sawLunar).toBe(true);
+
+    // 3. Pos 6 spawns chain-explosive biogas barrels & standee turret pads; stepping on turret_pad deploys dual shoulder turrets!
+    const fw = new CombatWorld();
+    fw.resetRun(6, evoSave, 20261215, false);
+    fw.shieldCharges = 5;
+    let sawExpBarrel = false;
+    let sawTurretPad = false;
+    let activatedTurrets = false;
+    for (let f = 0; f < 60 * 24 && !fw.isFinished; f++) {
+      if (fw.pendingDraftChoices.length > 0) {
+        fw.pickRogueSkill(fw.pendingDraftChoices[0]);
+      }
+      // Steer onto turret_pad when one appears!
+      const pad = fw.obstacles.find((o) => o.active && o.kind === 'turret_pad');
+      if (pad) {
+        sawTurretPad = true;
+        fw.setTargetPos(pad.x, Math.max(460, Math.min(680, pad.y)));
+      }
+      if (fw.obstacles.some((o) => o.active && o.kind === 'explosive_barrel')) {
+        sawExpBarrel = true;
+      }
+      fw.step(FIXED_DT);
+      if (fw.standeeTurretTimer > 0) activatedTurrets = true;
+      fw.events.clear();
+    }
+    expect(sawExpBarrel).toBe(true);
+    expect(sawTurretPad).toBe(true);
+    expect(activatedTurrets).toBe(true);
   });
 });
