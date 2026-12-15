@@ -728,8 +728,8 @@ export class GameApp {
   private showTelemetry = false;
   private desktopKeyboardActive =
     typeof window !== 'undefined' &&
-    window.innerWidth > 540 &&
-    !Boolean((window as unknown as { NaiwaNative?: unknown }).NaiwaNative);
+    !Boolean((window as unknown as { NaiwaNative?: unknown }).NaiwaNative) &&
+    (window.innerWidth > 540 || Boolean(window.matchMedia?.('(pointer: fine)')?.matches));
   private showSettingsModal = false;
   private showPatrolModal = false;
   private showTrialsModal = false;
@@ -1391,6 +1391,54 @@ export class GameApp {
     }
     this.drawPixelIcon(iconKey, startX + iconSize * 0.5, y, iconSize, 1, 1, 1, alpha);
     b.drawLabel(text, startX + iconSize + gap, y, fontPx, color, 'left', alpha, 3, availTextW);
+  }
+
+  /**
+   * 桌面 Web / 离线 HTML 专属像素机械键帽小角标（仅 desktopKeyboardActive 时绘制，手机/APK 零干扰）
+   */
+  private drawKeyCapBadge(
+    keyLabel: string,
+    anchorX: number,
+    anchorY: number,
+    anchor: 'tl' | 'tr' | 'bl' | 'br' | 'tc' = 'tl',
+    highlight = false,
+    alpha = 1
+  ): void {
+    if (!this.desktopKeyboardActive || alpha <= 0.02) return;
+    const b = this.batcher;
+    const textHex = highlight ? '#FDE047' : '#F1F5F9';
+    const entry = b.labelCache.getOrBake(keyLabel, 13, textHex, 2);
+    const w = Math.max(20, Math.min(72, Math.ceil(entry.w) + 10));
+    const h = 19;
+    let x = anchorX;
+    let y = anchorY;
+    if (anchor === 'tr') {
+      x = anchorX - w;
+    } else if (anchor === 'bl') {
+      y = anchorY - h;
+    } else if (anchor === 'br') {
+      x = anchorX - w;
+      y = anchorY - h;
+    } else if (anchor === 'tc') {
+      x = Math.round(anchorX - w * 0.5);
+    }
+    x = Math.round(x);
+    y = Math.round(y);
+    // 16-bit mechanical keycap: dark rim + raised key face + 1px bright bevel + 2px 3D bottom lip
+    b.drawRect(x, y, w, h, 0.04, 0.06, 0.11, 0.94 * alpha);
+    b.drawRect(x + 1, y + 1, w - 2, h - 4, 0.15, 0.2, 0.3, 0.96 * alpha);
+    b.drawRect(
+      x + 1,
+      y + 1,
+      w - 2,
+      1,
+      highlight ? 0.99 : 0.62,
+      highlight ? 0.88 : 0.72,
+      highlight ? 0.32 : 0.86,
+      0.92 * alpha
+    );
+    b.drawRect(x + 1, y + h - 3, w - 2, 2, 0.08, 0.11, 0.17, 0.98 * alpha);
+    b.drawLabel(keyLabel, x + w * 0.5, y + 8, 13, textHex, 'center', alpha, 2, w - 4);
   }
 
   private resolveBossSprite(bossId: BossId, frameBit: number): string {
@@ -5544,6 +5592,7 @@ export class GameApp {
         b.drawNineSlice('ui_btn_red', bx, by, 22, 22, 6, 1.5);
         b.drawLabel(`${Math.min(99, tb.badgeCount)}`, bx + 11, by + 11, 13, '#FFFFFF');
       }
+      this.drawKeyCapBadge(String(i + 1), tx + 3, drawY - 5, 'tl', isAct);
     }
 
     // Step 4 Tutorial Pointer cleanly ABOVE the Battle CTA row (zero overlap with CTA buttons!)
@@ -5583,6 +5632,7 @@ export class GameApp {
     });
     b.drawNineSlice(canPrev ? 'ui_panel_card' : 'ui_btn_gray', 14, cy + 4 + (pPrev && canPrev ? 2 : 0), 56, 56, 6, 2);
     b.drawLabel('<', 42, cy + 32, 22, canPrev ? '#FFF9DB' : '#8B9BB4');
+    if (canPrev) this.drawKeyCapBadge('A', 16, cy + 58 + (pPrev ? 2 : 0), 'bl', false);
 
     const pNext = this.registerButton('btn_next_stg', 380, cy + 4, 56, 56, () => {
       if (canNext) {
@@ -5594,6 +5644,7 @@ export class GameApp {
     });
     b.drawNineSlice(canNext ? 'ui_panel_card' : 'ui_btn_gray', 380, cy + 4 + (pNext && canNext ? 2 : 0), 56, 56, 6, 2);
     b.drawLabel('>', 408, cy + 32, 22, canNext ? '#FFF9DB' : '#8B9BB4');
+    if (canNext) this.drawKeyCapBadge('D', 434, cy + 58 + (pNext ? 2 : 0), 'br', false);
 
     // Clickable center Stage Banner -> Flexible Stage Selector Modal
     const pStageSel = this.registerButton('btn_open_stage_select', 76, cy + 4, 298, 56, () => {
@@ -5602,6 +5653,7 @@ export class GameApp {
       this.showStageSelectModal = true;
     });
     b.drawNineSlice('ui_panel_card', 76, cy + 4 + (pStageSel ? 1 : 0), 298, 56, 6, 1.5, 1, 1, 1, 0.72);
+    this.drawKeyCapBadge('G', 372, cy + 6 + (pStageSel ? 1 : 0), 'tr', false);
     const bareName = stg.name.replace(/^第\d+关[·\s-]*/, '');
     const bannerLabel = `第${this.save.selectedStage}关 · ${bareName}`;
     const titleFont = bannerLabel.length > 12 ? 14 : 16;
@@ -5877,6 +5929,7 @@ export class GameApp {
         13,
         '#FFF9DB'
       );
+      this.drawKeyCapBadge('U', ultPillX + ultPillW - 4, pillY + 6 + (pUltPill ? 1 : 0), 'tr', false);
 
       // Right Pill: 10-Tier 「奶学功勋」 Milestones with live claimable red badge!
       const msClaimable = getClaimableMilestoneCount(this.save);
@@ -6045,6 +6098,7 @@ export class GameApp {
     } else {
       this.drawIconLabel('ui_play', '开始突击', ctaCenterX, ctaY + ctaH * 0.5, 23, '#FFFFFF');
     }
+    this.drawKeyCapBadge('空格', ctaX + ctaW - 6, ctaY + ctaH - 5 + (pStart ? 2 : 0), 'br', true);
 
     // First-run onboarding hand pointing cleanly to Primary Campaign CTA without blocking
     if (!this.save.tutorial.moved2D && Object.keys(this.save.clearedStages).length === 0) {
@@ -6628,6 +6682,7 @@ export class GameApp {
       1,
       94
     );
+    this.drawKeyCapBadge('Q', 22, deckTop - 8 + (pModeHero ? 1 : 0), 'tl', this.codexMode === 'heroes');
 
     const pModeVillain = this.registerButton('btn_codex_mode_villains', 130, deckTop + 4, 110, 30, () => {
       if (this.codexMode !== 'villains') {
@@ -6658,6 +6713,7 @@ export class GameApp {
       1,
       96
     );
+    this.drawKeyCapBadge('E', 130, deckTop - 8 + (pModeVillain ? 1 : 0), 'tl', this.codexMode === 'villains');
     if (claimableVillains > 0) {
       b.drawNineSlice('ui_btn_red', 222, deckTop, 22, 18, 4, 1);
       b.drawLabel(
@@ -6680,6 +6736,7 @@ export class GameApp {
     });
     b.drawNineSlice('ui_btn_purple', 246, deckTop + 4 + (pSwapUlt ? 1 : 0), 84, 30, 6, 1.5);
     this.drawIconLabel('ui_star', '换大招', 288, deckTop + 19 + (pSwapUlt ? 1 : 0), 13, '#FFF9DB');
+    this.drawKeyCapBadge('U', 246, deckTop - 8 + (pSwapUlt ? 1 : 0), 'tl', false);
 
     const pAuto = this.registerButton('btn_auto_lineup', 334, deckTop + 4, 94, 30, () => {
       autoSelectStrongestLineup(this.save);
@@ -7800,6 +7857,7 @@ export class GameApp {
     });
     b.drawNineSlice('ui_panel_dark', 10, rowY + (pPause ? 2 : 0), 52, 46, 6, 1.5, 1, 1, 1, 0.82);
     this.drawPixelIcon('ui_pause', 36, rowY + 23 + (pPause ? 2 : 0), 22);
+    this.drawKeyCapBadge('P', 62, rowY + 46 + (pPause ? 2 : 0), 'br', false);
 
     // Right: Squad counter pill with crisp pixel Naiwa sprite (respecting mini-game capsule offset)
     const hasCapsuleHud = (this.platform.getViewportMetrics().capsuleRect?.width ?? 0) > 0;
@@ -8145,8 +8203,23 @@ export class GameApp {
         uw - 10
       );
       if (this.desktopKeyboardActive) {
-        b.drawNineSlice('ui_panel_dark', ux + 10, uy - 24, uw - 20, 20, 4, 1, 1, 1, 1, 0.88);
-        b.drawLabel(ready ? '[空格]释放' : '[空格]', ux + uw * 0.5, uy - 14, 13, ready ? '#FDE047' : '#CBD5E1', 'center', 1, 3, uw - 24);
+        this.drawKeyCapBadge(ready ? '空格 释放' : '空格', ux + uw * 0.5, uy - 22, 'tc', ready);
+        // Subtle auto-fading desktop movement hint in bottom-left during opening 8.5s (zero clutter during Boss!)
+        if (w.time < 8.5 || !this.save.tutorial.moved2D) {
+          const hintAlpha = !this.save.tutorial.moved2D
+            ? 0.92
+            : w.time < 6.8
+              ? 0.88
+              : Math.max(0, (8.5 - w.time) / 1.7) * 0.88;
+          if (hintAlpha > 0.04) {
+            const hy = this.viewH - this.bottomPad - 30;
+            b.drawRect(10, hy - 3, 214, 25, 0.04, 0.06, 0.11, 0.62 * hintAlpha);
+            this.drawKeyCapBadge('WASD', 14, hy, 'tl', false, hintAlpha);
+            b.drawLabel('移动', 68, hy + 9, 13, '#E2E8F0', 'left', hintAlpha, 2);
+            this.drawKeyCapBadge('Shift', 106, hy, 'tl', false, hintAlpha);
+            b.drawLabel('慢走躲弹', 158, hy + 9, 13, '#A5F3FC', 'left', hintAlpha, 2);
+          }
+        }
       }
 
       // Step 3 Onboarding Hand pointing accurately to the 88x88 Meme Ultimate Button
@@ -8251,6 +8324,7 @@ export class GameApp {
       16,
       this.save.muted ? '#FF6B6B' : '#8FD18E'
     );
+    this.drawKeyCapBadge('M', px + 14 + togW - 4, togY + 4 + (pMute ? 2 : 0), 'tr', false);
 
     const pFps = this.registerButton('btn_pause_fps', px + pw - 14 - togW, togY, togW, 54, () => {
       this.showTelemetry = !this.showTelemetry;
@@ -8264,6 +8338,7 @@ export class GameApp {
       16,
       this.showTelemetry ? '#67E8F9' : '#C0CBDC'
     );
+    this.drawKeyCapBadge('F3', px + pw - 18, togY + 4 + (pFps ? 2 : 0), 'tr', false);
 
     // Bottom Action Buttons (h = 62px, 20px font)
     const actY = py + 390;
@@ -8272,12 +8347,19 @@ export class GameApp {
     });
     b.drawNineSlice('ui_btn_green', px + 14, actY + (pResume ? 2 : 0), togW, 62, 6, 2);
     this.drawIconLabel('ui_play', '继续战斗', px + 14 + togW * 0.5, actY + 31, 20, '#FFFFFF');
+    this.drawKeyCapBadge('空格', px + 14 + togW - 4, actY + 58 + (pResume ? 2 : 0), 'br', true);
 
     const pRetreat = this.registerButton('btn_pause_retreat', px + pw - 14 - togW, actY, togW, 62, () => {
       this.retreatAndSettleToLobby();
     });
     b.drawNineSlice('ui_btn_red', px + pw - 14 - togW, actY + (pRetreat ? 2 : 0), togW, 62, 6, 2);
     this.drawIconLabel('ui_shield', '结算回城', px + pw - 14 - togW * 0.5, actY + 31, 20, '#FFFFFF');
+    this.drawKeyCapBadge('Q', px + pw - 18, actY + 58 + (pRetreat ? 2 : 0), 'br', false);
+
+    if (this.desktopKeyboardActive) {
+      b.drawNineSlice('ui_panel_dark', px + 10, py + ph + 8, pw - 20, 28, 6, 1.5, 1, 1, 1, 0.88);
+      b.drawLabel('R 重开本关 · Esc 继续 · Shift 慢走躲弹', 225, py + ph + 22, 13, '#CBD5E1', 'center', 1, 2, pw - 32);
+    }
   }
 
   // ============================================================================
@@ -8325,6 +8407,7 @@ export class GameApp {
       b.drawNineSlice(comboEvo ? 'ui_panel_cyan' : 'ui_panel_card', 26, cy + (pressed ? 2 : 0), 398, 110, 6, 2);
       b.drawNineSlice('ui_panel_dark', 36, cy + 23, 64, 64, 6, 1.5);
       b.drawSprite(this.resolveSprite(def.spriteKey, 'vfx_xp_gem'), 68, cy + 55, 40, 40);
+      this.drawKeyCapBadge(String(i + 1), 29, cy + 3 + (pressed ? 2 : 0), 'tl', Boolean(comboEvo));
 
       b.drawNineSlice(comboEvo ? 'ui_btn_gold' : 'ui_btn_purple', 108, cy + 13, 64, 26, 6, 1.5);
       b.drawLabel(comboEvo ? '超武必出' : def.tag, 140, cy + 26, 13, comboEvo ? '#181425' : '#FFF9DB', 'center', 1, 3, 56);
@@ -8377,6 +8460,7 @@ export class GameApp {
     });
     b.drawNineSlice('ui_btn_red', px + pw - 42, py - 18 + (pClose ? 2 : 0), 44, 44, 6, 1.5);
     b.drawLabel('✕', px + pw - 20, py + 4 + (pClose ? 2 : 0), 18, '#FFFFFF');
+    this.drawKeyCapBadge('Esc', px + pw + 2, py - 28 + (pClose ? 2 : 0), 'tr', false);
 
     const p = computePatrolRewards(this.save, Date.now());
     b.drawLabel(
@@ -8504,6 +8588,7 @@ export class GameApp {
     });
     b.drawNineSlice('ui_btn_red', px + pw - 52, py + 8 + (pClose ? 2 : 0), 44, 44, 6, 1.5);
     b.drawLabel('✕', px + pw - 30, py + 30 + (pClose ? 2 : 0), 18, '#FFFFFF');
+    this.drawKeyCapBadge('Esc', px + pw - 8, py - 4 + (pClose ? 2 : 0), 'tr', false);
 
     const ch = Math.max(1, Math.min(MAX_CAMPAIGN_CHAPTER, Math.ceil(this.save.unlockedStage / 10)));
 
@@ -8576,6 +8661,7 @@ export class GameApp {
     });
     b.drawNineSlice('ui_btn_red', px + pw - 54, py + 12 + (pClose ? 2 : 0), 44, 44, 6, 1.5);
     b.drawLabel('✕', px + pw - 32, py + 34 + (pClose ? 2 : 0), 18, '#FFFFFF');
+    this.drawKeyCapBadge('Esc', px + pw - 10, py - 2 + (pClose ? 2 : 0), 'tr', false);
 
     const claimedCnt = (this.save.claimedMilestones || []).length;
     b.drawLabel(
@@ -8671,6 +8757,7 @@ export class GameApp {
     });
     b.drawNineSlice('ui_btn_red', px + pw - 52, py + 8 + (pClose ? 2 : 0), 44, 44, 6, 1.5);
     b.drawLabel('✕', px + pw - 30, py + 30 + (pClose ? 2 : 0), 18, '#FFFFFF');
+    this.drawKeyCapBadge('Esc', px + pw - 8, py - 4 + (pClose ? 2 : 0), 'tr', false);
 
     const cardStartY = py + 54;
     const cardW = pw - 24;
@@ -8841,6 +8928,7 @@ export class GameApp {
     });
     b.drawNineSlice('ui_btn_red', px + pw - 54, py + 12 + (pClose ? 2 : 0), 44, 44, 6, 1.5);
     b.drawLabel('✕', px + pw - 32, py + 34 + (pClose ? 2 : 0), 18, '#FFFFFF');
+    this.drawKeyCapBadge('Esc', px + pw - 10, py - 2 + (pClose ? 2 : 0), 'tr', false);
 
     // Huge Animated Pixel Close-Up Showcase Box (156x168px hero close-up)
     const boxX = px + 18;
@@ -9279,6 +9367,7 @@ export class GameApp {
     });
     b.drawNineSlice('ui_btn_red', px + pw - 54, py + 12 + (pClose ? 2 : 0), 44, 44, 6, 1.5);
     b.drawLabel('✕', px + pw - 32, py + 34 + (pClose ? 2 : 0), 18, '#FFFFFF');
+    this.drawKeyCapBadge('Esc', px + pw - 10, py - 2 + (pClose ? 2 : 0), 'tr', false);
 
     // Showcase Box (380x182)
     const boxX = px + 18;
@@ -9509,6 +9598,7 @@ export class GameApp {
     });
     b.drawNineSlice('ui_btn_red', px + pw - 54, py + 12 + (pClose ? 2 : 0), 44, 44, 6, 1.5);
     b.drawLabel('✕', px + pw - 32, py + 34 + (pClose ? 2 : 0), 18, '#FFFFFF');
+    this.drawKeyCapBadge('Esc', px + pw - 10, py - 2 + (pClose ? 2 : 0), 'tr', false);
 
     // v5.0 3-Volume Selector Tabs (第一卷 1-100 | 第二卷 101-200 | 第三卷 201-300)
     const curChClamped = Math.max(1, Math.min(MAX_CAMPAIGN_CHAPTER, this.stageSelectChapter));
@@ -9712,6 +9802,7 @@ export class GameApp {
       16,
       this.save.muted ? '#FF6B6B' : '#8FD18E'
     );
+    this.drawKeyCapBadge('M', px + 16 + togW - 4, togY + 4 + (pMute ? 2 : 0), 'tr', false);
 
     const pFps = this.registerButton('btn_set_fps', px + pw - 16 - togW, togY, togW, 54, () => {
       this.showTelemetry = !this.showTelemetry;
@@ -9725,6 +9816,7 @@ export class GameApp {
       16,
       this.showTelemetry ? '#67E8F9' : '#C0CBDC'
     );
+    this.drawKeyCapBadge('F3', px + pw - 20, togY + 4 + (pFps ? 2 : 0), 'tr', false);
 
     const tips = [
       ['1. 全屏自由 2D 走位 · 电脑键位', '触屏拖动或 WASD/方向键走位，按住Shift慢走躲弹，空格放大招！'],
@@ -9744,6 +9836,7 @@ export class GameApp {
     });
     b.drawNineSlice('ui_btn_green', 115, py + 404 + (pClose ? 2 : 0), 220, 56, 6, 2);
     this.drawIconLabel('ui_play', '返回游戏', 225, py + 432, 20, '#FFFFFF');
+    this.drawKeyCapBadge('Esc', 331, py + 456 + (pClose ? 2 : 0), 'br', false);
   }
 
   private renderNearMissReviveModal(): void {
@@ -10214,12 +10307,14 @@ export class GameApp {
       });
       b.drawNineSlice('ui_btn_purple', 38, cy + 306 + (pHome ? 2 : 0), 180, 62, 6, 2);
       this.drawIconLabel('ui_shield', '返回主城', 128, cy + 337, 19, '#FFF9DB');
+      this.drawKeyCapBadge('Q', 214, cy + 310 + (pHome ? 2 : 0), 'tr', false);
 
       const pRetryBounty = this.registerButton('btn_res_next', 232, cy + 306, 180, 62, () => {
         this.startBountyBattle();
       });
       b.drawNineSlice('ui_btn_green', 232, cy + 306 + (pRetryBounty ? 2 : 0), 180, 62, 6, 2);
       this.drawIconLabel('ui_recycle', '换阵再战', 322, cy + 337, 20, '#FFFFFF');
+      this.drawKeyCapBadge('空格', 408, cy + 310 + (pRetryBounty ? 2 : 0), 'tr', true);
       return;
     }
 
@@ -10312,12 +10407,14 @@ export class GameApp {
       });
       b.drawNineSlice('ui_btn_purple', 38, cy + 268 + (pHome ? 2 : 0), 180, 62, 6, 2);
       this.drawIconLabel('ui_shield', '返回主城', 128, cy + 299, 19, '#FFF9DB');
+      this.drawKeyCapBadge('Q', 214, cy + 272 + (pHome ? 2 : 0), 'tr', false);
 
       const pFarmAgain = this.registerButton('btn_res_next', 232, cy + 268, 180, 62, () => {
         this.startGoldRushBattle();
       });
       b.drawNineSlice('ui_btn_green', 232, cy + 268 + (pFarmAgain ? 2 : 0), 180, 62, 6, 2);
       this.drawIconLabel('ui_recycle', '再刷一局', 322, cy + 299, 20, '#FFFFFF');
+      this.drawKeyCapBadge('空格', 408, cy + 272 + (pFarmAgain ? 2 : 0), 'tr', true);
     } else {
       const pArmory = this.registerButton('btn_res_lobby', 38, cy + 268, 180, 62, () => {
         if (win && this.save.selectedStage < this.save.unlockedStage) {
@@ -10329,6 +10426,7 @@ export class GameApp {
       });
       b.drawNineSlice('ui_btn_purple', 38, cy + 268 + (pArmory ? 2 : 0), 180, 62, 6, 2);
       this.drawIconLabel('ui_anvil', '回兵工厂', 128, cy + 299, 18, '#FFF9DB');
+      this.drawKeyCapBadge('Q', 214, cy + 272 + (pArmory ? 2 : 0), 'tr', false);
 
       const pNext = this.registerButton('btn_res_next', 232, cy + 268, 180, 62, () => {
         if (win) {
@@ -10339,6 +10437,7 @@ export class GameApp {
       });
       b.drawNineSlice('ui_btn_green', 232, cy + 268 + (pNext ? 2 : 0), 180, 62, 6, 2);
       this.drawIconLabel(win ? 'ui_play' : 'ui_recycle', win ? '下一关 ›' : '再次挑战', 322, cy + 299, 20, '#FFFFFF');
+      this.drawKeyCapBadge('空格', 408, cy + 272 + (pNext ? 2 : 0), 'tr', true);
     }
   }
 
