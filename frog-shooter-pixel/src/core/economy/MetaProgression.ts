@@ -281,6 +281,13 @@ export interface TutorialProgress {
   mergedFirstGear: boolean;
 }
 
+export interface DailyLimitsState {
+  dateKey: string;
+  goldRushUsed: number;
+  bountyUsed: number;
+  armoryAd3Used: number;
+}
+
 export interface SaveSnapshot {
   coins: number;
   unlockedStage: number;
@@ -312,6 +319,8 @@ export interface SaveSnapshot {
   claimedCodexEntries: string[];
   /** v5.7: Claimed per-chapter 3-tier progress chests (`ch<chapter>_3|7|10`) */
   claimedChapterChests: string[];
+  /** v6.0.0 Wave A: persistent daily limits for Gold Rush, Bounty Trial & Armory Ad Box */
+  dailyLimits?: DailyLimitsState;
 }
 
 export const FLYER_CUMULATIVE_TIERS = [10, 30, 60, 100] as const;
@@ -319,7 +328,72 @@ export const FLYER_GRAND_GOAL = 100;
 
 export const MAX_HERO_LEVEL = 40;
 export const MAX_LINEUP_SLOTS = 4;
-export const PATROL_MAX_SECONDS = 8 * 3600;
+export const PATROL_MAX_SECONDS = 12 * 3600;
+export const DAILY_TRIAL_FREE_LIMIT = 3;
+export const DAILY_TRIAL_AD_LIMIT = 2;
+export const DAILY_ARMORY_AD_LIMIT = 3;
+
+export function formatUtcDateKey(nowMs: number): string {
+  const d = new Date(nowMs);
+  const y = d.getFullYear();
+  const m = String(d.getMonth() + 1).padStart(2, '0');
+  const day = String(d.getDate()).padStart(2, '0');
+  return `${y}-${m}-${day}`;
+}
+
+export function syncDailyLimits(save: SaveSnapshot, dateKey: string): DailyLimitsState {
+  if (!save.dailyLimits || save.dailyLimits.dateKey !== dateKey) {
+    save.dailyLimits = {
+      dateKey,
+      goldRushUsed: 0,
+      bountyUsed: 0,
+      armoryAd3Used: 0
+    };
+  }
+  return save.dailyLimits;
+}
+
+export function getTrialDailyQuota(
+  save: Readonly<SaveSnapshot>,
+  mode: 'gold_rush' | 'bounty',
+  dateKey: string
+): { used: number; freeLeft: number; adLeft: number; totalCap: number } {
+  const dl = save.dailyLimits && save.dailyLimits.dateKey === dateKey ? save.dailyLimits : null;
+  const used = dl ? (mode === 'gold_rush' ? dl.goldRushUsed : dl.bountyUsed) : 0;
+  const freeLeft = Math.max(0, DAILY_TRIAL_FREE_LIMIT - used);
+  const adUsed = Math.max(0, used - DAILY_TRIAL_FREE_LIMIT);
+  const adLeft = Math.max(0, DAILY_TRIAL_AD_LIMIT - adUsed);
+  return { used, freeLeft, adLeft, totalCap: DAILY_TRIAL_FREE_LIMIT + DAILY_TRIAL_AD_LIMIT };
+}
+
+export function consumeTrialEntry(
+  save: SaveSnapshot,
+  mode: 'gold_rush' | 'bounty',
+  dateKey: string
+): boolean {
+  const dl = syncDailyLimits(save, dateKey);
+  const cap = DAILY_TRIAL_FREE_LIMIT + DAILY_TRIAL_AD_LIMIT;
+  if (mode === 'gold_rush') {
+    if (dl.goldRushUsed >= cap) return false;
+    dl.goldRushUsed++;
+    return true;
+  }
+  if (dl.bountyUsed >= cap) return false;
+  dl.bountyUsed++;
+  return true;
+}
+
+export function getDailyArmoryAdRemaining(save: Readonly<SaveSnapshot>, dateKey: string): number {
+  const dl = save.dailyLimits && save.dailyLimits.dateKey === dateKey ? save.dailyLimits : null;
+  return Math.max(0, DAILY_ARMORY_AD_LIMIT - (dl?.armoryAd3Used ?? 0));
+}
+
+export function consumeDailyArmoryAd(save: SaveSnapshot, dateKey: string): boolean {
+  const dl = syncDailyLimits(save, dateKey);
+  if (dl.armoryAd3Used >= DAILY_ARMORY_AD_LIMIT) return false;
+  dl.armoryAd3Used++;
+  return true;
+}
 
 export type HeroAscensionTier = 0 | 1 | 2 | 3;
 
@@ -695,9 +769,10 @@ export function migrateSaveWithReport(raw: unknown, nowMs = 0): SaveMigrationRep
   }
 
   const claimedSet = new Set<number>();
+  const maxBountyKey = MAX_CAMPAIGN_CHAPTER * 10 + (BOUNTY_RANK_TIERS.length - 1);
   if (Array.isArray(srcRaw.bountyClaimedTiers)) {
     for (const idx of srcRaw.bountyClaimedTiers) {
-      if (typeof idx === 'number' && Number.isInteger(idx) && idx >= 0 && idx <= 104) {
+      if (typeof idx === 'number' && Number.isInteger(idx) && idx >= 0 && idx <= maxBountyKey) {
         claimedSet.add(idx);
       }
     }
@@ -813,6 +888,17 @@ export function migrateSaveWithReport(raw: unknown, nowMs = 0): SaveMigrationRep
     ? Array.from(new Set(srcRaw.claimedChapterChests.filter((k): k is string => typeof k === 'string' && k.length > 0)))
     : [];
 
+  const rawDaily = srcRaw.dailyLimits;
+  const dailyLimits: DailyLimitsState | undefined =
+    rawDaily && typeof rawDaily === 'object' && typeof rawDaily.dateKey === 'string' && rawDaily.dateKey.length >= 8
+      ? {
+          dateKey: rawDaily.dateKey,
+          goldRushUsed: typeof rawDaily.goldRushUsed === 'number' && Number.isFinite(rawDaily.goldRushUsed) ? Math.max(0, Math.floor(rawDaily.goldRushUsed)) : 0,
+          bountyUsed: typeof rawDaily.bountyUsed === 'number' && Number.isFinite(rawDaily.bountyUsed) ? Math.max(0, Math.floor(rawDaily.bountyUsed)) : 0,
+          armoryAd3Used: typeof rawDaily.armoryAd3Used === 'number' && Number.isFinite(rawDaily.armoryAd3Used) ? Math.max(0, Math.floor(rawDaily.armoryAd3Used)) : 0
+        }
+      : undefined;
+
   // 5. Add refundedCoins directly to save.coins
   const merged: SaveSnapshot = {
     coins: baseCoins + refundedCoins,
@@ -867,7 +953,8 @@ export function migrateSaveWithReport(raw: unknown, nowMs = 0): SaveMigrationRep
     claimedMilestones,
     codexKills,
     claimedCodexEntries,
-    claimedChapterChests
+    claimedChapterChests,
+    ...(dailyLimits ? { dailyLimits } : {})
   };
 
   if (!isUltimateMemeUnlocked(merged, merged.selectedUltimate)) {
@@ -1232,10 +1319,21 @@ export function autoSelectStrongestLineup(save: SaveSnapshot): HeroId[] {
   const scored = unlocked.map((hid) => {
     const cfg = b.heroes[hid];
     const interval = cfg?.fireInterval || 0.45;
+    const pelletsFactor = Math.max(HERO_BASE_MULTI_FACTOR[hid] ?? 1.0, 1 + Math.max(0, (cfg?.pellets ?? 1) - 1) * 0.52);
+    const pierceFactor = 1 + Math.min(4, cfg?.pierce ?? 0) * 0.14;
+    const aoeFactor = (cfg?.aoeRadius ?? 0) > 0 ? 1 + Math.min(0.45, (cfg?.aoeMult ?? 0) * 0.55) : 1.0;
+    const chainFactor = (cfg?.chainTargets ?? 0) > 0 ? 1 + Math.min(0.55, cfg.chainTargets * (cfg.chainMult || 0.5) * 0.22) : 1.0;
+    const omniBonus = HERO_FACTION_MAP[hid] === 'omni' ? 1.24 : 1.0;
+    const critFactor = cfg && cfg.critChance > 0 ? 1 + cfg.critChance * (Math.max(1.8, cfg.critMult) - 1) : 1.0;
     const score =
       ((hid === 'basic' ? 0.55 : 1.0) *
         getHeroDamageMult(save, hid) *
-        (HERO_BASE_MULTI_FACTOR[hid] ?? 1.0)) /
+        pelletsFactor *
+        pierceFactor *
+        aoeFactor *
+        chainFactor *
+        critFactor *
+        omniBonus) /
       interval;
     return { hid, score };
   });
@@ -1517,7 +1615,7 @@ export function computePatrolRewards(
   const elapsedSec = Math.min(PATROL_MAX_SECONDS, Math.floor(rawElapsed + accumulatedSec));
   const chapter = Math.max(1, Math.min(MAX_CAMPAIGN_CHAPTER, Math.ceil(Math.max(1, save.unlockedStage) / 10)));
   const midStage = ConfigRegistry.getStage(Math.min(MAX_CAMPAIGN_STAGE, (chapter - 1) * 10 + 5));
-  const coinsPerMin = Math.max(12, Math.round(midStage.clearBonus * 0.22));
+  const coinsPerMin = Math.max(4, Math.round(midStage.clearBonus * 0.014));
   let coins = Math.floor((elapsedSec / 60) * coinsPerMin);
   if (elapsedSec >= 45 && coins < coinsPerMin) {
     coins = coinsPerMin;
@@ -1882,7 +1980,7 @@ export const NAIWA_MILESTONES: readonly NaiwaMilestoneDef[] = [
   { id: 'ms_s30', reqClearStage: 30, title: '街头派单·意义不明', citizenBadge: '路边发传单专员', coins: 1800, crates: 3, rewardNote: '1.8K币 + 3奶盒' },
   { id: 'ms_s60', reqClearStage: 60, title: '黄桃战备·糖水入魂', citizenBadge: '黄桃罐头品鉴官', coins: 4500, crates: 4, rewardNote: '4.5K币 + 4奶盒' },
   { id: 'ms_s100', reqClearStage: 100, title: '百关笑穿·绝不叛变', citizenBadge: '世蛙会编外元老', coins: 12000, crates: 5, allStarUp: true, rewardNote: '12K币 + 5奶盒 + 全队★+1' },
-  { id: 'ms_s130', reqClearStage: 130, title: '深渊蹦迪·别笑超频', citizenBadge: '捧腹思想研究员', coins: 22000, crates: 5, rewardNote: '22K币 + 5奶盒' },
+  { id: 'ms_s130', reqClearStage: 130, title: '深渊蹦迪·别笑超频', citizenBadge: '捧腹奥义研究员', coins: 22000, crates: 5, rewardNote: '22K币 + 5奶盒' },
   { id: 'ms_s160', reqClearStage: 160, title: '胶带封嘴·物理静音', citizenBadge: '银胶带纪律委员', coins: 36000, crates: 6, rewardNote: '36K币 + 6奶盒' },
   { id: 'ms_s200', reqClearStage: 200, title: '二卷屠神·小七吃撑', citizenBadge: '深渊安迪大师兄', coins: 65000, crates: 6, allStarUp: true, rewardNote: '65K币 + 6奶盒 + 全队★+1' },
   { id: 'ms_s240', reqClearStage: 240, title: '星海化缘·流动立牌', citizenBadge: '奶托邦街头先知', coins: 95000, crates: 7, rewardNote: '95K币 + 7奶盒' },

@@ -47,6 +47,27 @@ export class WebAdapter implements IPlatformAdapter {
     return c;
   }
 
+  private safeProbeEl: HTMLDivElement | null = null;
+
+  private readCssSafeAreaInsets(): { top: number; bottom: number } {
+    if (typeof document === 'undefined' || !document.body) return { top: 0, bottom: 0 };
+    if (!this.safeProbeEl) {
+      const el = document.createElement('div');
+      el.style.cssText =
+        'position:fixed;left:-9999px;top:0;width:0;height:0;visibility:hidden;pointer-events:none;' +
+        'padding-top:env(safe-area-inset-top, 0px);padding-bottom:env(safe-area-inset-bottom, 0px);';
+      document.body.appendChild(el);
+      this.safeProbeEl = el;
+    }
+    const cs = window.getComputedStyle(this.safeProbeEl);
+    const top = parseFloat(cs.paddingTop) || 0;
+    const bottom = parseFloat(cs.paddingBottom) || 0;
+    return {
+      top: Number.isFinite(top) ? Math.max(0, Math.min(88, Math.round(top))) : 0,
+      bottom: Number.isFinite(bottom) ? Math.max(0, Math.min(54, Math.round(bottom))) : 0
+    };
+  }
+
   public getViewportMetrics(): ViewportMetrics {
     const rect = this.canvas.getBoundingClientRect();
     const w = Math.max(280, rect.width || window.innerWidth);
@@ -55,24 +76,31 @@ export class WebAdapter implements IPlatformAdapter {
     const dpr = Math.min(Math.max(window.devicePixelRatio || 1, 1), 2.0);
     const isDesktopFrame = window.innerWidth > 540;
     const isNativeAndroid = Boolean((window as unknown as { NaiwaNative?: unknown }).NaiwaNative);
-    const topSafe = isDesktopFrame ? 10 : isNativeAndroid ? 14 : 16;
-    // Only simulate WeChat/Douyin capsule on web preview — hide on native Android APK!
-    const capsuleRect = isNativeAndroid
+    const cssInsets = this.readCssSafeAreaInsets();
+    const topSafe = Math.max(isDesktopFrame ? 10 : isNativeAndroid ? 14 : 16, cssInsets.top);
+    const bottomSafe = Math.max(isDesktopFrame ? 8 : 14, cssInsets.bottom);
+    // Only simulate WeChat/Douyin capsule when explicitly requested via `?mockCapsule=1`!
+    const mockCapsule =
+      !isNativeAndroid &&
+      typeof window !== 'undefined' &&
+      typeof window.location?.search === 'string' &&
+      window.location.search.includes('mockCapsule=1');
+    const capsuleRect = mockCapsule
       ? {
-          top: topSafe,
-          bottom: topSafe,
-          right: w - 8,
-          left: w - 8,
-          width: 0,
-          height: 0
-        }
-      : {
           top: topSafe,
           bottom: topSafe + 30,
           right: w - 10,
           left: w - 92,
           width: 82,
           height: 30
+        }
+      : {
+          top: topSafe,
+          bottom: topSafe,
+          right: w - 8,
+          left: w - 8,
+          width: 0,
+          height: 0
         };
     return {
       screenWidth: w,
@@ -80,11 +108,11 @@ export class WebAdapter implements IPlatformAdapter {
       dpr,
       safeArea: {
         top: topSafe,
-        bottom: h - (isDesktopFrame ? 8 : 14),
+        bottom: h - bottomSafe,
         left: 0,
         right: w,
         width: w,
-        height: h - topSafe - 10
+        height: Math.max(120, h - topSafe - bottomSafe)
       },
       capsuleRect
     };
@@ -195,6 +223,16 @@ export class WebAdapter implements IPlatformAdapter {
           return r.arrayBuffer();
         }),
       0.92
+    );
+  }
+
+  public preloadMemeUltAudio(memeId: UltimateMemeId): void {
+    const url = `./assets/audio/ult_${memeId}.mp3`;
+    this.audio.preloadClip(`ult_${memeId}`, () =>
+      fetch(url).then((r) => {
+        if (!r.ok) throw new Error(`HTTP ${r.status}`);
+        return r.arrayBuffer();
+      })
     );
   }
 

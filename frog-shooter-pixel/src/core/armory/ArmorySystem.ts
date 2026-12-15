@@ -188,8 +188,13 @@ export function getItemSummary(item: Readonly<ArmoryItem>): {
     effectText = pel > 0 ? `火力+${atkPct}% · 散射弹道+${pel}` : `火力+${atkPct}%`;
   } else if (item.slot === 'ammo') {
     const slow = Math.round(Math.min(0.45, 0.14 + lv * 0.025) * 100);
-    const bounce = lv >= 8 ? 2 : lv >= 3 ? 1 : 0;
-    effectText = bounce > 0 ? `冰缓${slow}% · 弹射+${bounce}次` : `命中附带冰缓${slow}%`;
+    const bounce = lv >= 15 ? 3 : lv >= 8 ? 2 : lv >= 3 ? 1 : 0;
+    const shredPct = lv >= 13 ? (lv - 12) * 4 : 0;
+    if (shredPct > 0) {
+      effectText = `冰缓${slow}% · 弹射+${bounce}次 · 破甲+${shredPct}%`;
+    } else {
+      effectText = bounce > 0 ? `冰缓${slow}% · 弹射+${bounce}次` : `命中附带冰缓${slow}%`;
+    }
   } else if (item.slot === 'charm') {
     const crit = Number((lv * 1.8).toFixed(1));
     const sh = lv >= 10 ? 2 : lv >= 4 ? 1 : 0;
@@ -673,11 +678,12 @@ export function computeArmoryBonuses(armory?: Readonly<ArmoryState>): ArmoryComb
   const chLv = armory.equipped.charm?.level ?? 0;
   const ulLv = armory.equipped.ult?.level ?? 0;
 
-  const atkMult = 1 + blLv * 0.06;
+  const ammoShredAtk = amLv >= 13 ? (amLv - 12) * 0.04 : 0;
+  const atkMult = 1 + blLv * 0.06 + ammoShredAtk;
   const bonusPellets = blLv >= 10 ? 2 : blLv >= 4 ? 1 : 0;
   const frostSlowPct = amLv > 0 ? Math.min(0.45, 0.14 + amLv * 0.025) : 0;
   const frostDuration = amLv > 0 ? 1.6 + amLv * 0.16 : 0;
-  const bounceCount = amLv >= 8 ? 2 : amLv >= 3 ? 1 : 0;
+  const bounceCount = amLv >= 15 ? 3 : amLv >= 8 ? 2 : amLv >= 3 ? 1 : 0;
   const critChanceBonus = chLv * 0.018;
   const xpGainMult = 1 + chLv * 0.06;
   const startingShields = chLv >= 10 ? 2 : chLv >= 4 ? 1 : 0;

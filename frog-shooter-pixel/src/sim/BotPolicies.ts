@@ -45,7 +45,10 @@ export function chooseBotTargetX(world: CombatWorld, profile: BotProfile): numbe
       }
     }
     if (nearestObstacleDanger) {
-      const candidates = [64, 114, 165, 225, 285, 336, 386];
+      const candidates =
+        world.stageRuleMode === 'narrow_bridge'
+          ? [114, 150, 188, 225, 262, 300, 336]
+          : [64, 114, 165, 225, 285, 336, 386];
       let bestX = world.squadX;
       let bestScore = -1e9;
       for (const cx of candidates) {
@@ -82,7 +85,7 @@ export function chooseBotTargetX(world: CombatWorld, profile: BotProfile): numbe
           bestX = cx;
         }
       }
-      return clampX(bestX);
+      return clampX(bestX, world);
     }
     if (profile === 'smart' && !world.boss.active) {
       // Find a safe X away from active/imminent laser_col & meteor_ring hazards!
@@ -102,7 +105,10 @@ export function chooseBotTargetX(world: CombatWorld, profile: BotProfile): numbe
         return false;
       };
       if (isDangerX(world.squadX)) {
-        const candidates = [70, 128, 185, 225, 265, 322, 380];
+        const candidates =
+          world.stageRuleMode === 'narrow_bridge'
+            ? [116, 152, 188, 225, 262, 298, 334]
+            : [70, 128, 185, 225, 265, 322, 380];
         let bestX = world.squadX;
         let bestDist = Infinity;
         for (const cx of candidates) {
@@ -114,7 +120,7 @@ export function chooseBotTargetX(world: CombatWorld, profile: BotProfile): numbe
             }
           }
         }
-        if (bestDist < Infinity) return clampX(bestX);
+        if (bestDist < Infinity) return clampX(bestX, world);
       }
     }
   }
@@ -216,7 +222,7 @@ export function chooseBotTargetX(world: CombatWorld, profile: BotProfile): numbe
         bp.y < world.squadY + 14 &&
         Math.abs(bp.x - world.squadX) < 42
       ) {
-        return clampX(bp.x > ROAD_CENTER ? bp.x - 95 : bp.x + 95);
+        return clampX(bp.x > ROAD_CENTER ? bp.x - 95 : bp.x + 95, world);
       }
     }
   }
@@ -251,7 +257,7 @@ export function chooseBotTargetX(world: CombatWorld, profile: BotProfile): numbe
       if (m.active && m.trait === 'treasure' && m.hp > 0 && m.y > 40 && m.y < world.squadY - 70) {
         const tLeft = (world.squadY - m.y) / Math.max(60, m.speed);
         if (curDps * tLeft >= m.hp * 0.85) {
-          return clampX(m.x);
+          return clampX(m.x, world);
         }
       }
     }
@@ -269,7 +275,7 @@ export function chooseBotTargetX(world: CombatWorld, profile: BotProfile): numbe
     }
     const threshold = profile === 'smart' ? 0.88 : 1.08;
     if (curDps * timeLeft >= (br.hp + guardHp) * threshold) {
-      return clampX(br.x);
+      return clampX(br.x, world);
     }
   }
 
@@ -345,7 +351,7 @@ export function chooseBotTargetX(world: CombatWorld, profile: BotProfile): numbe
     const idealLaneX = world.laneCenterX(chosenGate.lane);
     const safeMin = chosenGate.x + 26;
     const safeMax = chosenGate.x + chosenGate.w - 26;
-    return clampX(Math.max(safeMin, Math.min(safeMax, idealLaneX)));
+    return clampX(Math.max(safeMin, Math.min(safeMax, idealLaneX)), world);
   }
 
   // Priority 4: Highest-threat lowest monster on road
@@ -357,7 +363,7 @@ export function chooseBotTargetX(world: CombatWorld, profile: BotProfile): numbe
       threatX = m.x;
     }
   }
-  return clampX(threatX);
+  return clampX(threatX, world);
 }
 
 export function chooseBotTargetPos(world: CombatWorld, profile: BotProfile): { x: number; y: number } {

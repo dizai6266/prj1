@@ -196,7 +196,7 @@ export const COMBO_EVO_DEFS: readonly ComboEvoDef[] = [
     id: 'blizzard',
     name: '极寒暴风雪',
     pair: ['frost_nova', 'multishot_fan'],
-    desc: '冻伤目标额外 +25% 易伤，齐射附带暴雪穿透',
+    desc: '冻伤目标额外 +25% 易伤，齐射附带暴雪穿透 +2',
     accentHex: '#67E8F9'
   },
   {
@@ -224,7 +224,7 @@ export const COMBO_EVO_DEFS: readonly ComboEvoDef[] = [
     id: 'tape_silence',
     name: '全屏物理禁言',
     pair: ['tape_seal', 'ult_overcharge'],
-    desc: 'Boss 闭嘴延至 3.4s，大招充能速度大幅超频',
+    desc: '魔王闭嘴延至 3.4s，大招充能速度大幅超频',
     accentHex: '#CBD5E1'
   },
   {
@@ -278,4 +278,13 @@ export function getComboPartnerSkillId(skillId: RogueSkillId): RogueSkillId | nu
     if (c.pair[1] === skillId) return c.pair[0];
   }
   return null;
+}
+
+export function getAllComboPartnerSkillIds(skillId: RogueSkillId): RogueSkillId[] {
+  const out: RogueSkillId[] = [];
+  for (const c of COMBO_EVO_DEFS) {
+    if (c.pair[0] === skillId && !out.includes(c.pair[1])) out.push(c.pair[1]);
+    else if (c.pair[1] === skillId && !out.includes(c.pair[0])) out.push(c.pair[0]);
+  }
+  return out;
 }

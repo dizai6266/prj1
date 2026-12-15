@@ -80,7 +80,8 @@ export function getStageRuleMode(stageId: number): StageRuleMode {
   const pos = ((stageId - 1) % 10) + 1;
   if (pos === 6) return 'obstacle_vault';
   if (pos === 7) return 'trap_gauntlet';
-  if (pos === 1 || pos === 10) return 'standard_push';
+  // Pos 1 (开章缓冲), Pos 5 (半章黑化魔王关), Pos 10 (章底终考) 严禁被 timed_survival / obstacle_vault 吞掉 Boss！
+  if (pos === 1 || pos === 5 || pos === 10) return 'standard_push';
 
   // Chapter 1 (S8=拆塔攻城, S9=定时生存) introduces new modes immediately!
   if (chapter === 1) {
@@ -98,15 +99,15 @@ export function getStageRuleMode(stageId: number): StageRuleMode {
     return 'standard_push';
   }
 
-  // Ch.3–30: Non-repeating rotated tactical schedules per chapter!
+  // Ch.3–30: Non-repeating rotated tactical schedules across Pos 2/3/4/8/9 (Pos 5 strictly protected for Bosses!)
   const templates: readonly (readonly StageRuleMode[])[] = [
-    ['narrow_bridge', 'standard_push', 'siege_towers', 'boss_rush', 'open_plaza', 'timed_survival'],
-    ['open_plaza', 'siege_towers', 'standard_push', 'timed_survival', 'narrow_bridge', 'boss_rush'],
-    ['siege_towers', 'narrow_bridge', 'timed_survival', 'standard_push', 'boss_rush', 'open_plaza'],
-    ['standard_push', 'open_plaza', 'boss_rush', 'narrow_bridge', 'timed_survival', 'siege_towers'],
-    ['timed_survival', 'boss_rush', 'narrow_bridge', 'siege_towers', 'standard_push', 'open_plaza']
+    ['narrow_bridge', 'standard_push', 'siege_towers', 'open_plaza', 'timed_survival'],
+    ['open_plaza', 'siege_towers', 'boss_rush', 'narrow_bridge', 'timed_survival'],
+    ['siege_towers', 'narrow_bridge', 'timed_survival', 'boss_rush', 'open_plaza'],
+    ['standard_push', 'open_plaza', 'boss_rush', 'timed_survival', 'siege_towers'],
+    ['timed_survival', 'boss_rush', 'narrow_bridge', 'siege_towers', 'open_plaza']
   ];
-  const slotMap: Record<number, number> = { 2: 0, 3: 1, 4: 2, 5: 3, 8: 4, 9: 5 };
+  const slotMap: Record<number, number> = { 2: 0, 3: 1, 4: 2, 8: 3, 9: 4 };
   const slotIdx = slotMap[pos];
   if (slotIdx === undefined) return 'standard_push';
   const tpl = templates[(chapter - 3) % templates.length];
@@ -473,7 +474,7 @@ export const BOSS_SPECIES_QUIPS: Record<BossId, BossSpeciesQuipSet> = {
   dark_devil: {
     intro: '情绪代偿而已，别装得那么正经。',
     phase: '深红烈焰解禁，走位别慢半拍。',
-    ult: '大家都在大笑，就不显得我糖了。'
+    ult: '大家都在大笑，就不显得我抽象了。'
   },
   dark_wukong: {
     intro: '俺老蛙一棒下去，空气墙都得碎。',
@@ -523,7 +524,7 @@ export const BOSS_SPECIES_QUIPS: Record<BossId, BossSpeciesQuipSet> = {
   dark_cosmos_god: {
     intro: '世界就是一个巨大的奶蛙。你只是怕了。',
     phase: '星海重写，规则由我重定。',
-    ult: '众宾欢也。创世神也认这波含糖量。'
+    ult: '众宾欢也。创世神也认这波笑果浓度。'
   },
   mutant_vamp_lord: {
     intro: '你每倒一只蛙，我就多回一口血。',

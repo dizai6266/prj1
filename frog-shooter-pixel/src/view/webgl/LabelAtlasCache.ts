@@ -25,11 +25,16 @@ export class LabelAtlasCache {
   public readonly height = 2048;
   private readonly canvas: HTMLCanvasElement;
   private readonly ctx: CanvasRenderingContext2D;
+  private readonly stripCanvas: HTMLCanvasElement;
+  private readonly stripCtx: CanvasRenderingContext2D | null;
   private readonly map = new Map<string, CachedLabelEntry>();
   private curX = 2;
   private curY = 2;
   private shelfH = 0;
   public dirty = true;
+  public needsFullUpload = true;
+  public dirtyMinY = 0;
+  public dirtyMaxY = 2048;
   private readonly onBeforeClear?: () => void;
 
   constructor(
@@ -42,10 +47,33 @@ export class LabelAtlasCache {
     if (!c) throw new Error('2D context unavailable for LabelAtlasCache');
     this.ctx = c;
     this.ctx.clearRect(0, 0, this.width, this.height);
+    this.stripCanvas = createCanvas(this.width, 64);
+    this.stripCtx = this.stripCanvas.getContext('2d');
   }
 
   public get source(): HTMLCanvasElement {
     return this.canvas;
+  }
+
+  public markClean(): void {
+    this.dirty = false;
+    this.needsFullUpload = false;
+    this.dirtyMinY = this.height;
+    this.dirtyMaxY = 0;
+  }
+
+  public extractDirtyStrip(): { y: number; canvas: HTMLCanvasElement } | null {
+    if (!this.dirty || this.needsFullUpload || !this.stripCtx) return null;
+    const y0 = Math.max(0, Math.min(this.height - 1, Math.floor(this.dirtyMinY)));
+    const y1 = Math.max(y0 + 1, Math.min(this.height, Math.ceil(this.dirtyMaxY)));
+    const sliceH = y1 - y0;
+    if (sliceH <= 0 || sliceH > 512) return null;
+    if (this.stripCanvas.height !== sliceH) {
+      this.stripCanvas.height = sliceH;
+    }
+    this.stripCtx.clearRect(0, 0, this.width, sliceH);
+    this.stripCtx.drawImage(this.canvas, 0, y0, this.width, sliceH, 0, 0, this.width, sliceH);
+    return { y: y0, canvas: this.stripCanvas };
   }
 
   public clearAll(): void {
@@ -55,6 +83,9 @@ export class LabelAtlasCache {
     this.curY = 2;
     this.shelfH = 0;
     this.dirty = true;
+    this.needsFullUpload = true;
+    this.dirtyMinY = 0;
+    this.dirtyMaxY = this.height;
   }
 
   private static isDarkFillColor(hex: string): boolean {
@@ -129,6 +160,8 @@ export class LabelAtlasCache {
     this.map.set(key, entry);
     this.curX += boxW + 3;
     if (boxH > this.shelfH) this.shelfH = boxH;
+    this.dirtyMinY = Math.min(this.dirtyMinY, dy);
+    this.dirtyMaxY = Math.max(this.dirtyMaxY, Math.min(this.height, dy + boxH + 1));
     this.dirty = true;
     return entry;
   }

@@ -402,10 +402,12 @@ const BGM_PATTERNS: Record<Exclude<BgmTrack, 'none'>, BgmPattern> = {
  */
 export class AudioSynth {
   private ctx: AudioContext | null = null;
+  private masterOut: AudioNode | null = null;
   private bgmGain: GainNode | null = null;
   private noiseBuf: AudioBuffer | null = null;
   private muted = false;
   private suspended = false;
+  private pitchJitterSeed = 0x517cc1b7;
   private readonly cooldowns: Partial<Record<SfxKind, number>> = {};
 
   // BGM lookahead sequencer state
@@ -431,9 +433,21 @@ export class AudioSynth {
         this.ctx = null;
       }
       if (this.ctx) {
+        if (typeof this.ctx.createDynamicsCompressor === 'function') {
+          const comp = this.ctx.createDynamicsCompressor();
+          comp.threshold.setValueAtTime(-14, this.ctx.currentTime);
+          comp.knee.setValueAtTime(12, this.ctx.currentTime);
+          comp.ratio.setValueAtTime(6, this.ctx.currentTime);
+          comp.attack.setValueAtTime(0.003, this.ctx.currentTime);
+          comp.release.setValueAtTime(0.15, this.ctx.currentTime);
+          comp.connect(this.ctx.destination);
+          this.masterOut = comp;
+        } else {
+          this.masterOut = this.ctx.destination;
+        }
         this.bgmGain = this.ctx.createGain();
         this.bgmGain.gain.setValueAtTime(this.muted ? 0 : 1, this.ctx.currentTime);
-        this.bgmGain.connect(this.ctx.destination);
+        this.bgmGain.connect(this.masterOut);
         this.ensureNoiseBuffer();
       }
     }
@@ -587,9 +601,10 @@ export class AudioSynth {
     if (!this.ctx || !this.bgmGain) return;
     const lp = this.ctx.createBiquadFilter();
     lp.type = 'lowpass';
-    lp.frequency.setValueAtTime(Math.min(5200, freq * 4.5), atTime);
-    lp.frequency.exponentialRampToValueAtTime(Math.max(480, freq * 1.8), atTime + dur);
-    lp.Q.setValueAtTime(1.6, atTime);
+    const maxCutoff = type === 'sawtooth' ? 2900 : 4200;
+    lp.frequency.setValueAtTime(Math.min(maxCutoff, freq * 3.8), atTime);
+    lp.frequency.exponentialRampToValueAtTime(Math.max(460, freq * 1.65), atTime + dur);
+    lp.Q.setValueAtTime(1.2, atTime);
 
     const g = this.ctx.createGain();
     g.gain.setValueAtTime(0.0001, atTime);
@@ -741,6 +756,23 @@ export class AudioSynth {
       });
   }
 
+  public preloadClip(key: string, loadArrayBuffer: () => Promise<ArrayBuffer>): void {
+    if (!this.ctx || this.clipBuffers.has(key) || this.loadingClips.has(key)) return;
+    this.loadingClips.add(key);
+    loadArrayBuffer()
+      .then((ab) => {
+        if (!this.ctx) return null;
+        return this.ctx.decodeAudioData(ab.slice(0));
+      })
+      .then((buf) => {
+        this.loadingClips.delete(key);
+        if (buf) this.clipBuffers.set(key, buf);
+      })
+      .catch(() => {
+        this.loadingClips.delete(key);
+      });
+  }
+
   private playBuffer(buf: AudioBuffer, vol: number): void {
     if (!this.ctx || this.muted) return;
     this.stopActiveVoice();
@@ -749,7 +781,7 @@ export class AudioSynth {
     const g = this.ctx.createGain();
     g.gain.setValueAtTime(vol, this.ctx.currentTime);
     src.connect(g);
-    g.connect(this.ctx.destination);
+    g.connect(this.masterOut ?? this.ctx.destination);
     src.onended = () => {
       if (this.activeVoiceSource === src) this.activeVoiceSource = null;
     };
@@ -809,6 +841,39 @@ export class AudioSynth {
     }
   }
 
+  private nextPitchJitter(range = 0.06): number {
+    this.pitchJitterSeed ^= this.pitchJitterSeed << 13;
+    this.pitchJitterSeed ^= this.pitchJitterSeed >>> 17;
+    this.pitchJitterSeed ^= this.pitchJitterSeed << 5;
+    const norm = ((this.pitchJitterSeed >>> 0) / 0xffffffff) * 2 - 1;
+    return 1 + norm * range;
+  }
+
+  private noiseBurst(
+    dur: number,
+    filterType: BiquadFilterType,
+    freq: number,
+    vol: number,
+    delay = 0
+  ): void {
+    if (this.muted || !this.ctx || !this.noiseBuf) return;
+    const now = this.ctx.currentTime + delay;
+    const src = this.ctx.createBufferSource();
+    src.buffer = this.noiseBuf;
+    src.loop = dur > 0.17;
+    const filt = this.ctx.createBiquadFilter();
+    filt.type = filterType;
+    filt.frequency.setValueAtTime(freq, now);
+    const gain = this.ctx.createGain();
+    gain.gain.setValueAtTime(Math.max(0.001, vol), now);
+    gain.gain.exponentialRampToValueAtTime(0.0008, now + Math.max(0.03, dur));
+    src.connect(filt);
+    filt.connect(gain);
+    gain.connect(this.masterOut ?? this.ctx.destination);
+    src.start(now);
+    src.stop(now + dur + 0.02);
+  }
+
   private tone(
     freq: number,
     endFreq: number,
@@ -829,7 +894,7 @@ export class AudioSynth {
     gain.gain.setValueAtTime(vol, now);
     gain.gain.exponentialRampToValueAtTime(0.001, now + duration);
     osc.connect(gain);
-    gain.connect(this.ctx.destination);
+    gain.connect(this.masterOut ?? this.ctx.destination);
     osc.start(now);
     osc.stop(now + duration + 0.01);
   }
@@ -848,7 +913,10 @@ export class AudioSynth {
       hit: 48,
       coin: 65,
       lightning: 70,
-      gate_tick: 52
+      gate_tick: 52,
+      explosion: 75,
+      crit_hit: 55,
+      shield_clang: 70
     };
     const gap = minGapMs[kind] ?? 0;
     if (gap > 0 && nowMs - (this.cooldowns[kind] ?? 0) < gap) {
@@ -857,15 +925,60 @@ export class AudioSynth {
     this.cooldowns[kind] = nowMs;
 
     switch (kind) {
-      case 'shoot':
-        if (heroId === 'agent') this.tone(1220, 310, 0.08, 'sawtooth', 0.065);
-        else if (heroId === 'devil') this.tone(330, 140, 0.1, 'triangle', 0.085);
-        else if (heroId === 'wizard') this.tone(680, 960, 0.085, 'sine', 0.065);
-        else if (heroId === 'angel') this.tone(860, 1150, 0.075, 'triangle', 0.055);
-        else this.tone(560, 250, 0.06, 'square', 0.05);
+      case 'shoot': {
+        const j = this.nextPitchJitter(0.06);
+        if (heroId === 'agent' || heroId === 'mecha' || heroId === 'dj') {
+          this.tone(1180 * j, 300 * j, 0.075, 'sawtooth', 0.055);
+        } else if (heroId === 'devil' || heroId === 'dino' || heroId === 'abyss_dragon' || heroId === 'chef') {
+          this.tone(310 * j, 118 * j, 0.095, 'triangle', 0.075);
+          this.noiseBurst(0.05, 'lowpass', 720, 0.032);
+        } else if (heroId === 'wizard' || heroId === 'thor' || heroId === 'cosmos_god') {
+          this.tone(680 * j, 1020 * j, 0.08, 'sine', 0.06);
+        } else if (heroId === 'angel' || heroId === 'astro' || heroId === 'neko_astro') {
+          this.tone(860 * j, 1220 * j, 0.07, 'triangle', 0.05);
+        } else if (heroId === 'wukong' || heroId === 'kungfu' || heroId === 'pirate' || heroId === 'reaper') {
+          this.tone(440 * j, 185 * j, 0.07, 'square', 0.052);
+          this.noiseBurst(0.04, 'bandpass', 1400, 0.028);
+        } else {
+          this.tone(560 * j, 250 * j, 0.058, 'square', 0.046);
+        }
         break;
-      case 'hit':
-        this.tone(200, 90, 0.04, 'square', 0.038);
+      }
+      case 'hit': {
+        const j = this.nextPitchJitter(0.06);
+        this.tone(205 * j, 92 * j, 0.04, 'square', 0.034);
+        break;
+      }
+      case 'explosion':
+        this.tone(148, 34, 0.28, 'sine', 0.22, 0);
+        this.tone(96, 28, 0.24, 'triangle', 0.14, 0.02);
+        this.noiseBurst(0.24, 'lowpass', 620, 0.14, 0);
+        this.noiseBurst(0.11, 'bandpass', 1450, 0.06, 0.015);
+        break;
+      case 'shield_clang':
+        this.tone(920, 1480, 0.09, 'triangle', 0.095, 0);
+        this.tone(1380, 1960, 0.12, 'sine', 0.075, 0.02);
+        this.noiseBurst(0.05, 'highpass', 3200, 0.045, 0);
+        break;
+      case 'crit_hit': {
+        const j = this.nextPitchJitter(0.05);
+        this.tone(880 * j, 1320 * j, 0.065, 'triangle', 0.072, 0);
+        this.tone(1320 * j, 1760 * j, 0.08, 'sine', 0.058, 0.025);
+        break;
+      }
+      case 'boss_shatter':
+        this.duckBgm(1.2);
+        this.tone(135, 24, 0.55, 'sine', 0.28, 0);
+        this.tone(180, 42, 0.36, 'sawtooth', 0.11, 0.04);
+        this.noiseBurst(0.42, 'lowpass', 540, 0.18, 0);
+        this.noiseBurst(0.26, 'bandpass', 1800, 0.08, 0.12);
+        this.tone(660, 1320, 0.22, 'triangle', 0.09, 0.22);
+        break;
+      case 'vault_jackpot':
+        [880, 1046.5, 1318.5, 1567.98, 2093].forEach((hz, i) => {
+          this.tone(hz, hz * 1.06, 0.11, 'triangle', 0.085, i * 0.045);
+        });
+        this.noiseBurst(0.09, 'highpass', 4200, 0.04, 0.04);
         break;
       case 'gate_tick': {
         const p = Math.min(1200, Math.max(300, 520 + pitchVal * 30));

@@ -64,7 +64,12 @@ export type SfxKind =
   | 'armory_disassemble'
   | 'victory'
   | 'defeat'
-  | 'click';
+  | 'click'
+  | 'explosion'
+  | 'shield_clang'
+  | 'crit_hit'
+  | 'boss_shatter'
+  | 'vault_jackpot';
 
 export interface PointerSample {
   type: 'down' | 'move' | 'up' | 'cancel';
@@ -93,6 +98,7 @@ export interface IPlatformAdapter {
   playSfx(kind: SfxKind, heroId?: HeroId, pitchVal?: number): void;
   setBgm(track: BgmTrack): void;
   playMemeUltAudio(memeId: UltimateMemeId): void;
+  preloadMemeUltAudio?(memeId: UltimateMemeId): void;
   setMuted(muted: boolean): void;
   vibrate(intensity: HapticIntensity): void;
   requestRewardedAd(placement: AdPlacement): Promise<boolean>;

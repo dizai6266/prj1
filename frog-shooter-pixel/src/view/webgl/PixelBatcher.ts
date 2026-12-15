@@ -62,12 +62,20 @@ export class PixelBatcher {
 
   private tex0!: WebGLTexture;
   private tex1!: WebGLTexture;
+  private dummyTex2!: WebGLTexture;
   private tex2: WebGLTexture | null = null;
   private readonly sceneTextures = new Map<string, WebGLTexture>();
   private readonly sceneImages = new Map<string, TexImageSource>();
   private activeSceneKey = '';
+  private static readonly MAX_SCENE_TEXTURES = 2;
   private manifest!: PixelAtlasManifest;
   public readonly labelCache: LabelAtlasCache;
+
+  // Pre-allocated zero-GC typed arrays for drawNineSlice
+  private readonly nsX = new Float32Array(4);
+  private readonly nsY = new Float32Array(4);
+  private readonly nsU = new Float32Array(4);
+  private readonly nsV = new Float32Array(4);
 
   private quadCount = 0;
   private additiveMode = false;
@@ -100,14 +108,13 @@ export class PixelBatcher {
         this.setupGlState();
         if (this.atlasImage && this.manifest) {
           this.labelCache.dirty = true;
+          this.labelCache.needsFullUpload = true;
           this.initAtlas(this.atlasImage, this.manifest);
           this.sceneTextures.clear();
           this.tex2 = null;
-          for (const [k, img] of this.sceneImages.entries()) {
-            this.uploadSceneTexture(k, img);
-          }
-          if (this.activeSceneKey && this.sceneTextures.has(this.activeSceneKey)) {
-            this.tex2 = this.sceneTextures.get(this.activeSceneKey)!;
+          if (this.activeSceneKey && this.sceneImages.has(this.activeSceneKey)) {
+            this.uploadSceneTexture(this.activeSceneKey, this.sceneImages.get(this.activeSceneKey)!);
+            this.tex2 = this.sceneTextures.get(this.activeSceneKey) ?? null;
           }
         }
       });
@@ -159,6 +166,16 @@ export class PixelBatcher {
 
     gl.enable(gl.BLEND);
     gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
+
+    // Bind 1x1 dummy transparent texture to TEXTURE2 so sampling u_tex2 before scene load never warns!
+    this.dummyTex2 = gl.createTexture()!;
+    gl.activeTexture(gl.TEXTURE2);
+    gl.bindTexture(gl.TEXTURE_2D, this.dummyTex2);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST);
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, 1, 1, 0, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array([0, 0, 0, 0]));
   }
 
   private compileProgram(vsSrc: string, fsSrc: string): WebGLProgram {
@@ -168,14 +185,20 @@ export class PixelBatcher {
       gl.shaderSource(sh, src);
       gl.compileShader(sh);
       if (!gl.getShaderParameter(sh, gl.COMPILE_STATUS)) {
-        throw new Error(`Shader error: ${gl.getShaderInfoLog(sh)}`);
+        const log = gl.getShaderInfoLog(sh);
+        gl.deleteShader(sh);
+        throw new Error(`Shader error: ${log}`);
       }
       return sh;
     };
+    const vs = compile(gl.VERTEX_SHADER, vsSrc);
+    const fs = compile(gl.FRAGMENT_SHADER, fsSrc);
     const prog = gl.createProgram()!;
-    gl.attachShader(prog, compile(gl.VERTEX_SHADER, vsSrc));
-    gl.attachShader(prog, compile(gl.FRAGMENT_SHADER, fsSrc));
+    gl.attachShader(prog, vs);
+    gl.attachShader(prog, fs);
     gl.linkProgram(prog);
+    gl.deleteShader(vs);
+    gl.deleteShader(fs);
     if (!gl.getProgramParameter(prog, gl.LINK_STATUS)) {
       throw new Error(`Link error: ${gl.getProgramInfoLog(prog)}`);
     }
@@ -207,7 +230,7 @@ export class PixelBatcher {
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
     gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, this.labelCache.source);
-    this.labelCache.dirty = false;
+    this.labelCache.markClean();
   }
 
   public resizeViewport(
@@ -231,7 +254,7 @@ export class PixelBatcher {
     this.drawCallsThisFrame = 0;
     this.quadCount = 0;
     this.additiveMode = false;
-    if (this.contextLost) return;
+    if (this.contextLost || (typeof this.gl.isContextLost === 'function' && this.gl.isContextLost())) return;
     const gl = this.gl;
 
     gl.viewport(0, 0, this.physW, this.physH);
@@ -283,18 +306,21 @@ export class PixelBatcher {
     if (this.labelCache.dirty) {
       gl.activeTexture(gl.TEXTURE1);
       gl.bindTexture(gl.TEXTURE_2D, this.tex1);
-      gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, this.labelCache.source);
-      this.labelCache.dirty = false;
+      const strip = this.labelCache.extractDirtyStrip();
+      if (strip) {
+        gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, strip.y, gl.RGBA, gl.UNSIGNED_BYTE, strip.canvas);
+      } else {
+        gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, this.labelCache.source);
+      }
+      this.labelCache.markClean();
     }
 
     gl.activeTexture(gl.TEXTURE0);
     gl.bindTexture(gl.TEXTURE_2D, this.tex0);
     gl.activeTexture(gl.TEXTURE1);
     gl.bindTexture(gl.TEXTURE_2D, this.tex1);
-    if (this.tex2) {
-      gl.activeTexture(gl.TEXTURE2);
-      gl.bindTexture(gl.TEXTURE_2D, this.tex2);
-    }
+    gl.activeTexture(gl.TEXTURE2);
+    gl.bindTexture(gl.TEXTURE_2D, this.tex2 ?? this.dummyTex2);
 
     gl.bindBuffer(gl.ARRAY_BUFFER, this.vbo);
     gl.bufferSubData(gl.ARRAY_BUFFER, 0, this.verts.subarray(0, this.quadCount * FLOATS_PER_QUAD));
@@ -314,7 +340,26 @@ export class PixelBatcher {
     if (this.contextLost) return;
     const gl = this.gl;
     let tex = this.sceneTextures.get(key);
-    if (!tex) {
+    if (tex) {
+      // Touch LRU order
+      this.sceneTextures.delete(key);
+      this.sceneTextures.set(key, tex);
+    } else {
+      // Evict LRU scene textures beyond cap = 2 to keep VRAM lean on low-end phones
+      while (this.sceneTextures.size >= PixelBatcher.MAX_SCENE_TEXTURES) {
+        let evictKey: string | null = null;
+        for (const k of this.sceneTextures.keys()) {
+          if (k !== key && k !== this.activeSceneKey) {
+            evictKey = k;
+            break;
+          }
+        }
+        if (!evictKey) break;
+        const oldTex = this.sceneTextures.get(evictKey)!;
+        this.sceneTextures.delete(evictKey);
+        if (this.tex2 === oldTex) this.tex2 = null;
+        gl.deleteTexture(oldTex);
+      }
       tex = gl.createTexture()!;
       this.sceneTextures.set(key, tex);
     }
@@ -332,7 +377,7 @@ export class PixelBatcher {
   }
 
   public hasSceneTexture(key: string): boolean {
-    return this.sceneTextures.has(key);
+    return this.sceneTextures.has(key) || this.sceneImages.has(key);
   }
 
   public drawSceneTiled(
@@ -345,12 +390,21 @@ export class PixelBatcher {
     b = 1,
     a = 1
   ): boolean {
-    const tex = this.sceneTextures.get(key);
-    if (!tex) return false;
+    let tex = this.sceneTextures.get(key);
+    if (!tex) {
+      const cachedImg = this.sceneImages.get(key);
+      if (!cachedImg) return false;
+      this.uploadSceneTexture(key, cachedImg);
+      tex = this.sceneTextures.get(key);
+      if (!tex) return false;
+    }
     if (this.tex2 !== tex) {
       this.flush();
       this.tex2 = tex;
       this.activeSceneKey = key;
+      // Touch LRU
+      this.sceneTextures.delete(key);
+      this.sceneTextures.set(key, tex);
     }
     const startY = ((Math.floor(scrollY) % tileH) + tileH) % tileH - tileH;
     const x0 = xOff;
@@ -551,20 +605,20 @@ export class PixelBatcher {
     const ah = this.manifest.height;
     const cd = Math.min(cornerSrc * pixelScale, w * 0.45, h * 0.45);
 
-    const xs = [x, x + cd, x + w - cd, x + w];
-    const ys = [y, y + cd, y + h - cd, y + h];
-    const us = [
-      fr.x / aw,
-      (fr.x + cornerSrc) / aw,
-      (fr.x + fr.w - cornerSrc) / aw,
-      (fr.x + fr.w) / aw
-    ];
-    const vs = [
-      fr.y / ah,
-      (fr.y + cornerSrc) / ah,
-      (fr.y + fr.h - cornerSrc) / ah,
-      (fr.y + fr.h) / ah
-    ];
+    const xs = this.nsX;
+    xs[0] = x; xs[1] = x + cd; xs[2] = x + w - cd; xs[3] = x + w;
+    const ys = this.nsY;
+    ys[0] = y; ys[1] = y + cd; ys[2] = y + h - cd; ys[3] = y + h;
+    const us = this.nsU;
+    us[0] = fr.x / aw;
+    us[1] = (fr.x + cornerSrc) / aw;
+    us[2] = (fr.x + fr.w - cornerSrc) / aw;
+    us[3] = (fr.x + fr.w) / aw;
+    const vs = this.nsV;
+    vs[0] = fr.y / ah;
+    vs[1] = (fr.y + cornerSrc) / ah;
+    vs[2] = (fr.y + fr.h - cornerSrc) / ah;
+    vs[3] = (fr.y + fr.h) / ah;
 
     for (let row = 0; row < 3; row++) {
       for (let col = 0; col < 3; col++) {

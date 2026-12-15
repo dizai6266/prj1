@@ -3637,6 +3637,244 @@ function buildPropsAndUi(): RawSprite[] {
   list.push(lBeam);
 
   // =========================================================================
+  // v6.0.0 Wave A: 9 High-Readability 16-Bit Enemy Projectiles, Props & Vignette
+  // =========================================================================
+  // 1) proj_enemy_homing (18x18: winged high-danger crimson-magenta dart with dark border & white core)
+  const peHoming = createBlank('proj_enemy_homing', 16, 16);
+  for (let y = 0; y < 16; y++) {
+    for (let x = 0; x < 16; x++) {
+      const dx = Math.abs(x - 7.5);
+      // Pointed nose at bottom (y=14), swept danger fins at top (y=2..6)
+      const isNose = y >= 4 && y <= 14 && dx <= Math.max(0.8, (14 - y) * 0.48);
+      const isFin = y >= 1 && y <= 7 && dx >= 1.5 && dx <= 7.2 && y <= 7 - (dx - 1.5) * 0.65;
+      if (!isNose && !isFin) continue;
+      if (dx <= 1.8 && y >= 6 && y <= 11) setPx(peHoming, x, y, hexToRgba('#FFFFFF'));
+      else if (dx <= 3.2 && y >= 5 && y <= 12) setPx(peHoming, x, y, hexToRgba('#FDA4AF'));
+      else if (isFin) setPx(peHoming, x, y, hexToRgba(y <= 3 ? '#F43F5E' : '#BE123C'));
+      else setPx(peHoming, x, y, hexToRgba('#FF0055'));
+    }
+  }
+  pushProp(peHoming);
+
+  // 2) proj_enemy_spiral (16x16: 4-point rotating crimson-magenta shuriken star, zero gold!)
+  const peSpiral = createBlank('proj_enemy_spiral', 14, 14);
+  for (let y = 0; y < 14; y++) {
+    for (let x = 0; x < 14; x++) {
+      const dx = x - 6.5;
+      const dy = y - 6.5;
+      const adx = Math.abs(dx);
+      const ady = Math.abs(dy);
+      const star = (adx <= 1.9 && ady <= 6.2) || (ady <= 1.9 && adx <= 6.2) || adx + ady <= 4.6;
+      if (!star) continue;
+      const d = Math.hypot(dx, dy);
+      if (d <= 2.2) setPx(peSpiral, x, y, hexToRgba('#FFFFFF'));
+      else if (d <= 3.8) setPx(peSpiral, x, y, hexToRgba('#F9A8D4'));
+      else if (d <= 5.2) setPx(peSpiral, x, y, hexToRgba('#FF0066'));
+      else setPx(peSpiral, x, y, hexToRgba('#9D174D'));
+    }
+  }
+  pushProp(peSpiral);
+
+  // 3) proj_enemy_spore (16x16: spiky violet-magenta toxic bio-spore, zero ally green!)
+  const peSpore = createBlank('proj_enemy_spore', 14, 14);
+  for (let y = 0; y < 14; y++) {
+    for (let x = 0; x < 14; x++) {
+      const dx = x - 6.5;
+      const dy = y - 6.5;
+      const d = Math.hypot(dx, dy);
+      const ang = Math.atan2(dy, dx);
+      const spikeR = 4.4 + Math.max(0, Math.cos(ang * 6)) * 2.1;
+      if (d > spikeR) continue;
+      if (d <= 2.0) setPx(peSpore, x, y, hexToRgba('#FFFFFF'));
+      else if (d <= 3.4) setPx(peSpore, x, y, hexToRgba('#F0ABFC'));
+      else if (d <= 4.7) setPx(peSpore, x, y, hexToRgba('#C026D3'));
+      else setPx(peSpore, x, y, hexToRgba('#FF1E6E'));
+    }
+  }
+  pushProp(peSpore);
+
+  // 4) proj_enemy_heavy (22x22: heavy pulsing crimson-magma dreadnought cannonball)
+  const peHeavy = createBlank('proj_enemy_heavy', 20, 20);
+  for (let y = 0; y < 20; y++) {
+    for (let x = 0; x < 20; x++) {
+      const dx = x - 9.5;
+      const dy = y - 9.5;
+      const d = Math.hypot(dx, dy);
+      if (d > 9.3) continue;
+      if (d <= 3.3) setPx(peHeavy, x, y, hexToRgba('#FFFFFF'));
+      else if (d <= 5.2) setPx(peHeavy, x, y, hexToRgba('#FDA4AF'));
+      else if (d <= 7.4) setPx(peHeavy, x, y, hexToRgba(dx + dy < 0 ? '#FF1E56' : '#E11D48'));
+      else setPx(peHeavy, x, y, hexToRgba('#881337'));
+    }
+  }
+  pushProp(peHeavy);
+
+  // 5 & 6) prop_vault_chest_0 & prop_vault_chest_1 (64x56: 16-bit gilded ruby-clasp Giant Vault Chest!)
+  const makeVaultChest = (name: string, cracked: boolean): RawSprite => {
+    const ch = createBlank(name, 62, 54);
+    for (let y = 4; y <= 51; y++) {
+      for (let x = 3; x <= 58; x++) {
+        // Curved dome lid top (y=4..22), heavy riveted gold-strapped chest body (y=23..51)
+        const lidCut = y < 12 ? Math.max(0, 12 - y) * 1.15 : 0;
+        if (x < 3 + lidCut || x > 58 - lidCut) continue;
+        const isLid = y <= (cracked ? 20 : 22);
+        const isGap = cracked && y >= 21 && y <= 25 && x >= 7 && x <= 54;
+        if (isGap) {
+          // Blazing golden treasure light spilling out from ajar lid!
+          const glowCol = y === 23 ? '#FFFFFF' : x % 4 === 0 ? '#FEF08A' : '#FACC15';
+          setPx(ch, x, y, hexToRgba(glowCol));
+          continue;
+        }
+        const isGoldBand =
+          x <= 8 ||
+          x >= 53 ||
+          (x >= 18 && x <= 22) ||
+          (x >= 39 && x <= 43) ||
+          y <= 7 ||
+          y >= 47 ||
+          (y >= 20 && y <= 24 && !cracked);
+        if (isGoldBand) {
+          const isRivet = (x === 6 || x === 55 || x === 20 || x === 41) && (y === 12 || y === 30 || y === 42);
+          const col = isRivet
+            ? '#FFFBEB'
+            : y <= 14 || x <= 10
+              ? '#FDE047'
+              : y >= 44
+                ? '#B45309'
+                : '#F59E0B';
+          setPx(ch, x, y, hexToRgba(col));
+        } else {
+          // Rich mahogany wood planks with horizontal plank seams & subtle specular
+          const seam = y % 6 === 0;
+          const baseWood = isLid
+            ? seam ? '#5C2208' : y < 14 ? '#B45309' : '#92400E'
+            : seam ? '#451A03' : '#78350F';
+          setPx(ch, x, y, hexToRgba(baseWood));
+        }
+      }
+    }
+    // Ornate golden lock plate + glowing crimson ruby gem in center!
+    for (let y = 18; y <= 35; y++) {
+      for (let x = 25; x <= 36; x++) {
+        const isEdge = x === 25 || x === 36 || y === 18 || y === 35;
+        setPx(ch, x, y, hexToRgba(isEdge ? '#B45309' : y < 25 ? '#FEF08A' : '#F59E0B'));
+      }
+    }
+    for (let y = 22; y <= 31; y++) {
+      for (let x = 28; x <= 33; x++) {
+        const d = Math.abs(x - 30.5) + Math.abs(y - 26.5);
+        if (d <= 4.2) {
+          setPx(ch, x, y, hexToRgba(d <= 1.6 ? '#FFF1F2' : d <= 2.8 ? '#FB7185' : '#BE123C'));
+        }
+      }
+    }
+    if (cracked) {
+      // Diagonal glowing fracture lines & golden sparks on damaged chest
+      for (let i = 0; i < 14; i++) {
+        setPx(ch, 12 + i, 29 + Math.floor(i * 0.7), hexToRgba('#FEF08A'));
+        setPx(ch, 48 - i, 10 + Math.floor(i * 0.6), hexToRgba('#FFFFFF'));
+      }
+      // Crown sparkle rays above open lid
+      for (let sx = 16; sx <= 46; sx += 10) {
+        setPx(ch, sx, 2, hexToRgba('#FFFBEB'));
+        setPx(ch, sx, 3, hexToRgba('#FDE047'));
+      }
+    }
+    return ch;
+  };
+  pushProp(makeVaultChest('prop_vault_chest_0', false));
+  pushProp(makeVaultChest('prop_vault_chest_1', true));
+
+  // 7) prop_balloon_chariot (56x48: 16-bit armored street Balloon Chariot with bumper, wheels & 3 bright balloons!)
+  const chariot = createBlank('prop_balloon_chariot', 54, 46);
+  // 3 bright floating balloons on back/sides (top-to-mid rear)
+  const balloons: Array<[number, number, string, string]> = [
+    [13, 12, '#F43F5E', '#FDA4AF'],
+    [27, 9, '#FACC15', '#FEF9C3'],
+    [41, 12, '#38BDF8', '#BAE6FD']
+  ];
+  for (const [bx, by, mainHex, hiHex] of balloons) {
+    for (let y = by - 7; y <= by + 7; y++) {
+      for (let x = bx - 6; x <= bx + 6; x++) {
+        const d = ((x - bx) / 6.1) ** 2 + ((y - by) / 7.2) ** 2;
+        if (d <= 1.0) {
+          const isHi = x < bx - 1 && y < by - 1;
+          setPx(chariot, x, y, hexToRgba(isHi ? hiHex : mainHex));
+        }
+      }
+    }
+    // Tethering string down to carriage
+    for (let sy = by + 7; sy <= 23; sy++) {
+      setPx(chariot, bx, sy, hexToRgba('#E2E8F0'));
+    }
+  }
+  // Armored brass-wood chariot hull (y=21..39)
+  for (let y = 21; y <= 39; y++) {
+    for (let x = 10; x <= 43; x++) {
+      const isTrim = x <= 12 || x >= 41 || y <= 23 || y >= 37;
+      const col = isTrim ? (y <= 24 ? '#FDE047' : '#D97706') : y < 30 ? '#FB923C' : '#C2410C';
+      setPx(chariot, x, y, hexToRgba(col));
+    }
+  }
+  // Spiked ramming bumper at top-front (facing upward toward monsters!)
+  for (let x = 12; x <= 41; x++) {
+    const spike = x % 6 === 0 || x % 6 === 1 ? 3 : 0;
+    for (let y = 18 - spike; y <= 21; y++) {
+      if (y >= 0) setPx(chariot, x, y, hexToRgba(y < 18 ? '#FFFFFF' : '#CBD5E1'));
+    }
+  }
+  // 4 chunky spoked wheels on left & right flanks
+  for (const wy of [26, 35]) {
+    for (const wx of [6, 46]) {
+      for (let dy = -3; dy <= 3; dy++) {
+        for (let dx = -2; dx <= 2; dx++) {
+          const isHub = Math.abs(dx) <= 1 && Math.abs(dy) <= 1;
+          setPx(chariot, wx + dx, wy + dy, hexToRgba(isHub ? '#FDE047' : '#334155'));
+        }
+      }
+    }
+  }
+  pushProp(chariot);
+
+  // 8) prop_bridge_rail (24x64: seamless vertical riveted stone-and-iron bridge parapet + abyss fade)
+  const bRail = createBlank('prop_bridge_rail', 24, 64);
+  for (let y = 0; y < 64; y++) {
+    const isPillar = y % 16 < 5;
+    const isSeam = y % 16 === 0 || y % 16 === 5;
+    for (let x = 0; x < 24; x++) {
+      if (x < 6) {
+        // Outer abyss drop-off gradient
+        const fade = Math.round((x / 6) * 215);
+        setPx(bRail, x, y, [10, 12, 22, fade]);
+      } else if (x < 9) {
+        setPx(bRail, x, y, hexToRgba('#1E293B'));
+      } else if (x < 19) {
+        if (isSeam) setPx(bRail, x, y, hexToRgba('#334155'));
+        else if (isPillar) setPx(bRail, x, y, hexToRgba(x < 13 ? '#94A3B8' : '#CBD5E1'));
+        else setPx(bRail, x, y, hexToRgba(x === 14 ? '#F59E0B' : x < 14 ? '#475569' : '#64748B'));
+      } else if (x < 22) {
+        // Inner golden-hazard road curb trim
+        const hazard = Math.floor(y / 8) % 2 === 0;
+        setPx(bRail, x, y, hexToRgba(hazard ? '#FACC15' : '#334155'));
+      } else {
+        setPx(bRail, x, y, hexToRgba('#181425'));
+      }
+    }
+  }
+  list.push(bRail);
+
+  // 9) vfx_edge_vignette (16x64: smooth alpha gradient strip for Boss edge aura, zero hard rectangles!)
+  const edgeVig = createBlank('vfx_edge_vignette', 16, 64);
+  for (let y = 0; y < 64; y++) {
+    for (let x = 0; x < 16; x++) {
+      const t = 1 - x / 15;
+      const a = Math.round(255 * t * t);
+      setPx(edgeVig, x, y, [255, 255, 255, a]);
+    }
+  }
+  list.push(edgeVig);
+
+  // =========================================================================
   // 11 BESPOKE 26x26 PIXEL ICONS (24x24 core + 1px #181425 outline)
   // Eliminating ALL duplicate icons across Armory, Legion Tech Lab & Roguelike!
   // =========================================================================

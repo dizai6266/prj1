@@ -65,6 +65,8 @@ interface MiniGameApi {
     show: () => Promise<void>;
     onClose: (cb: (res?: { isEnded?: boolean }) => void) => void;
     offClose?: (cb: (res?: { isEnded?: boolean }) => void) => void;
+    onError?: (cb: (err: unknown) => void) => void;
+    offError?: (cb: (err: unknown) => void) => void;
   };
   loadSubpackage?: (opts: { name: string; success?: () => void; fail?: (e: unknown) => void }) => void;
 }
@@ -77,7 +79,7 @@ export class MiniGameAdapter implements IPlatformAdapter {
   private lastVibrateMs = 0;
   private adInFlight = false;
   private activeInnerVoice: ReturnType<NonNullable<MiniGameApi['createInnerAudioContext']>> | null = null;
-  private singletonAd: ReturnType<NonNullable<MiniGameApi['createRewardedVideoAd']>> | null = null;
+  private readonly adPool = new Map<string, ReturnType<NonNullable<MiniGameApi['createRewardedVideoAd']>>>();
   private sceneSubpkgPromise: Promise<boolean> | null = null;
 
   constructor(platformId: 'wechat' | 'douyin', apiObj: unknown) {
@@ -153,7 +155,10 @@ export class MiniGameAdapter implements IPlatformAdapter {
         this.api.loadSubpackage({
           name: 'subpkg_scenes',
           success: () => resolve(true),
-          fail: () => resolve(false)
+          fail: () => {
+            this.sceneSubpkgPromise = null;
+            resolve(false);
+          }
         });
       });
     }
@@ -294,33 +299,54 @@ export class MiniGameAdapter implements IPlatformAdapter {
     this.api.vibrateShort?.({ type: mapped });
   }
 
-  public async requestRewardedAd(_placement: AdPlacement): Promise<boolean> {
+  private resolveAdUnitId(placement: AdPlacement): string {
+    const injected = (
+      globalThis as unknown as { __NAIWA_AD_UNITS__?: Partial<Record<AdPlacement, string>> }
+    ).__NAIWA_AD_UNITS__;
+    const custom = injected?.[placement];
+    if (typeof custom === 'string' && custom.trim().length > 0) {
+      return custom.trim();
+    }
+    return `adunit-naiwa-${placement}`;
+  }
+
+  public async requestRewardedAd(placement: AdPlacement): Promise<boolean> {
     if (this.adInFlight) return false;
-    if (!this.api.createRewardedVideoAd) return true;
+    if (!this.api.createRewardedVideoAd) {
+      const allowDev = Boolean((globalThis as unknown as { __NAIWA_ALLOW_DEV_AD__?: boolean }).__NAIWA_ALLOW_DEV_AD__);
+      return allowDev;
+    }
     this.adInFlight = true;
     this.stopActiveInnerVoice();
-    if (!this.singletonAd) {
-      this.singletonAd = this.api.createRewardedVideoAd({ adUnitId: 'adunit-placeholder-naiwa' });
+    const adUnitId = this.resolveAdUnitId(placement);
+    let ad = this.adPool.get(adUnitId);
+    if (!ad) {
+      ad = this.api.createRewardedVideoAd({ adUnitId });
+      this.adPool.set(adUnitId, ad);
     }
-    const ad = this.singletonAd;
     return new Promise<boolean>((resolve) => {
       let settled = false;
       const finish = (ok: boolean) => {
         if (settled) return;
         settled = true;
         this.adInFlight = false;
-        ad.offClose?.(handleClose);
+        ad!.offClose?.(handleClose);
+        ad!.offError?.(handleError);
         this.audio.unlock();
         resolve(ok);
       };
       const handleClose = (res?: { isEnded?: boolean }) => {
         finish(!res || res.isEnded === true);
       };
-      ad.onClose(handleClose);
+      const handleError = () => {
+        finish(false);
+      };
+      ad!.onClose(handleClose);
+      ad!.onError?.(handleError);
       this.audio.suspend();
-      ad.show().catch(() => {
-        ad.load()
-          .then(() => ad.show())
+      ad!.show().catch(() => {
+        ad!.load()
+          .then(() => ad!.show())
           .catch(() => {
             finish(false);
           });
