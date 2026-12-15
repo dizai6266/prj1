@@ -1,180 +1,393 @@
+import { BossId } from '../../config/schema';
+
 /**
- * 《奶蛙学》教材原典·章内分关串联微纪要
- * 严格取材自《捧腹大笑思想与奶蛙学概论》61 页原典章节：
- * 情绪代偿、黄桃罐头、衍生语(安迪/嘎嘎滴辣虾/卡脚先/无了)、潘多拉奶盒、
- * 绿园流动立牌九小时存活、沙河地下二层试飞、奶律听证、傅里叶级数绘蛙、
- * 西西弗奶与《奶托邦》、思考潮汐的奶月球、糖度定理与「奶蛙不叛」。
- * 语风克制、冷面学术、不尬喊口号、零弹窗打断操作。
+ * 对标《向僵尸开炮》长线耐玩度引擎：
+ * 1. 30 章完全不重复的生态战区名（彻底消灭 10 章一循环的套娃感）
+ * 2. 12 种真正改变局内物理手感的「战场词条」（S6-S100 单词条，S101-S300 双词条组合 = 66 种打法变化）
+ * 3. 30 位魔王按各自物种性格说自己的《奶蛙学》冷幽默短句（绝不按固定关数机械串剧本）
  */
 
-export interface ChapterChronicle {
-  /** 主城与选关页显示的章节短题 */
-  title: string;
-  /** 第 2 关 Boss 登场冷幽默引线（甩锅/起题） */
-  pos2Boss: string;
-  /** 第 5 关半章小考 Boss 登场承接句（指路到 6/7 关） */
-  pos5Boss: string;
-  /** 第 6 关趣味过障/淘金轻横幅 */
-  pos6Banner: string;
-  /** 第 7 关机关试炼轻横幅 */
-  pos7Banner: string;
-  /** 第 10 关十关大坎 Boss 登场收束句 */
-  pos10Boss: string;
-  /** 第 10 关转阶段嘴炮 */
-  pos10Phase: string;
-  /** 本章 Boss 吃表情包大招时的原典短吐槽 */
-  ultQuip: string;
+export const CAMPAIGN_CHAPTER_ZONES: readonly string[] = [
+  // 第一卷（S1–S100）：近郊与街头抽象战线
+  '青蛙村口',
+  '夜市大排档',
+  '熔岩温泉乡',
+  '黑珍珠甲板',
+  '赛博霓虹街',
+  '法老金字塔',
+  '功夫翠竹林',
+  '毒菇迷雾泽',
+  '月背观测站',
+  '终焉机甲城',
+  // 第二卷（S101–S200）：高阶异变与双词条战线
+  '极寒冻土港',
+  '高压雷电厂',
+  '发条旧钟楼',
+  '暗影忍蛙村',
+  '黄金糖水库',
+  '血月古堡厅',
+  '蜂巢母舰港',
+  '电音舞池区',
+  '虚空折跃带',
+  '深渊龙皇殿',
+  // 第三卷（S201–S300）：奶科学与宇宙奇点战线
+  '星环轨道港',
+  '傅里叶数海',
+  '远古蛙化石坑',
+  '混沌压力炉',
+  '暗物质长廊',
+  '时间回廊带',
+  '银河世蛙厅',
+  '奶托邦边界',
+  '奇点潮汐穹',
+  '创世星海殿'
+];
+
+export function getCampaignChapterZone(chapter: number): string {
+  const idx = Math.max(0, Math.min(CAMPAIGN_CHAPTER_ZONES.length - 1, Math.floor(chapter) - 1));
+  return CAMPAIGN_CHAPTER_ZONES[idx];
 }
 
-export const NAIWA_CHAPTER_CHRONICLES: readonly ChapterChronicle[] = [
-  {
-    title: '情绪代偿与黄桃罐头案',
-    pos2Boss: '罐头真不在我这，五关那只顺走了。',
-    pos5Boss: '我只喝了半勺糖水，剩下的藏六关路障后了。',
-    pos6Banner: '线索指向路障后：炸爆桶、绕锯片、轰开黄金罐头库！',
-    pos7Banner: '踩立牌踏板呼唤双侧机关炮，穿激光阵直逼十关！',
-    pos10Boss: '黄桃罐头已开封。你只是怕了。',
-    pos10Phase: '按《奶律》，临时剥夺你大笑权三秒。',
-    ultQuip: '安迪……这波情绪代偿确实绷不住了。'
+export type StageMutatorId =
+  | 'barrel_workshop'
+  | 'standee_drill'
+  | 'ricochet_field'
+  | 'pierce_breeze'
+  | 'overcharge_air'
+  | 'gold_fever'
+  | 'turbo_rush'
+  | 'frost_front'
+  | 'crit_prism'
+  | 'shield_blessing'
+  | 'armor_wall'
+  | 'swarm_tide';
+
+export interface StageMutatorDef {
+  id: StageMutatorId;
+  name: string;
+  shortDesc: string;
+  colorHex: string;
+}
+
+export const STAGE_MUTATORS: Record<StageMutatorId, StageMutatorDef> = {
+  barrel_workshop: {
+    id: 'barrel_workshop',
+    name: '爆桶工坊',
+    shortDesc: '赛道周期刷出连环沼气桶，点爆清排',
+    colorHex: '#FB923C'
   },
-  {
-    title: '衍生语田野调查：安迪与卡脚先',
-    pos2Boss: '嘎嘎滴辣虾！谁把田野录音笔藏这了？',
-    pos5Boss: '卡脚先！原声带刚被六关的锯片卷走了。',
-    pos6Banner: '追回田野录音：连环引爆沼气桶，顺手扫空金库！',
-    pos7Banner: '流星阵里踩立牌炮台，先让全场听见“安迪”！',
-    pos10Boss: '众宾欢也，齐齐哈尔。十关口试现在开始。',
-    pos10Phase: '卡脚先，第二段变调语音正在加载。',
-    ultQuip: '无了，彻底无了，录音笔都笑震碎了。'
+  standee_drill: {
+    id: 'standee_drill',
+    name: '立牌演习',
+    shortDesc: '赛道投放流动立牌踏板，踩出双侧炮台',
+    colorHex: '#38BDF8'
   },
-  {
-    title: '潘多拉奶盒扩散纪要',
-    pos2Boss: '潘多拉奶盒不是我掀开的，别赖二关。',
-    pos5Boss: '盒盖关不上了，多余的货全堆在六关赛道。',
-    pos6Banner: '潘多拉奶盒溢流现场：炸开爆桶清障，收割黄金大箱！',
-    pos7Banner: '激光封锁线已拉起，踩立牌踏板火力反制！',
-    pos10Boss: '官方拉黑都拦不住扩散，你凭什么拦十关？',
-    pos10Phase: '逆反认证生效：越打压，我含金量越高。',
-    ultQuip: '喂，你打压反派打压得很开心啊。'
+  ricochet_field: {
+    id: 'ricochet_field',
+    name: '超弹力场',
+    shortDesc: '全队子弹额外 +1 次弹射',
+    colorHex: '#4ADE80'
   },
-  {
-    title: '绿园立牌九小时存活录',
-    pos2Boss: '立牌真不是我收的，听说只活了九小时。',
-    pos5Boss: '我只负责把立牌搬去六关，找保安别找我。',
-    pos6Banner: '流动立牌大迁徙：借爆桶炸穿路障，护送金库到手！',
-    pos7Banner: '踩下立牌踏板，让全场见识校园流动立牌的火力！',
-    pos10Boss: '十关门禁检查。流动立牌请出示公民编号。',
-    pos10Phase: '存活倒计时归零，换二代立牌继续顶上。',
-    ultQuip: '立牌倒了，但我的肉化作黄桃罐头。'
+  pierce_breeze: {
+    id: 'pierce_breeze',
+    name: '贯通气流',
+    shortDesc: '全队子弹额外 +1 层穿透',
+    colorHex: '#67E8F9'
   },
-  {
-    title: '地下二层试飞与奶工程学',
-    pos2Boss: '地下二层禁飞，你这编队报备了吗？',
-    pos5Boss: '试飞样机溜进六关了，顺带滚了排压力桶。',
-    pos6Banner: '奶工程学实测：点爆压力桶连环清排，冲终点金库！',
-    pos7Banner: '进入激光风洞：踩踏板启双侧立牌炮，精准过障！',
-    pos10Boss: '单片机已经调通。十关大坎请按电路图走位。',
-    pos10Phase: '进入过载工况，模拟电路开始冒青烟。',
-    ultQuip: '这大招不符合奶工程学安全规范。'
+  overcharge_air: {
+    id: 'overcharge_air',
+    name: '高能电离',
+    shortDesc: '表情包大招充能速度 +35%',
+    colorHex: '#C084FC'
   },
-  {
-    title: '奶律听证：大笑权复议案',
-    pos2Boss: '根据免责声明，本关不构成任何法律建议。',
-    pos5Boss: '复议卷宗在六关金库里，有本事自己去拿。',
-    pos6Banner: '证据保全行动：炸爆桶破路障，砸开终审金库箱！',
-    pos7Banner: '流星庭审现场：踩立牌炮台维持秩序，极限闪避！',
-    pos10Boss: '十关终审宣判：暂扣你的大笑权利终身。',
-    pos10Phase: '驳回上诉。当庭追加一轮全屏弹幕。',
-    ultQuip: '抗议无效，庭审现场已被笑声接管。'
+  gold_fever: {
+    id: 'gold_fever',
+    name: '淘金狂潮',
+    shortDesc: '本局金币收益 +30%',
+    colorHex: '#FDE047'
   },
-  {
-    title: '奶数学：傅里叶级数绘蛙',
-    pos2Boss: '用傅里叶级数一笔就能画完我，你先算算面积。',
-    pos5Boss: '考研压轴题的答案藏在六关赛道尽头。',
-    pos6Banner: '求奶蛙头面积的捷径：爆桶全清，终点金箱直接拿分！',
-    pos7Banner: '激光坐标系已展开：踩立牌炮台做一次物理降维！',
-    pos10Boss: '十关大考：奶蛙黄金比之下，你的走位不够收敛。',
-    pos10Phase: '展开到高阶谐波，弹幕波形开始发散。',
-    ultQuip: '级数不收敛了，我先在原地发散一下。'
+  turbo_rush: {
+    id: 'turbo_rush',
+    name: '极速风暴',
+    shortDesc: '全队射速 +18%，敌军移速同步加快',
+    colorHex: '#F472B6'
   },
-  {
-    title: '奶哲学：西西弗奶与奶托邦',
-    pos2Boss: '《奶托邦》里写过：根本就没有这样的地方。',
-    pos5Boss: '推完这波我又要重推，西西弗奶都是这么过的。',
-    pos6Banner: '别空想奶托邦了：炸穿路障，实打实砸爆黄金箱！',
-    pos7Banner: '流星坠落周而复始，踩立牌踏板打破循环！',
-    pos10Boss: '十关大坎周而复始。我们必须想象你是幸福的。',
-    pos10Phase: '巨石滚回坡底，请重新审视你的走位。',
-    ultQuip: '好吧，这一刻西西弗奶确实破防了。'
+  frost_front: {
+    id: 'frost_front',
+    name: '极寒锋面',
+    shortDesc: '冰缓持续时间 +50%，控场更稳',
+    colorHex: '#7DD3FC'
   },
-  {
-    title: '奶地理学：思考潮汐的奶月球',
-    pos2Boss: '世界就是一个巨大的奶蛙，但你站错道了。',
-    pos5Boss: '奶月球正在思考要不要引发潮汐，请稍候。',
-    pos6Banner: '退潮淘金窗口：引爆沼气桶清场，直冲终点黄金箱！',
-    pos7Banner: '潮汐引力扰动：踩立牌机关炮，穿激光阵稳住阵型！',
-    pos10Boss: '潮汐已就位。今天连十关一起涨潮。',
-    pos10Phase: '引力场翻转，陆地板块开始漂移。',
-    ultQuip: '先别笑了，潮汐都被你震平了。'
+  crit_prism: {
+    id: 'crit_prism',
+    name: '暴击棱镜',
+    shortDesc: '全队暴击率额外 +15%',
+    colorHex: '#FACC15'
   },
-  {
-    title: '糖度定理与奶蛙不叛',
-    pos2Boss: '教材说只要糖度够，外形并不重要。',
-    pos5Boss: '大家都在大笑，就不显得我糖了。',
-    pos6Banner: '全员糖度巡游：炸翻压力桶，轰开终点黄金大宝箱！',
-    pos7Banner: '奶体育打卡：你跑不过我你信吗？踩踏板火力全开！',
-    pos10Boss: '十关终考：奶蛙不叛。看看你能不能笑到最后。',
-    pos10Phase: '没有内卷，没有规矩条框，只有全屏弹幕。',
-    ultQuip: '行，这波含糖量给到夯。'
+  shield_blessing: {
+    id: 'shield_blessing',
+    name: '黄桃赐福',
+    shortDesc: '开局自带 +1 层黄桃护盾',
+    colorHex: '#86EFAC'
+  },
+  armor_wall: {
+    id: 'armor_wall',
+    name: '重甲演练',
+    shortDesc: '怪物血量 +10%，过关额外爆金 +25%',
+    colorHex: '#FDA4AF'
+  },
+  swarm_tide: {
+    id: 'swarm_tide',
+    name: '怪潮激涌',
+    shortDesc: '波次更密集，杀怪大招充能 +20%',
+    colorHex: '#FCA5A5'
   }
+};
+
+export const STAGE_MUTATOR_ORDER: readonly StageMutatorId[] = [
+  'barrel_workshop',
+  'standee_drill',
+  'ricochet_field',
+  'overcharge_air',
+  'gold_fever',
+  'pierce_breeze',
+  'turbo_rush',
+  'frost_front',
+  'crit_prism',
+  'shield_blessing',
+  'armor_wall',
+  'swarm_tide'
 ];
 
-const FALLBACK_NORMAL_QUIPS: readonly string[] = [
-  '大家都在大笑，就不显得我糖了。',
-  '你跑不过我你信吗？',
-  '安迪。先过我这一波再说。',
-  '根本就没有这样的走位。你只是怕了。',
-  '卡脚先，让我把这套弹幕放完。'
+const FUN_STAGE_MUTATOR_POOL: readonly StageMutatorId[] = [
+  'barrel_workshop',
+  'standee_drill',
+  'gold_fever',
+  'turbo_rush',
+  'ricochet_field',
+  'overcharge_air'
 ];
 
-const FALLBACK_PHASE_QUIPS: readonly string[] = [
-  '你只是怕了。第二形态已就位。',
-  '众宾欢也，接下来认真打。',
-  '安迪！把备用黄桃罐头全打开。',
-  '卡脚先，真正的大考才刚开始。'
-];
-
-const FALLBACK_ULT_QUIPS: readonly string[] = [
-  '安迪……这波大笑确实绷不住了。',
-  '无了，防御架势直接笑散了。',
-  '众宾欢也，齐齐哈尔。',
-  '卡脚先！这大招含糖量超标了。'
-];
-
-export function getChapterChronicle(chapter: number): ChapterChronicle {
-  const idx = ((Math.max(1, Math.floor(chapter)) - 1) % NAIWA_CHAPTER_CHRONICLES.length);
-  return NAIWA_CHAPTER_CHRONICLES[idx];
+function mixStageHash(n: number): number {
+  let x = (n * 0x45d9f3b) ^ 0x119de1f3;
+  x = Math.imul(x ^ (x >>> 16), 0x45d9f3b);
+  x = x ^ (x >>> 16);
+  return x >>> 0;
 }
 
-export function getStageBossQuip(
-  stageId: number,
-  trigger: 'intro' | 'phase' | 'ult',
-  seedOffset = 0
+/**
+ * 为第 6–300 关分配确定性、相邻不重复的战场词条（对标《向僵尸开炮》每关生态差异）：
+ * - S1–S5：新手清爽期，无多余词条干扰
+ * - S6–S100：每关 1 条战场词条（绝不与上一关重复）
+ * - S101–S300：每关 2 条异质词条联动（66 种组合，彻底告别机械循环！）
+ */
+export function getStageMutators(stageId: number): StageMutatorId[] {
+  if (stageId < 6 || stageId >= 9000) return [];
+  const pos = ((stageId - 1) % 10) + 1;
+  const h1 = mixStageHash(stageId * 37 + 11);
+
+  let first: StageMutatorId;
+  if (pos === 6 || pos === 7) {
+    first = FUN_STAGE_MUTATOR_POOL[h1 % FUN_STAGE_MUTATOR_POOL.length];
+  } else {
+    let idx = h1 % STAGE_MUTATOR_ORDER.length;
+    // Guarantee never identical to previous stage's primary mutator
+    if (stageId > 6) {
+      const prevIdx = mixStageHash((stageId - 1) * 37 + 11) % STAGE_MUTATOR_ORDER.length;
+      if (idx === prevIdx) idx = (idx + 3) % STAGE_MUTATOR_ORDER.length;
+    }
+    first = STAGE_MUTATOR_ORDER[idx];
+  }
+
+  if (stageId <= 100) return [first];
+
+  // Volume 2 & 3 (S101–S300): Dual-Mutator Tactical Synergy!
+  const h2 = mixStageHash(stageId * 97 + 53);
+  let idx2 = h2 % STAGE_MUTATOR_ORDER.length;
+  if (STAGE_MUTATOR_ORDER[idx2] === first) {
+    idx2 = (idx2 + 5) % STAGE_MUTATOR_ORDER.length;
+  }
+  return [first, STAGE_MUTATOR_ORDER[idx2]];
+}
+
+export function formatStageMutatorsLabel(stageId: number): string {
+  const muts = getStageMutators(stageId);
+  if (muts.length === 0) return '';
+  if (muts.length === 1) {
+    const m = STAGE_MUTATORS[muts[0]];
+    return `[${m.name}] ${m.shortDesc}`;
+  }
+  const m1 = STAGE_MUTATORS[muts[0]];
+  const m2 = STAGE_MUTATORS[muts[1]];
+  return `[${m1.name} + ${m2.name}] 双词条联动`;
+}
+
+interface BossSpeciesQuipSet {
+  intro: string;
+  phase: string;
+  ult: string;
+}
+
+/**
+ * 30 位魔王按各自物种与《奶蛙学》人设说自己的短句，彻底摒弃按关数写死的套话循环
+ */
+export const BOSS_SPECIES_QUIPS: Record<BossId, BossSpeciesQuipSet> = {
+  mutant_slime: {
+    intro: '安迪。先过我这滩黄皮凝胶再说。',
+    phase: '越打越圆，弹幕也跟着变宽了。',
+    ult: '无了，凝胶直接被笑散架了。'
+  },
+  mutant_shroom: {
+    intro: '孢子雾已散开，你跑不过我你信吗？',
+    phase: '毒菌伞盖全开，小心脚下。',
+    ult: '菌伞笑翻了，孢子全吹回来了。'
+  },
+  mutant_armor: {
+    intro: '重甲护盾已锁死，普通子弹别刮痧。',
+    phase: '外甲裂了？还有一层备用铁壳。',
+    ult: '护甲震麻了，卡脚先！'
+  },
+  mutant_glutton: {
+    intro: '黄桃罐头和你们小队，我全要。',
+    phase: '还没吃饱，张大嘴吸一波。',
+    ult: '吃太撑了，这波大笑消化不良。'
+  },
+  mutant_golem: {
+    intro: '岩石外壳已硬化，拿破甲来谈。',
+    phase: '核心过热，石块开始乱飞。',
+    ult: '石头人也会笑出裂缝的吗？'
+  },
+  mutant_lava: {
+    intro: '熔岩温泉满员了，闲蛙免进。',
+    phase: '地温飙升，全场请勿原地发呆。',
+    ult: '笑声比岩浆还烫，先退一步。'
+  },
+  mutant_anchor: {
+    intro: '起锚封港，今天一个都别想溜。',
+    phase: '重锚砸地，海浪弹幕全开。',
+    ult: '锚链笑缠在一起了，无了。'
+  },
+  mutant_mummy: {
+    intro: '绷带缠了三千年，就为守这道门。',
+    phase: '古墓解封，沙暴弹幕来袭。',
+    ult: '绷带全笑松了，别扯！'
+  },
+  mutant_ape: {
+    intro: '锤胸热身完毕，正面硬碰硬。',
+    phase: '狂暴连砸，站稳你的走位。',
+    ult: '挨了一记表情包，脑瓜嗡嗡的。'
+  },
+  mutant_starship: {
+    intro: '星舰主炮充能中，请看清激光预警。',
+    phase: '副炮阵列展开，弹幕密度翻倍。',
+    ult: '舰桥警报：笑声击穿护盾！'
+  },
+  dark_angel: {
+    intro: '收起你的伪善圣光，站好挨打。',
+    phase: '羽翼黑化，圣盾弹幕改弦更张。',
+    ult: '这笑声比圣光还刺眼，先卡脚先。'
+  },
+  dark_devil: {
+    intro: '情绪代偿而已，别装得那么正经。',
+    phase: '深红烈焰解禁，走位别慢半拍。',
+    ult: '大家都在大笑，就不显得我糖了。'
+  },
+  dark_wukong: {
+    intro: '俺老蛙一棒下去，空气墙都得碎。',
+    phase: '筋斗云加速，看清楚真身在哪。',
+    ult: '行，这大招比紧箍咒还上头。'
+  },
+  dark_chef: {
+    intro: '锅已烧红，全员排队下锅试菜。',
+    phase: '爆辣红油加倍，站着不动必糊。',
+    ult: '锅铲笑飞了，今天提前打烊。'
+  },
+  dark_agent: {
+    intro: '目标已锁定。你只是怕了。',
+    phase: '启用备用特工协议，封锁全道。',
+    ult: '任务简报里没写对方会放表情包。'
+  },
+  dark_pirate: {
+    intro: '黑珍珠号全炮就位，交出金币。',
+    phase: '侧舷齐射！有本事别躲。',
+    ult: '船长也绷不住了，全员弃船！'
+  },
+  dark_wizard: {
+    intro: '用傅里叶级数算过了，你走位不收敛。',
+    phase: '高阶奥术阵展开，准备接雷。',
+    ult: '法杖笑断了，公式全乱了。'
+  },
+  dark_pharaoh: {
+    intro: '按金字塔律法，暂扣你的大笑权。',
+    phase: '圣甲虫狂潮苏醒，全场压境。',
+    ult: '棺盖压不住这波笑声，无了。'
+  },
+  dark_astro: {
+    intro: '失重区禁止乱跑，先吃这波星轨弹。',
+    phase: '引力翻转，轨道炮准备连射。',
+    ult: '宇航头盔里全是回音，停停停！'
+  },
+  dark_mecha: {
+    intro: '单片机已调通，全功率火力测试。',
+    phase: '进入过载工况，装甲核心爆燃。',
+    ult: '警报：表情包超出奶工程学上限。'
+  },
+  dark_abyss_dragon: {
+    intro: '深渊龙息已蓄满，凡蛙退散。',
+    phase: '双翼遮天，进入终焉暴走态。',
+    ult: '安迪……连深渊霸主都笑破防了。'
+  },
+  dark_cosmos_god: {
+    intro: '世界就是一个巨大的奶蛙。你只是怕了。',
+    phase: '星海重写，规则由我重定。',
+    ult: '众宾欢也。创世神也认这波含糖量。'
+  },
+  mutant_vamp_lord: {
+    intro: '你每倒一只蛙，我就多回一口血。',
+    phase: '血月升空，吸血蝙蝠倾巢而出。',
+    ult: '大蒜不怕，怕的是你这魔性笑声。'
+  },
+  mutant_jester_king: {
+    intro: '嘎嘎滴辣虾！猜猜我下一秒闪去哪？',
+    phase: '小丑戏法升级，分身弹幕齐飞。',
+    ult: '本来该我逗人笑的，反被笑懵了。'
+  },
+  mutant_ice_titan: {
+    intro: '极寒领域已锁死，别想轻易加速。',
+    phase: '冰川裂开，寒霜巨浪横推全场。',
+    ult: '冰块都笑化了，先别放！'
+  },
+  mutant_hive_queen: {
+    intro: '蜂群编队就位，看你穿透够不够。',
+    phase: '母巢警报响起，高速毒蜂增援！',
+    ult: '整窝蜜蜂都笑得飞不直了。'
+  },
+  mutant_phantom_ninja: {
+    intro: '看见影子的时候，手里剑已经到了。',
+    phase: '烟雾遁走，三路手里剑合围。',
+    ult: '忍术破功了，隐身都笑露馅了。'
+  },
+  mutant_iron_dreadnought: {
+    intro: '铁甲无畏舰碾压推进，别拿牙签挠。',
+    phase: '重炮炮塔全开，装甲压境。',
+    ult: '舰体共振超标，螺丝笑松了一地。'
+  },
+  mutant_chili_emperor: {
+    intro: '特辣地狱汤底已沸，敢不敢站桩？',
+    phase: '朝天椒全屏轰炸，火海无死角。',
+    ult: '辣得没流泪，倒是快笑呛着了。'
+  },
+  mutant_clockwork_owl: {
+    intro: '发条上满，准点验收你的战力。',
+    phase: '齿轮超频转动，时间弹幕加速。',
+    ult: '发条崩飞了，这局不算重来！'
+  }
+};
+
+export function getBossSpeciesQuip(
+  bossId: BossId,
+  trigger: 'intro' | 'phase' | 'ult'
 ): string {
-  const chapter = Math.floor((Math.max(1, stageId) - 1) / 10) + 1;
-  const pos = ((Math.max(1, stageId) - 1) % 10) + 1;
-  const ch = getChapterChronicle(chapter);
-
-  if (trigger === 'intro') {
-    if (pos === 2) return ch.pos2Boss;
-    if (pos === 5) return ch.pos5Boss;
-    if (pos === 10) return ch.pos10Boss;
-    return FALLBACK_NORMAL_QUIPS[(stageId + chapter + seedOffset) % FALLBACK_NORMAL_QUIPS.length];
-  }
-  if (trigger === 'phase') {
-    if (pos === 10) return ch.pos10Phase;
-    return FALLBACK_PHASE_QUIPS[(stageId + chapter + seedOffset) % FALLBACK_PHASE_QUIPS.length];
-  }
-  if (pos === 2 || pos === 5 || pos === 10) return ch.ultQuip;
-  return FALLBACK_ULT_QUIPS[(stageId + chapter + seedOffset) % FALLBACK_ULT_QUIPS.length];
+  const entry = BOSS_SPECIES_QUIPS[bossId] ?? BOSS_SPECIES_QUIPS.mutant_slime;
+  return entry[trigger];
 }

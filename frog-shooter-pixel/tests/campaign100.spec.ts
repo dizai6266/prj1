@@ -17,7 +17,13 @@ import {
 } from '../src/core/armory/ArmorySystem';
 import { CombatWorld, FIXED_DT, getStageCycleMeta, MAX_SQUAD_X, MIN_SQUAD_X } from '../src/core/combat/CombatWorld';
 import { COMBO_EVO_DEFS, getComboPartnerHint, ROGUE_SKILL_DEFS, ROGUE_SKILL_ORDER } from '../src/core/combat/RogueSkills';
-import { getStageBossQuip, NAIWA_CHAPTER_CHRONICLES } from '../src/core/lore/NaiwaChronicles';
+import {
+  BOSS_SPECIES_QUIPS,
+  CAMPAIGN_CHAPTER_ZONES,
+  getBossSpeciesQuip,
+  getStageMutators,
+  STAGE_MUTATOR_ORDER
+} from '../src/core/lore/NaiwaChronicles';
 import {
   autoSelectStrongestLineup,
   buildStartingSquad,
@@ -1595,18 +1601,29 @@ describe('v4.0 100-Stage Campaign, Anti-Inflation Math, 20-Boss Variety & Max-Ga
     expect(getClaimableChapterChestCount(cSave)).toBe(0);
   });
 
-  it('verifies textbook 《奶蛙学》 chronicles, chain-explosive barrels, standee turret pads & balloon/lunar Super-Evos', () => {
-    // 1. All 10 chapter chronicles must strictly honor textbook purity (zero trademark/dev jargon, connected Pos 2/5/6/7/10 beats!)
-    expect(NAIWA_CHAPTER_CHRONICLES.length).toBe(10);
+  it('verifies 30 unique zones, 12 《向僵尸开炮》-style Stage Mutators, 30 Boss species quips, chain barrels, turrets & Super-Evos', () => {
+    // 1. 30 completely unique non-repeating Chapter Zones + 30 Boss species quips with strict textbook purity!
+    expect(CAMPAIGN_CHAPTER_ZONES.length).toBe(30);
+    expect(new Set(CAMPAIGN_CHAPTER_ZONES).size).toBe(30);
     const forbidden = /广告白嫖|金币直购|看广告|肉鸽技能|肉鸽等级|肉鸽强化|零氪|激励视频|免费补给|装备盲盒|暴富淘金|魔王悬赏|挂机巡逻|奶龙/;
-    for (let ch = 1; ch <= 10; ch++) {
-      const c = NAIWA_CHAPTER_CHRONICLES[ch - 1];
-      const joined = `${c.title}${c.pos2Boss}${c.pos5Boss}${c.pos6Banner}${c.pos7Banner}${c.pos10Boss}${c.pos10Phase}${c.ultQuip}`;
-      expect(forbidden.test(joined), `Forbidden word in chapter ${ch} chronicle`).toBe(false);
-      expect(getStageBossQuip((ch - 1) * 10 + 2, 'intro')).toBe(c.pos2Boss);
-      expect(getStageBossQuip((ch - 1) * 10 + 5, 'intro')).toBe(c.pos5Boss);
-      expect(getStageBossQuip((ch - 1) * 10 + 10, 'intro')).toBe(c.pos10Boss);
-      expect(getStageBossQuip((ch - 1) * 10 + 10, 'phase')).toBe(c.pos10Phase);
+    for (const bid of Object.keys(BOSS_SPECIES_QUIPS) as Array<keyof typeof BOSS_SPECIES_QUIPS>) {
+      const q = BOSS_SPECIES_QUIPS[bid];
+      expect(forbidden.test(`${q.intro}${q.phase}${q.ult}`), `Forbidden word in ${bid} quip`).toBe(false);
+      expect(getBossSpeciesQuip(bid, 'intro')).toBe(q.intro);
+    }
+
+    // 1b. 12 Stage Mutators: S1-5 clean, S6-100 single non-repeating mutator, S101-300 dual-mutator combos!
+    expect(STAGE_MUTATOR_ORDER.length).toBe(12);
+    expect(getStageMutators(1)).toEqual([]);
+    expect(getStageMutators(5)).toEqual([]);
+    for (let s = 6; s <= 100; s++) {
+      const m = getStageMutators(s);
+      expect(m.length).toBe(1);
+    }
+    for (let s = 101; s <= 300; s++) {
+      const m = getStageMutators(s);
+      expect(m.length).toBe(2);
+      expect(m[0]).not.toBe(m[1]);
     }
 
     // 2. 8 Super-Weapon Evos including textbook P30/P37 balloon_chariot & P55 lunar_tide!

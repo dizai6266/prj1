@@ -1,5 +1,10 @@
 import { ConfigRegistry, getBountyStageId, isBountyStageId } from '../config/ConfigRegistry';
-import { NAIWA_CHAPTER_CHRONICLES } from '../core/lore/NaiwaChronicles';
+import {
+  formatStageMutatorsLabel,
+  getCampaignChapterZone,
+  getStageMutators,
+  STAGE_MUTATORS
+} from '../core/lore/NaiwaChronicles';
 import {
   BossId,
   HeroClass,
@@ -307,9 +312,6 @@ const HERO_PURIFY_STAGE: Partial<Record<HeroId, number>> = {
   cosmos_god: 300
 };
 
-/** Lightweight 1-line 《奶蛙学》 Chapter Micro-Theme Hooks (strictly synced with NAIWA_CHAPTER_CHRONICLES!) */
-const CHAPTER_THEME_STORIES: readonly string[] = NAIWA_CHAPTER_CHRONICLES.map((c) => c.title);
-
 const MONSTER_TRAIT_CODEX: Record<
   MonsterTrait,
   { tag: string; colorHex: string; mech: string; counter: string }
@@ -553,18 +555,6 @@ const HERO_CODEX_META: Record<HeroId, { rarity: string; skillLine1: string; skil
     skillLine2: '全能万能羁绊（三系全+1），300关终极荣耀'
   }
 };
-
-const CHAPTER_BIOME_NAMES: readonly string[] = [
-  // 第一卷·池塘远征 (Ch.1-10)
-  '翡翠荷塘', '灯笼夜市', '赤焰火山', '怒涛甲板', '霓虹赛博城',
-  '黄金法老殿', '云海翠竹栈', '荧光孢子林', '月背科研站', '终焉钢铁堡',
-  // 第二卷·深渊异界 (Ch.11-20)
-  '深渊冻土', '血月夜市', '灭世熔炉', '幽灵船墓', '霓虹废都',
-  '黑沙神殿', '修罗竹海', '紫毒渊薮', '暗月穹顶', '黑龙圣殿',
-  // 第三卷·星海终焉 (Ch.21-30)
-  '星海前哨', '量子霓虹带', '红巨星熔核', '虚空舰队', '超频矩阵',
-  '星尘金字塔', '天宫仙境', '星云菌域', '奇点视界', '创世神殿'
-];
 
 const STAGE_AFFIX_LABEL: Record<string, { name: string; color: string }> = {
   frost_wind: { name: '词缀·极寒逆风', color: '#67E8F9' },
@@ -5892,15 +5882,22 @@ export class GameApp {
     const stripH = 58;
     const curCh = cycleMeta.chapter;
     const chCleared = getChapterClearedCount(this.save, curCh);
-    const chTheme = CHAPTER_THEME_STORIES[(curCh - 1) % CHAPTER_THEME_STORIES.length] ?? '奶蛙奇案';
+    const chZone = getCampaignChapterZone(curCh);
     const nextHook = getNextHookBanner(this.save);
+    const curMuts = getStageMutators(this.save.selectedStage);
+    const mutBanner = formatStageMutatorsLabel(this.save.selectedStage);
 
     b.drawNineSlice('ui_panel_dark', 10, stripY, 430, stripH, 6, 1.5, 1, 1, 1, 0.9);
-    // Row 1 (y = stripY + 14): Next-Goal Carrot Hook + Chapter 1-line Theme
-    this.drawIconLabel('ui_spark', nextHook.text, 225, stripY + 14, 13, nextHook.accentHex, 'center', 14, 1, 412);
+    // Row 1 (y = stripY + 14): Priority claimable chest hook, else 《向僵尸开炮》-style live Stage Mutator Tactical Intel!
+    if (nextHook.claimableChest || curMuts.length === 0) {
+      this.drawIconLabel('ui_spark', nextHook.text, 225, stripY + 14, 13, nextHook.accentHex, 'center', 14, 1, 412);
+    } else {
+      const mutColor = STAGE_MUTATORS[curMuts[0]].colorHex;
+      this.drawIconLabel('ui_bolt', `本关词条 ${mutBanner}`, 225, stripY + 14, 13, mutColor, 'center', 14, 1, 412);
+    }
 
-    // Row 2 (y = stripY + 28..54): Left Chapter Progress Bar + Right 3 Clickable Milestone Chests (3/7/10!)
-    b.drawLabel(`第${curCh}章·${chTheme} (${chCleared}/10)`, 18, stripY + 41, 13, '#CBD5E1', 'left', 1, 3, 184);
+    // Row 2 (y = stripY + 28..54): Left 30-Zone Progress + Right 3 Clickable Milestone Chests (3/7/10!)
+    b.drawLabel(`第${curCh}章·${chZone} (${chCleared}/10)`, 18, stripY + 41, 13, '#CBD5E1', 'left', 1, 3, 184);
     for (let ti = 0; ti < CHAPTER_CHEST_TIERS.length; ti++) {
       const tier = CHAPTER_CHEST_TIERS[ti];
       const cx = 208 + ti * 74;
@@ -9809,15 +9806,15 @@ export class GameApp {
       }
     }
 
-    // Chapter Subtitle Banner (includes 1-line 《奶蛙学》 Chapter Micro-Theme!)
+    // Chapter Subtitle Banner (30 unique non-repeating ecological combat zones + Volume tactical tier!)
     const chIdx = curChClamped;
     const startStg = (chIdx - 1) * 10 + 1;
     const endStg = chIdx * 10;
-    const biomeName = CHAPTER_BIOME_NAMES[chIdx - 1] ?? '未知禁地';
-    const storyTag = CHAPTER_THEME_STORIES[(chIdx - 1) % CHAPTER_THEME_STORIES.length] ?? '奶蛙奇案';
+    const zoneName = getCampaignChapterZone(chIdx);
+    const volTierTag = chIdx <= 10 ? '一卷·单词条战线' : chIdx <= 20 ? '二卷·双词条异变' : '三卷·星海高阶战线';
     const subY = py + 204;
     b.drawNineSlice('ui_panel_card', px + 14, subY, pw - 28, 36, 6, 1.5);
-    b.drawLabel(`第${chIdx}章 · ${biomeName} · ${storyTag}`, 225, subY + 18, 14, '#67E8F9', 'center', 1, 3, pw - 40);
+    b.drawLabel(`第${chIdx}章 · ${zoneName} · ${volTierTag}`, 225, subY + 18, 14, '#67E8F9', 'center', 1, 3, pw - 40);
 
     // Stage Grid (2 rows x 5 cols, 72x56px buttons for the 10 stages of stageSelectChapter)
     const stW = 72;

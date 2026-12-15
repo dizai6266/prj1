@@ -37,7 +37,13 @@ import {
   UltimateMemeId
 } from '../economy/MetaProgression';
 import { CombatEventBuffer } from '../events/CombatEvents';
-import { getChapterChronicle, getStageBossQuip } from '../lore/NaiwaChronicles';
+import {
+  formatStageMutatorsLabel,
+  getBossSpeciesQuip,
+  getCampaignChapterZone,
+  getStageMutators,
+  StageMutatorId
+} from '../lore/NaiwaChronicles';
 import { Mulberry32 } from '../math/Mulberry32';
 import { DualLaneBuckets } from '../spatial/DualLaneBuckets';
 import {
@@ -190,8 +196,10 @@ export function getStageCycleMeta(stageId: number): StageCycleMeta {
       introBanner: ''
     };
   }
+  const mutLabel = formatStageMutatorsLabel(stageId);
+  const zoneName = getCampaignChapterZone(chapter);
+
   if (pos === 6) {
-    const chChron = getChapterChronicle(chapter);
     return {
       chapter,
       pos,
@@ -203,11 +211,10 @@ export function getStageCycleMeta(stageId: number): StageCycleMeta {
       mobMult: 0.76,
       bossMult: 0.78,
       rewardMult: oddCh ? 1.25 : 1.45,
-      introBanner: chChron.pos6Banner
+      introBanner: mutLabel ? `${oddCh ? '趣味过障' : '障碍淘金'} · ${mutLabel}` : '绕路障炸爆桶，轰开终点黄金大宝箱!'
     };
   }
   if (pos === 7) {
-    const chChron = getChapterChronicle(chapter);
     return {
       chapter,
       pos,
@@ -219,7 +226,7 @@ export function getStageCycleMeta(stageId: number): StageCycleMeta {
       mobMult: 0.82,
       bossMult: 0.84,
       rewardMult: 1.2,
-      introBanner: chChron.pos7Banner
+      introBanner: mutLabel ? `${oddCh ? '激光机关' : '流星疾跑'} · ${mutLabel}` : '躲预警踩立牌机关炮，极限走位破阵!'
     };
   }
   if (pos <= 9) {
@@ -234,10 +241,9 @@ export function getStageCycleMeta(stageId: number): StageCycleMeta {
       mobMult: pos === 8 ? 1.05 : 1.10,
       bossMult: pos === 8 ? 1.06 : 1.10,
       rewardMult: 1.1,
-      introBanner: ''
+      introBanner: mutLabel ? `战场词条 · ${mutLabel}` : ''
     };
   }
-  const chChron10 = getChapterChronicle(chapter);
   return {
     chapter,
     pos: 10,
@@ -249,7 +255,7 @@ export function getStageCycleMeta(stageId: number): StageCycleMeta {
     mobMult: 1.04,
     bossMult: 1.30,
     rewardMult: 1.35,
-    introBanner: `第${chapter}章·${chChron10.title} · 十关终考!`
+    introBanner: mutLabel ? `第${chapter}章·${zoneName}大坎 · ${mutLabel}` : `第${chapter}章·${zoneName} · 十关终考!`
   };
 }
 
@@ -691,11 +697,13 @@ export class CombatWorld {
   public readonly pickedSkills: Record<RogueSkillId, number> = createEmptyPickedSkills();
   public liveDps = 0;
   public activeSuperEvos: ComboEvoId[] = [];
+  public activeMutators: StageMutatorId[] = [];
   public superEvoBannerTimer = 0;
   public superEvoBannerText = '';
   public boostPadTimer = 0;
   public standeeTurretTimer = 0;
   private standeeTurretFireAcc = 0;
+  private mutatorSpawnTimer = 3.2;
   public perfectDodges = 0;
   public bossSpeechText = '';
   public bossSpeechTimer = 0;
@@ -1079,9 +1087,14 @@ export class CombatWorld {
     this.peakSquadCount = 0;
     this.gearBonuses = computeArmoryBonuses(save.armory);
     this.lineupSynergy = computeLineupSynergies(save);
+    this.activeMutators = this.isBountyMode || this.stage.id >= 9000 ? [] : getStageMutators(this.stage.id);
+    const hasMut = (m: StageMutatorId) => this.activeMutators.includes(m);
     this.shieldCharges = Math.min(
       3,
-      this.gearBonuses.startingShields + this.lineupSynergy.bonusShields + getEliteSquadStartShields(save)
+      this.gearBonuses.startingShields +
+        this.lineupSynergy.bonusShields +
+        getEliteSquadStartShields(save) +
+        (hasMut('shield_blessing') ? 1 : 0)
     );
     this.invulnTimer = 0;
 
@@ -1091,11 +1104,11 @@ export class CombatWorld {
     this.runHeroAuraMult = 1.0;
     this.runFinalDmgMult = 1.0;
     this.spreadLevel = this.gearBonuses.bonusPellets;
-    this.bonusPierce = 0;
-    this.bonusBounces = this.gearBonuses.bounceCount;
+    this.bonusPierce = hasMut('pierce_breeze') ? 1 : 0;
+    this.bonusBounces = this.gearBonuses.bounceCount + (hasMut('ricochet_field') ? 1 : 0);
     this.rogueFrostStacks = 0;
     this.rogueThunderStacks = 0;
-    this.critBonus = this.gearBonuses.critChanceBonus + this.lineupSynergy.critBonus;
+    this.critBonus = this.gearBonuses.critChanceBonus + this.lineupSynergy.critBonus + (hasMut('crit_prism') ? 0.15 : 0);
     this.runCoins = 0;
     this.runKills = 0;
     this.trialHeroUsed = null;
@@ -1153,6 +1166,7 @@ export class CombatWorld {
     this.boostPadTimer = 0;
     this.standeeTurretTimer = 0;
     this.standeeTurretFireAcc = 0;
+    this.mutatorSpawnTimer = 3.2;
     this.perfectDodges = 0;
     this.bossSpeechText = '';
     this.bossSpeechTimer = 0;
@@ -1264,12 +1278,18 @@ export class CombatWorld {
     return Math.max(1, this.stage.clearBonus / 85);
   }
 
+  public hasMutator(id: StageMutatorId): boolean {
+    return this.activeMutators.includes(id);
+  }
+
   private addUltCharge(baseAmount: number, applyGearMult = true): void {
     if (this.ultCharge >= 100) return;
     const mechaMult = this.hasHeroInSquad('mecha') ? 1.25 : 1.0;
     const gearMult = applyGearMult ? this.gearBonuses.ultChargeMult : 1.0;
     const synergyMult = applyGearMult ? this.lineupSynergy.ultChargeMult : 1.0;
-    this.ultCharge = Math.min(100, this.ultCharge + baseAmount * gearMult * synergyMult * mechaMult);
+    const mutMult =
+      (this.hasMutator('overcharge_air') ? 1.35 : 1.0) * (this.hasMutator('swarm_tide') ? 1.2 : 1.0);
+    this.ultCharge = Math.min(100, this.ultCharge + baseAmount * gearMult * synergyMult * mechaMult * mutMult);
   }
 
   private recordLiveDamage(amount: number): void {
@@ -1421,7 +1441,7 @@ export class CombatWorld {
           this.bossPhaseBannerTimer = 2.4;
           this.bossPhaseBannerText = this.triggerBossPhaseMechanic(bCfg.phase2Mechanic, 2);
           if (!this.isBountyMode) {
-            this.bossSpeechText = getStageBossQuip(this.stage.id, 'phase', 1);
+            this.bossSpeechText = getBossSpeciesQuip(this.boss.bossId, 'phase');
             this.bossSpeechTimer = 2.4;
           }
           this.events.push('BOSS_ENRAGED', this.boss.x, this.boss.y, lockHp);
@@ -1439,7 +1459,7 @@ export class CombatWorld {
           this.bossPhaseBannerTimer = 2.6;
           this.bossPhaseBannerText = this.triggerBossPhaseMechanic(bCfg.phase3Mechanic, 3);
           if (!this.isBountyMode) {
-            this.bossSpeechText = getStageBossQuip(this.stage.id, 'phase', 2);
+            this.bossSpeechText = getBossSpeciesQuip(this.boss.bossId, 'phase');
             this.bossSpeechTimer = 2.5;
           }
           this.events.push('BOSS_ENRAGED', this.boss.x, this.boss.y, lockHp2);
@@ -1457,7 +1477,7 @@ export class CombatWorld {
           this.bossPhaseBannerTimer = 2.8;
           this.bossPhaseBannerText = this.triggerBossPhaseMechanic(bCfg.phase4Mechanic, 4);
           if (!this.isBountyMode) {
-            this.bossSpeechText = getStageBossQuip(this.stage.id, 'phase', 3);
+            this.bossSpeechText = getBossSpeciesQuip(this.boss.bossId, 'phase');
             this.bossSpeechTimer = 2.6;
           }
           this.events.push('BOSS_ENRAGED', this.boss.x, this.boss.y, lockHp3);
@@ -1964,7 +1984,7 @@ export class CombatWorld {
     }
 
     if (this.boss.active && this.boss.hp > 0) {
-      this.bossSpeechText = getStageBossQuip(this.stage.id, 'ult', this.ultCastCount);
+      this.bossSpeechText = getBossSpeciesQuip(this.boss.bossId, 'ult');
       this.bossSpeechTimer = 2.3;
     }
 
@@ -2768,13 +2788,17 @@ export class CombatWorld {
                         : effStg <= 200
                           ? 3.24 - (effStg - 120) * 0.006
                           : 2.76 - (effStg - 200) * 0.0055) * cycleMobMult;
-        const hp = Math.max(1, Math.round(exactHp * this.tuners.monsterHpMult * mobTankBoost));
+        const mutHpMult = this.hasMutator('armor_wall') ? 1.1 : 1.0;
+        const mutCoinMult =
+          (this.hasMutator('gold_fever') ? 1.3 : 1.0) * (this.hasMutator('armor_wall') ? 1.2 : 1.0);
+        const mutSpdMult = this.hasMutator('turbo_rush') ? 1.1 : 1.0;
+        const hp = Math.max(1, Math.round(exactHp * this.tuners.monsterHpMult * mobTankBoost * mutHpMult));
         const baseDrop = Math.max(1, Math.round(spec.coins * 0.45 * stageCoinUnit * coinScale));
         const rawCoinDrop =
           trait === 'treasure'
             ? Math.max(Math.round(10 * stageCoinUnit), Math.round(spec.coins * 0.65 * stageCoinUnit * coinScale))
             : baseDrop;
-        const coinDrop = Math.max(1, Math.round(rawCoinDrop * this.lineupSynergy.coinMult));
+        const coinDrop = Math.max(1, Math.round(rawCoinDrop * this.lineupSynergy.coinMult * mutCoinMult));
 
         slot.active = true;
         slot.id = this.nextEntityId++;
@@ -2787,7 +2811,7 @@ export class CombatWorld {
         slot.y = y;
         slot.hp = hp;
         slot.maxHp = hp;
-        slot.speed = spec.speed * (effStg >= 6 ? 1.11 : effStg >= 2 ? 1.05 : 1.0);
+        slot.speed = spec.speed * (effStg >= 6 ? 1.11 : effStg >= 2 ? 1.05 : 1.0) * mutSpdMult;
         slot.radius = spec.radius;
         slot.coins = coinDrop;
         slot.hitFlash = 0;
@@ -3004,7 +3028,8 @@ export class CombatWorld {
     }
 
     this.emptyRoadTimer += dt;
-    if (this.emptyRoadTimer < 0.85) return;
+    const blankThresh = this.hasMutator('swarm_tide') ? 0.52 : 0.85;
+    if (this.emptyRoadTimer < blankThresh) return;
     this.emptyRoadTimer = 0;
     this.antiBlankWaveCount++;
 
@@ -3226,11 +3251,45 @@ export class CombatWorld {
     const meta = getStageCycleMeta(this.stage.id);
     if (this.isBountyMode || this.stage.id >= 9000) return;
 
-    // One-time banner on Pos 6, Pos 7, or Pos 10 Wall at t >= 0.35s!
-    if (!this.funIntroShown && meta.introBanner && this.time >= 0.35) {
-      this.funIntroShown = true;
-      this.midEventBannerText = meta.introBanner;
-      this.midEventBannerTimer = 2.8;
+    // One-time tactical banner on Pos 6/7/10 OR any stage with Battlefield Mutators at t >= 0.35s!
+    if (!this.funIntroShown && this.time >= 0.35) {
+      const bannerTxt = meta.introBanner || (this.activeMutators.length > 0 ? `战场词条 · ${formatStageMutatorsLabel(this.stage.id)}` : '');
+      if (bannerTxt) {
+        this.funIntroShown = true;
+        this.midEventBannerText = bannerTxt;
+        this.midEventBannerTimer = 2.6;
+      } else {
+        this.funIntroShown = true;
+      }
+    }
+
+    // Active Regular-Stage Battlefield Mutator Spawners (爆桶工坊 / 立牌演习) — brings interactive gimmicks to regular stages!
+    if (
+      meta.funMode === 'none' &&
+      !this.boss.active &&
+      !this.funVaultChest.active &&
+      this.bossSpawnTime === 0 &&
+      this.time >= 2.2 &&
+      this.time <= this.stage.duration - 2.4 &&
+      (this.hasMutator('barrel_workshop') || this.hasMutator('standee_drill'))
+    ) {
+      this.mutatorSpawnTimer -= dt;
+      if (this.mutatorSpawnTimer <= 0) {
+        const coinUnit = Math.max(3, Math.round(this.getStageCoinUnit() * 1.35));
+        const barrelHp = Math.max(18, Math.round(this.getMetaBaseDamage() * 2.1));
+        if (this.hasMutator('barrel_workshop') && (!this.hasMutator('standee_drill') || this.obstacleWaveIdx % 2 === 0)) {
+          this.mutatorSpawnTimer = 6.8;
+          this.obstacleWaveIdx++;
+          const baseLaneX = this.obstacleWaveIdx % 2 === 0 ? ROAD_LEFT + 72 : ROAD_RIGHT - 72;
+          this.spawnRoadObstacle('explosive_barrel', baseLaneX, -48, 36, 40, 22, 0, 108, coinUnit * 2, 2, barrelHp);
+          this.spawnRoadObstacle('explosive_barrel', ROAD_CENTER, -48, 36, 40, 22, 0, 108, coinUnit * 2, 2, barrelHp);
+        } else if (this.hasMutator('standee_drill')) {
+          this.mutatorSpawnTimer = 8.4;
+          this.obstacleWaveIdx++;
+          const padX = this.obstacleWaveIdx % 2 === 0 ? ROAD_LEFT + 74 : ROAD_RIGHT - 74;
+          this.spawnRoadObstacle('turret_pad', padX, -44, 60, 44, 28, 0, 114, coinUnit * 2, 2);
+        }
+      }
     }
 
     if (meta.funMode === 'none' || this.boss.active || this.funVaultChest.active || this.bossSpawnTime > 0) {
@@ -3868,10 +3927,10 @@ export class CombatWorld {
       const hp = this.isBountyMode
         ? 999_999_999
         : Math.max(100, Math.round(this.stage.bossHp * this.tuners.bossHpMult * bossTankBoost));
-      // Lightweight zero-interruption 《奶蛙学》 textbook Boss speech bubble (connected Pos 2 -> Pos 5 -> Pos 10 chapter arc!)
+      // Boss species-specific 《奶蛙学》 deadpan intro quip (zero repetitive Pos-based script loop!)
       if (!this.isBountyMode) {
-        this.bossSpeechText = getStageBossQuip(sId, 'intro', 0);
-        this.bossSpeechTimer = 2.8;
+        this.bossSpeechText = getBossSpeciesQuip(bCfg.id, 'intro');
+        this.bossSpeechTimer = 2.7;
       }
       const baseWeave = bCfg.bossTier === 'dark_hero' ? 96 : 82;
       const stageBoost = Math.min(26, Math.floor((this.isBountyMode ? this.save.unlockedStage : this.stage.id) * 0.22));
@@ -3890,6 +3949,11 @@ export class CombatWorld {
               : chapter >= 11 && isDark
                 ? (Math.max(3, bCfg.maxPhases) as 1 | 2 | 3 | 4)
                 : bCfg.maxPhases;
+      // Cleanly clear lingering road traps (barricades/saws/stage lasers) as the Boss arena opens!
+      for (const ob of this.obstacles) {
+        if (ob.kind === 'barricade' || ob.kind === 'saw_blade') ob.active = false;
+      }
+      for (const eh of this.enemyHazards) eh.active = false;
       this.bossEntered = false;
       this.bossMarchY = targetY;
       this.boss.active = true;
@@ -4393,7 +4457,7 @@ export class CombatWorld {
             m.hp -= mAoe;
             m.hitFlash = 0.08;
             if (kind === 'devil') m.burnTimer = 2.0;
-            else m.chillTimer = Math.max(m.chillTimer, 2.0);
+            else m.chillTimer = Math.max(m.chillTimer, this.hasMutator('frost_front') ? 3.0 : 2.0);
           }
         }
       }
@@ -4722,10 +4786,17 @@ export class CombatWorld {
     const overdriveRate = this.overdriveTimer > 0 ? 1.45 : 1.0;
     const boostPadRate = this.boostPadTimer > 0 ? 1.35 : 1.0;
     const djAuraRate = this.hasHeroInSquad('dj') ? 1.08 : 1.0;
+    const mutRate = this.hasMutator('turbo_rush') ? 1.18 : 1.0;
     const effRateMult = this.softCapMult(this.runRateMult);
     const globalRate = Math.max(
       0.1,
-      getMetaFireRateMult(this.save) * this.lineupSynergy.rateMult * effRateMult * overdriveRate * boostPadRate * djAuraRate
+      getMetaFireRateMult(this.save) *
+        this.lineupSynergy.rateMult *
+        effRateMult *
+        overdriveRate *
+        boostPadRate *
+        djAuraRate *
+        mutRate
     );
 
     for (const frog of this.frogs) {
