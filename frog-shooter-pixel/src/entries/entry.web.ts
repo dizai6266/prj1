@@ -19,16 +19,16 @@ async function bootWithPixelFont(): Promise<void> {
     }
   }
   await app.boot('./assets/combat_atlas.png', './assets/combat_atlas.json');
+  try {
+    adapter.getPrimaryCanvas().focus({ preventScroll: true });
+  } catch {
+    // Ignore focus restriction
+  }
 }
 
 void bootWithPixelFont();
 
-// Full Desktop Keyboard Controls (Physical e.code matching -> 100% immune to Chinese IME / CapsLock!):
-// - Combat: WASD / Arrows (normalized 2D move), Hold Shift (precision bullet-hell slow walk),
-//   Space / J / K (Cast Ultimate), 1/2/3 (Pick Roguelike Draft), P / Esc (Pause/Resume), R (Restart when paused), Q (Retreat when paused)
-// - Lobby & Menus: 1/2/3/4 (Switch tabs), A/D or Left/Right (Switch stage), Space/Enter (Start / Next / Retry),
-//   Q/E (Hero/Villain Codex switch), W/S or Up/Down/PageUp/PageDown/Wheel (Scroll Codex), U (Ult Picker), G (Stage Select),
-//   M (Global Mute), F3 (FPS Telemetry), Esc (Close modals / Back)
+// Full Desktop Keyboard Controls (Capture-phase + e.code / e.key / keyCode 3-layer fallback -> 100% immune to Chinese IME, Safari, WebViews & CapsLock!):
 const heldKeys = new Set<string>();
 
 function resolveHeldDir(e: KeyboardEvent): string | null {
@@ -51,11 +51,18 @@ function resolveHeldDir(e: KeyboardEvent): string | null {
     default:
       break;
   }
-  if (e.key === 'ArrowLeft' || e.key === 'a' || e.key === 'A') return 'L';
-  if (e.key === 'ArrowRight' || e.key === 'd' || e.key === 'D') return 'R';
-  if (e.key === 'ArrowUp' || e.key === 'w' || e.key === 'W') return 'U';
-  if (e.key === 'ArrowDown' || e.key === 's' || e.key === 'S') return 'D';
-  if (e.key === 'Shift') return 'SHIFT';
+  const lk = (e.key || '').toLowerCase();
+  if (lk === 'arrowleft' || lk === 'left' || lk === 'a') return 'L';
+  if (lk === 'arrowright' || lk === 'right' || lk === 'd') return 'R';
+  if (lk === 'arrowup' || lk === 'up' || lk === 'w') return 'U';
+  if (lk === 'arrowdown' || lk === 'down' || lk === 's') return 'D';
+  if (lk === 'shift') return 'SHIFT';
+  const kc = e.keyCode || e.which || 0;
+  if (kc === 37 || kc === 65) return 'L';
+  if (kc === 39 || kc === 68) return 'R';
+  if (kc === 38 || kc === 87) return 'U';
+  if (kc === 40 || kc === 83) return 'D';
+  if (kc === 16) return 'SHIFT';
   return null;
 }
 
@@ -113,8 +120,30 @@ function resolveActionKey(e: KeyboardEvent): string | null {
     default:
       break;
   }
-  if (e.key === ' ' || e.key === 'Enter' || e.key === 'Escape' || e.key === 'F3') return e.key;
-  if (e.key === '1' || e.key === '2' || e.key === '3' || e.key === '4') return e.key;
+  const raw = e.key || '';
+  const lk = raw.toLowerCase();
+  if (raw === ' ' || raw === 'Spacebar') return ' ';
+  if (raw === 'Enter' || raw === 'Escape' || raw === 'F3' || raw === 'PageUp' || raw === 'PageDown') return raw;
+  if (lk === 'arrowleft' || lk === 'left' || lk === 'a') return 'ArrowLeft';
+  if (lk === 'arrowright' || lk === 'right' || lk === 'd') return 'ArrowRight';
+  if (['1', '2', '3', '4', 'p', 'j', 'k', 'm', 'q', 'e', 'r', 'u', 'g'].includes(lk)) return lk;
+  const kc = e.keyCode || e.which || 0;
+  if (kc === 32) return ' ';
+  if (kc === 13) return 'Enter';
+  if (kc === 27) return 'Escape';
+  if (kc === 37 || kc === 65) return 'ArrowLeft';
+  if (kc === 39 || kc === 68) return 'ArrowRight';
+  if (kc >= 49 && kc <= 52) return String(kc - 48);
+  if (kc >= 97 && kc <= 100) return String(kc - 96);
+  if (kc === 80) return 'p';
+  if (kc === 74) return 'j';
+  if (kc === 75) return 'k';
+  if (kc === 77) return 'm';
+  if (kc === 81) return 'q';
+  if (kc === 69) return 'e';
+  if (kc === 82) return 'r';
+  if (kc === 85) return 'u';
+  if (kc === 71) return 'g';
   return null;
 }
 
@@ -130,35 +159,44 @@ const PREVENT_DEFAULT_CODES = new Set([
   'ArrowDown',
   'ArrowLeft',
   'ArrowRight',
+  'KeyW',
+  'KeyA',
+  'KeyS',
+  'KeyD',
   'PageUp',
   'PageDown',
   'F3'
 ]);
 
-window.addEventListener('keydown', (e) => {
+const onKeyDown = (e: KeyboardEvent) => {
   if (isEditableTarget(e.target)) return;
   if (e.ctrlKey || e.metaKey || e.altKey) return;
 
-  if (PREVENT_DEFAULT_CODES.has(e.code) || PREVENT_DEFAULT_CODES.has(e.key)) {
+  adapter.unlockAudio();
+
+  const held = resolveHeldDir(e);
+  const action = resolveActionKey(e);
+  if (PREVENT_DEFAULT_CODES.has(e.code) || PREVENT_DEFAULT_CODES.has(e.key) || held !== null) {
     e.preventDefault();
   }
 
-  const held = resolveHeldDir(e);
   if (held) heldKeys.add(held);
 
-  const action = resolveActionKey(e);
   if (action) {
     const allowRepeat = action === 'PageUp' || action === 'PageDown' || action === 'ArrowLeft' || action === 'ArrowRight';
     if (!e.repeat || allowRepeat) {
       app.triggerKeyboardShortcut(action);
     }
   }
-});
+};
 
-window.addEventListener('keyup', (e) => {
+const onKeyUp = (e: KeyboardEvent) => {
   const held = resolveHeldDir(e);
   if (held) heldKeys.delete(held);
-});
+};
+
+document.addEventListener('keydown', onKeyDown, { capture: true });
+document.addEventListener('keyup', onKeyUp, { capture: true });
 
 const clearHeldKeys = () => {
   heldKeys.clear();

@@ -24,10 +24,16 @@ export class WebAdapter implements IPlatformAdapter {
     const el = document.getElementById(canvasId) as HTMLCanvasElement | null;
     if (!el) throw new Error(`Missing #${canvasId}`);
     this.canvas = el;
+    this.canvas.tabIndex = 0;
+    this.canvas.style.outline = 'none';
     this.audio = new AudioSynth(() => {
       const Ctor = window.AudioContext || (window as WebkitWin).webkitAudioContext;
       return Ctor ? new Ctor() : null;
     });
+  }
+
+  public unlockAudio(): void {
+    this.audio.unlock();
   }
 
   public getPrimaryCanvas(): HTMLCanvasElement {
@@ -112,6 +118,11 @@ export class WebAdapter implements IPlatformAdapter {
       });
     };
     this.canvas.addEventListener('pointerdown', (e) => {
+      try {
+        this.canvas.focus({ preventScroll: true });
+      } catch {
+        // Ignore if focus is unsupported
+      }
       try {
         this.canvas.setPointerCapture(e.pointerId);
       } catch {

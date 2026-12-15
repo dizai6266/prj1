@@ -101,7 +101,7 @@ async function packSingleHtml(): Promise<void> {
     </style>
   </head>
   <body>
-    <canvas id="game-canvas"></canvas>
+    <canvas id="game-canvas" tabindex="0"></canvas>
     <script>
       (function () {
         var ATLAS_DATA_URI = "data:image/png;base64,${atlasPngB64}";

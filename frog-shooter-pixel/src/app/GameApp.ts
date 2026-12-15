@@ -726,7 +726,10 @@ export class GameApp {
   private lastBountySummary: ReturnType<typeof evalBountyResult> | null = null;
   private tripleClaimed = false;
   private showTelemetry = false;
-  private desktopKeyboardActive = false;
+  private desktopKeyboardActive =
+    typeof window !== 'undefined' &&
+    window.innerWidth > 540 &&
+    !Boolean((window as unknown as { NaiwaNative?: unknown }).NaiwaNative);
   private showSettingsModal = false;
   private showPatrolModal = false;
   private showTrialsModal = false;
