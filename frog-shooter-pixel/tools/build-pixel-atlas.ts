@@ -5485,206 +5485,549 @@ function buildPixelBitmapFont(): RawSprite[] {
   return glyphs;
 }
 
-// All 10 Seamless Low-Saturation L4 Chapter Road Biomes (225 x 128, 0px black outlines!)
+// All 30 Handcrafted 16-Bit Seamless Chapter Road Maps (225 x 128, 1-to-1 across all 30 Chapters, ZERO recycling!)
 function buildRoadTiles(): RawSprite[] {
-  const themes: {
+  type RoadSurfaceStyle =
+    | 'cobble'
+    | 'planks'
+    | 'lava_cracks'
+    | 'circuit'
+    | 'sandstone'
+    | 'hex_hive'
+    | 'frost_crystal'
+    | 'checker_marble'
+    | 'disco_grid'
+    | 'metal_deck';
+
+  type BankPropStyle =
+    | 'lily_lotus'
+    | 'lantern'
+    | 'magma_vent'
+    | 'bollard'
+    | 'neon_node'
+    | 'obelisk'
+    | 'bamboo'
+    | 'shroom'
+    | 'crater'
+    | 'ice_spike'
+    | 'cog'
+    | 'sakura'
+    | 'star_orb';
+
+  interface RoadThemeSpec {
     id: string;
     water: string;
+    waterHi: string;
     pad: string;
     bank: string;
+    bankHi: string;
     lane0: string;
     lane1: string;
+    grout: string;
+    laneHi: string;
     curbA: string;
     curbB: string;
-    speckHex?: string;
-    plankLines?: boolean;
+    accent: string;
+    surface: RoadSurfaceStyle;
+    bankProp: BankPropStyle;
     warningChevrons?: boolean;
-  }[] = [
-    // Ch.1 Emerald Lilypad Stream
+    runnerHex?: string;
+  }
+
+  const themes: RoadThemeSpec[] = [
+    // ===== Volume 1 (Ch.1–10) =====
     {
       id: 'road_lilypad',
-      water: '#234E70',
-      pad: '#387049',
-      bank: '#2C5E3B',
-      lane0: '#3A404D',
-      lane1: '#434A59',
-      curbA: '#8B9BB4',
-      curbB: '#CA8A04'
+      water: '#1B4965', waterHi: '#3B82A6', pad: '#3E8E5A', bank: '#265336', bankHi: '#3B7A4E',
+      lane0: '#3B424F', lane1: '#444C5C', grout: '#282E38', laneHi: '#566073',
+      curbA: '#94A3B8', curbB: '#EAB308', accent: '#F472B6',
+      surface: 'cobble', bankProp: 'lily_lotus'
     },
-    // Ch.2 Warm Lantern Cobblestone Food Street
     {
       id: 'road_night_market',
-      water: '#162032',
-      pad: '#E03131',
-      bank: '#3D3422',
-      lane0: '#3E363F',
-      lane1: '#473E49',
-      curbA: '#E03131',
-      curbB: '#FACC15',
-      speckHex: '#52472E'
+      water: '#151B2E', waterHi: '#334155', pad: '#DC2626', bank: '#352620', bankHi: '#523B31',
+      lane0: '#38303B', lane1: '#423845', grout: '#241E26', laneHi: '#584B5C',
+      curbA: '#DC2626', curbB: '#FACC15', accent: '#FDE047',
+      surface: 'cobble', bankProp: 'lantern', runnerHex: '#59232A'
     },
-    // Ch.3 Molten Basalt Iron Bridge
     {
       id: 'road_volcano',
-      water: '#991B1B',
-      pad: '#D97706',
-      bank: '#451A03',
-      lane0: '#363033',
-      lane1: '#40383C',
-      curbA: '#78350F',
-      curbB: '#F76707'
+      water: '#7F1D1D', waterHi: '#F97316', pad: '#EA580C', bank: '#3A180D', bankHi: '#5C2612',
+      lane0: '#2E282B', lane1: '#383034', grout: '#9A3412', laneHi: '#4D4247',
+      curbA: '#78350F', curbB: '#FB923C', accent: '#FDBA74',
+      surface: 'lava_cracks', bankProp: 'magma_vent'
     },
-    // Ch.4 Weathered Teak Ship Deck & Deep Ocean
     {
       id: 'road_pirate_deck',
-      water: '#164E63',
-      pad: '#0E7490',
-      bank: '#3D3422',
-      lane0: '#4A3B2C',
-      lane1: '#564535',
-      curbA: '#CA8A04',
-      curbB: '#F3E2BA',
-      speckHex: '#3D3422',
-      plankLines: true
+      water: '#0F4C5C', waterHi: '#38BDF8', pad: '#0E7490', bank: '#3B281B', bankHi: '#5C3D28',
+      lane0: '#4F3C2B', lane1: '#594431', grout: '#2E2016', laneHi: '#70563E',
+      curbA: '#CA8A04', curbB: '#F3E2BA', accent: '#FACC15',
+      surface: 'planks', bankProp: 'bollard'
     },
-    // Ch.5 Cyber Neon Rainy Highway
     {
       id: 'road_cyber',
-      water: '#0E7490',
-      pad: '#22D3EE',
-      bank: '#162032',
-      lane0: '#262B44',
-      lane1: '#303654',
-      curbA: '#22D3EE',
-      curbB: '#3A4466'
+      water: '#0B132B', waterHi: '#22D3EE', pad: '#06B6D4', bank: '#121D36', bankHi: '#1E3156',
+      lane0: '#1E243D', lane1: '#262E4D', grout: '#131729', laneHi: '#34416B',
+      curbA: '#22D3EE', curbB: '#C026D3', accent: '#67E8F9',
+      surface: 'circuit', bankProp: 'neon_node'
     },
-    // Ch.6 Golden Pharaoh Sandstone Hall
     {
       id: 'road_temple',
-      water: '#92600A',
-      pad: '#EAB308',
-      bank: '#2C5E3B',
-      lane0: '#3D3422',
-      lane1: '#4A3F2A',
-      curbA: '#F3E2BA',
-      curbB: '#CA8A04'
+      water: '#784E0A', waterHi: '#FACC15', pad: '#D97706', bank: '#4A381D', bankHi: '#6E542B',
+      lane0: '#473B26', lane1: '#52442C', grout: '#2E2516', laneHi: '#6B593A',
+      curbA: '#F3E2BA', curbB: '#CA8A04', accent: '#22D3EE',
+      surface: 'sandstone', bankProp: 'obelisk', runnerHex: '#5C4621'
     },
-    // Ch.7 Misty Jade Bamboo Cloud Path
     {
       id: 'road_cloud_bamboo',
-      water: '#5A6988',
-      pad: '#F3E2BA',
-      bank: '#234E3D',
-      lane0: '#37474F',
-      lane1: '#41535C',
-      curbA: '#8FD18E',
-      curbB: '#FACC15',
-      speckHex: '#525A6B'
+      water: '#475569', waterHi: '#E2E8F0', pad: '#4ADE80', bank: '#1E4A39', bankHi: '#2E6B53',
+      lane0: '#35464D', lane1: '#3E525A', grout: '#233036', laneHi: '#526B75',
+      curbA: '#86EFAC', curbB: '#FDE047', accent: '#DCFCE7',
+      surface: 'cobble', bankProp: 'bamboo'
     },
-    // Ch.8 Twilight Crystal Shroom Forest
     {
       id: 'road_mushroom',
-      water: '#1E3A8A',
-      pad: '#4C1D95',
-      bank: '#387049',
-      lane0: '#3D374D',
-      lane1: '#464057',
-      curbA: '#C0CBDC',
-      curbB: '#A855F7'
+      water: '#172554', waterHi: '#38BDF8', pad: '#7C3AED', bank: '#1F3A32', bankHi: '#2E574B',
+      lane0: '#342D47', lane1: '#3E3654', grout: '#221C30', laneHi: '#52476E',
+      curbA: '#A855F7', curbB: '#34D399', accent: '#6EE7B7',
+      surface: 'cobble', bankProp: 'shroom'
     },
-    // Ch.9 Lunar Crater Titanium Runway
     {
       id: 'road_lunar_base',
-      water: '#0F172A',
-      pad: '#525A6B',
-      bank: '#2A2E35',
-      lane0: '#3B4048',
-      lane1: '#454B54',
-      curbA: '#38BDF8',
-      curbB: '#8B9BB4',
-      speckHex: '#2A2E35'
+      water: '#090E1A', waterHi: '#64748B', pad: '#475569', bank: '#262C38', bankHi: '#3A4354',
+      lane0: '#373D4A', lane1: '#414857', grout: '#232830', laneHi: '#576073',
+      curbA: '#38BDF8', curbB: '#94A3B8', accent: '#7DD3FC',
+      surface: 'metal_deck', bankProp: 'crater'
     },
-    // Ch.10 Nemesis Mecha Mothership Deck
     {
       id: 'road_mecha_citadel',
-      water: '#450A0A',
-      pad: '#991B1B',
-      bank: '#1E293B',
-      lane0: '#232733',
-      lane1: '#2C3140',
-      curbA: '#991B1B',
-      curbB: '#D97706',
-      speckHex: '#334155',
-      warningChevrons: true
+      water: '#3B0A16', waterHi: '#F43F5E', pad: '#9F1239', bank: '#182030', bankHi: '#28354D',
+      lane0: '#212633', lane1: '#2A3040', grout: '#141720', laneHi: '#3B445C',
+      curbA: '#E11D48', curbB: '#F59E0B', accent: '#22D3EE',
+      surface: 'metal_deck', bankProp: 'neon_node', warningChevrons: true
+    },
+
+    // ===== Volume 2 (Ch.11–20 — 10 Brand-New Handcrafted Maps!) =====
+    {
+      id: 'road_frost_port',
+      water: '#0C4A6E', waterHi: '#7DD3FC', pad: '#BAE6FD', bank: '#1E3A5F', bankHi: '#3B6A9C',
+      lane0: '#2C4257', lane1: '#365069', grout: '#1B2B3B', laneHi: '#5B86AD',
+      curbA: '#7DD3FC', curbB: '#E0F2FE', accent: '#38BDF8',
+      surface: 'frost_crystal', bankProp: 'ice_spike'
+    },
+    {
+      id: 'road_thunder_plant',
+      water: '#1E1B4B', waterHi: '#A78BFA', pad: '#FACC15', bank: '#252638', bankHi: '#393B54',
+      lane0: '#282C3D', lane1: '#31364A', grout: '#181B26', laneHi: '#464E6B',
+      curbA: '#FACC15', curbB: '#38BDF8', accent: '#FEF08A',
+      surface: 'circuit', bankProp: 'cog', warningChevrons: true
+    },
+    {
+      id: 'road_clocktower',
+      water: '#291D14', waterHi: '#D97706', pad: '#B45309', bank: '#3D2B1F', bankHi: '#5E4330',
+      lane0: '#3D352E', lane1: '#4A4037', grout: '#26201C', laneHi: '#695B4E',
+      curbA: '#F59E0B', curbB: '#FDE68A', accent: '#FBBF24',
+      surface: 'checker_marble', bankProp: 'cog'
+    },
+    {
+      id: 'road_shadow_village',
+      water: '#17153B', waterHi: '#818CF8', pad: '#F472B6', bank: '#261C33', bankHi: '#3E2D52',
+      lane0: '#2A2538', lane1: '#342E45', grout: '#1B1726', laneHi: '#494161',
+      curbA: '#E11D48', curbB: '#F9A8D4', accent: '#FBCFE8',
+      surface: 'planks', bankProp: 'sakura'
+    },
+    {
+      id: 'road_peach_vault',
+      water: '#92400E', waterHi: '#FDE047', pad: '#FBBF24', bank: '#6B3410', bankHi: '#9A4D16',
+      lane0: '#4F3A22', lane1: '#5E4528', grout: '#332413', laneHi: '#7D5E36',
+      curbA: '#FDE047', curbB: '#FB923C', accent: '#FEF08A',
+      surface: 'sandstone', bankProp: 'lily_lotus', runnerHex: '#7A541C'
+    },
+    {
+      id: 'road_blood_castle',
+      water: '#3B0814', waterHi: '#FB7185', pad: '#BE123C', bank: '#24141D', bankHi: '#3D2030',
+      lane0: '#2E232B', lane1: '#382B34', grout: '#1C141A', laneHi: '#4F3D49',
+      curbA: '#E11D48', curbB: '#F59E0B', accent: '#FDA4AF',
+      surface: 'checker_marble', bankProp: 'magma_vent', runnerHex: '#631424'
+    },
+    {
+      id: 'road_hive_fortress',
+      water: '#451A03', waterHi: '#F59E0B', pad: '#D97706', bank: '#3D260A', bankHi: '#613E10',
+      lane0: '#3D311E', lane1: '#4A3B24', grout: '#261D10', laneHi: '#6E5835',
+      curbA: '#F59E0B', curbB: '#FEF08A', accent: '#FBBF24',
+      surface: 'hex_hive', bankProp: 'lantern'
+    },
+    {
+      id: 'road_disco_floor',
+      water: '#1E1038', waterHi: '#EC4899', pad: '#22D3EE', bank: '#1A1333', bankHi: '#2F225C',
+      lane0: '#241B42', lane1: '#2E2254', grout: '#150F29', laneHi: '#4B368A',
+      curbA: '#EC4899', curbB: '#22D3EE', accent: '#FDE047',
+      surface: 'disco_grid', bankProp: 'neon_node'
+    },
+    {
+      id: 'road_void_rift',
+      water: '#0F0721', waterHi: '#A855F7', pad: '#9333EA', bank: '#1E1136', bankHi: '#351F5E',
+      lane0: '#241938', lane1: '#2D2047', grout: '#4C1D95', laneHi: '#433069',
+      curbA: '#C084FC', curbB: '#38BDF8', accent: '#E879F9',
+      surface: 'lava_cracks', bankProp: 'star_orb'
+    },
+    {
+      id: 'road_dragon_lair',
+      water: '#450A0A', waterHi: '#FBBF24', pad: '#DC2626', bank: '#26100F', bankHi: '#451A17',
+      lane0: '#291E20', lane1: '#332528', grout: '#B45309', laneHi: '#4D383C',
+      curbA: '#F59E0B', curbB: '#EF4444', accent: '#FDE047',
+      surface: 'lava_cracks', bankProp: 'magma_vent', runnerHex: '#4A1916'
+    },
+
+    // ===== Volume 3 (Ch.21–30 — 10 Brand-New Cosmic & 《奶蛙学》 Finale Maps!) =====
+    {
+      id: 'road_star_ring',
+      water: '#060B1E', waterHi: '#60A5FA', pad: '#38BDF8', bank: '#141E38', bankHi: '#243563',
+      lane0: '#1D2842', lane1: '#253354', grout: '#111829', laneHi: '#394E7D',
+      curbA: '#60A5FA', curbB: '#E2E8F0', accent: '#93C5FD',
+      surface: 'metal_deck', bankProp: 'star_orb'
+    },
+    {
+      id: 'road_fourier_sea',
+      water: '#06202B', waterHi: '#2DD4BF', pad: '#14B8A6', bank: '#0F2E3D', bankHi: '#1B4F66',
+      lane0: '#162C38', lane1: '#1D3947', grout: '#0D1D26', laneHi: '#2A556B',
+      curbA: '#2DD4BF', curbB: '#38BDF8', accent: '#99F6E4',
+      surface: 'circuit', bankProp: 'neon_node'
+    },
+    {
+      id: 'road_fossil_pit',
+      water: '#431407', waterHi: '#FB923C', pad: '#EA580C', bank: '#4A2C1A', bankHi: '#6E4227',
+      lane0: '#453326', lane1: '#523D2E', grout: '#2B1F17', laneHi: '#6E523E',
+      curbA: '#FDBA74', curbB: '#B45309', accent: '#FED7AA',
+      surface: 'sandstone', bankProp: 'crater'
+    },
+    {
+      id: 'road_chaos_forge',
+      water: '#3B0764', waterHi: '#FB923C', pad: '#F97316', bank: '#21192B', bankHi: '#382B4A',
+      lane0: '#292233', lane1: '#332A40', grout: '#EA580C', laneHi: '#4B3E5E',
+      curbA: '#F97316', curbB: '#C084FC', accent: '#FDBA74',
+      surface: 'lava_cracks', bankProp: 'cog', warningChevrons: true
+    },
+    {
+      id: 'road_dark_matter',
+      water: '#080514', waterHi: '#E879F9', pad: '#A21CAF', bank: '#170E29', bankHi: '#2A1A4A',
+      lane0: '#1E1530', lane1: '#261B3D', grout: '#120C1F', laneHi: '#3D2C61',
+      curbA: '#E879F9', curbB: '#6366F1', accent: '#F5D0FE',
+      surface: 'frost_crystal', bankProp: 'star_orb'
+    },
+    {
+      id: 'road_time_corridor',
+      water: '#0F2929', waterHi: '#34D399', pad: '#10B981', bank: '#26231B', bankHi: '#423D2E',
+      lane0: '#2E2E36', lane1: '#3B3B45', grout: '#1C1C21', laneHi: '#575766',
+      curbA: '#34D399', curbB: '#FBBF24', accent: '#A7F3D0',
+      surface: 'checker_marble', bankProp: 'cog'
+    },
+    {
+      id: 'road_galactic_hall',
+      water: '#0F172A', waterHi: '#FDE047', pad: '#FACC15', bank: '#2B3245', bankHi: '#424D69',
+      lane0: '#394052', lane1: '#434C61', grout: '#242936', laneHi: '#5E6A87',
+      curbA: '#FDE047', curbB: '#E2E8F0', accent: '#FEF08A',
+      surface: 'checker_marble', bankProp: 'obelisk', runnerHex: '#4E4427'
+    },
+    {
+      id: 'road_naitopia_edge',
+      water: '#1E3A5F', waterHi: '#FDE68A', pad: '#F472B6', bank: '#3A3252', bankHi: '#574C7A',
+      lane0: '#423D54', lane1: '#4D4761', grout: '#2C2838', laneHi: '#696185',
+      curbA: '#FDE047', curbB: '#67E8F9', accent: '#F9A8D4',
+      surface: 'hex_hive', bankProp: 'sakura'
+    },
+    {
+      id: 'road_tide_dome',
+      water: '#082F49', waterHi: '#38BDF8', pad: '#0284C7', bank: '#172542', bankHi: '#253C6B',
+      lane0: '#20304D', lane1: '#283C61', grout: '#131D30', laneHi: '#3E5B91',
+      curbA: '#38BDF8', curbB: '#A78BFA', accent: '#BAE6FD',
+      surface: 'frost_crystal', bankProp: 'star_orb'
+    },
+    {
+      id: 'road_cosmos_temple',
+      water: '#09061C', waterHi: '#FDE047', pad: '#A855F7', bank: '#1F1638', bankHi: '#362661',
+      lane0: '#281F42', lane1: '#322754', grout: '#171129', laneHi: '#4D3D7D',
+      curbA: '#FDE047', curbB: '#C084FC', accent: '#FEF08A',
+      surface: 'sandstone', bankProp: 'star_orb', runnerHex: '#473366'
     }
   ];
 
   return themes.map((th) => {
     const t = createBlank(th.id, 225, 128);
     const cWater = hexToRgba(th.water);
+    const cWaterHi = hexToRgba(th.waterHi);
     const cPad = hexToRgba(th.pad);
     const cBank = hexToRgba(th.bank);
+    const cBankHi = hexToRgba(th.bankHi);
     const cL0 = hexToRgba(th.lane0);
     const cL1 = hexToRgba(th.lane1);
+    const cGrout = hexToRgba(th.grout);
+    const cLaneHi = hexToRgba(th.laneHi);
     const cCurbA = hexToRgba(th.curbA);
     const cCurbB = hexToRgba(th.curbB);
-    const cSpeck = hexToRgba(th.speckHex ?? '#525A6B');
-    const cDash = hexToRgba('#C0CBDC', 140);
+    const cAccent = hexToRgba(th.accent);
+    const cShadow = hexToRgba('#0B0D14', 175);
+    const cDash = hexToRgba(th.curbA, 155);
+    const cRunner = th.runnerHex ? hexToRgba(th.runnerHex) : null;
 
     for (let y = 0; y < 128; y++) {
       for (let x = 0; x < 225; x++) {
-        if (x < 6 || x >= 219) {
-          setPx(t, x, y, cWater);
-        } else if (x < 25 || x >= 200) {
-          if (th.warningChevrons && ((x >= 21 && x <= 24) || (x >= 200 && x <= 203))) {
-            // Ch.10 Crimson-Amber Warning Chevrons on mothership deck shoulder edge (seamless mod 16)
+        // 1. Outer Water / Magma / Void Stream (x < 9 or x >= 216) with seamless pixel wave ripples
+        if (x < 9 || x >= 216) {
+          const wave = ((x * 5 + Math.floor(y / 4) * 3) % 19 === 0) || ((x + y) % 32 === 0 && (x % 3 === 1));
+          setPx(t, x, y, wave ? cWaterHi : cWater);
+          continue;
+        }
+
+        // 2. Detailed Multi-Tone Roadside Bank & Beveled Curb (9..24 and 200..215)
+        if (x < 25 || x >= 200) {
+          // Outer edge lip bordering water/void
+          if (x === 9 || x === 215) {
+            setPx(t, x, y, y % 8 < 5 ? cBankHi : cShadow);
+            continue;
+          }
+          // Warning Chevrons on heavy industrial / mecha decks
+          if (th.warningChevrons && ((x >= 20 && x <= 24) || (x >= 200 && x <= 204))) {
             const stripe = ((x + y) >> 2) % 2 === 0;
             setPx(t, x, y, stripe ? cCurbA : cCurbB);
-          } else {
-            const isSoftEdge = (x === 24 || x === 200) && Math.floor(y / 16) % 2 === 0;
-            if (isSoftEdge) {
-              setPx(t, x, y, cCurbA);
-            } else {
-              const flower = (x * 11 + y * 29) % 127 === 0;
-              const grassSpeck = (x * 23 + y * 19) % 41 === 0;
-              setPx(t, x, y, flower ? cCurbB : grassSpeck ? cPad : cBank);
-            }
+            continue;
           }
-        } else if (x < 112) {
-          setPx(t, x, y, cL0);
-        } else {
-          setPx(t, x, y, cL1);
+          // Inner 3D beveled stone/metal curb stone (x = 22..24 and x = 200..202)
+          if (x === 24 || x === 200) {
+            const seg = Math.floor(y / 16);
+            setPx(t, x, y, y % 16 === 0 ? cShadow : seg % 2 === 0 ? cCurbA : cCurbB);
+            continue;
+          }
+          if (x === 23 || x === 201) {
+            setPx(t, x, y, y % 16 === 0 ? cShadow : cLaneHi);
+            continue;
+          }
+          if (x === 22 || x === 202) {
+            setPx(t, x, y, cShadow);
+            continue;
+          }
+          // Textured roadside meadow/stone/deck margin
+          const turf = (x * 13 + y * 17) % 11 === 0;
+          const glint = (x * 29 + y * 37) % 83 === 0;
+          setPx(t, x, y, glint ? cAccent : turf ? cBankHi : cBank);
+          continue;
         }
 
-        // Ch.4 Subtle horizontal teak deck plank seams (seamless mod 16)
-        if (th.plankLines && x >= 25 && x < 200 && y % 16 === 0) {
-          setPx(t, x, y, cSpeck);
+        // 3. Main Playable Combat Road (x = 25..199) with 2px inner curb drop-shadow for bridge depth!
+        if (x === 25 || x === 199) {
+          setPx(t, x, y, cShadow);
+          continue;
         }
 
-        // Subtle pixel stone speckles (low contrast!)
-        if (x >= 26 && x < 199 && (x * 17 + y * 31) % 97 === 0) {
-          setPx(t, x, y, cSpeck);
+        const isLeft = x < 112;
+        const baseRoad = isLeft ? cL0 : cL1;
+        let pxCol = baseRoad;
+
+        // Optional ornate center palace/carpet runner strip (x = 96..128)
+        if (cRunner && x >= 96 && x <= 128) {
+          if (x === 96 || x === 128) pxCol = cCurbB;
+          else if (x === 98 || x === 126) pxCol = cCurbA;
+          else pxCol = cRunner;
         }
-        // Center lane dashed pixel divider (x = 112..113, seamless mod 16)
+
+        // 10 Bespoke 16-Bit Surface Paving Algorithms (all 100% seamless mod 128!)
+        if (th.surface === 'cobble') {
+          const row = Math.floor(y / 16);
+          const ox = (row % 2) * 14;
+          const bx = (x + ox) % 28;
+          const by = y % 16;
+          if (by === 0 || bx === 0) pxCol = cGrout;
+          else if (by === 1 && bx > 1 && bx < 26) pxCol = cLaneHi;
+          else if ((x * 19 + y * 23) % 89 === 0) pxCol = cLaneHi;
+        } else if (th.surface === 'planks') {
+          const by = y % 16;
+          const row = Math.floor(y / 16);
+          const seamX = (x + row * 23) % 44;
+          if (by === 0) pxCol = cGrout;
+          else if (by === 1) pxCol = cLaneHi;
+          else if (seamX === 0) pxCol = cGrout;
+          else if ((seamX === 2 || seamX === 42) && (by === 4 || by === 12)) pxCol = cShadow; // bronze plank nails!
+          else if (by % 5 === 0 && (x + row * 7) % 9 < 5) pxCol = cLaneHi;
+        } else if (th.surface === 'lava_cracks') {
+          const row = Math.floor(y / 16);
+          const bx = (x + (row % 2) * 16) % 32;
+          const by = y % 16;
+          const diagCrack = Math.abs(((x * 3 + y * 5) % 64) - 32) <= 1 && (y % 32 < 18);
+          if (diagCrack) pxCol = cCurbB;
+          else if (by === 0 || bx === 0) pxCol = cGrout;
+          else if (by === 1 && bx > 2 && bx < 29) pxCol = cLaneHi;
+        } else if (th.surface === 'circuit') {
+          const by = y % 32;
+          const bx = x % 32;
+          const traceH = by === 16 && (bx < 10 || bx > 22);
+          const traceV = (bx === 10 || bx === 22) && by >= 8 && by <= 24;
+          const viaNode = (bx === 10 || bx === 22) && (by === 8 || by === 24);
+          if (viaNode) pxCol = cAccent;
+          else if (traceH || traceV) pxCol = cLaneHi;
+          else if (y % 16 === 0 && (x % 8 < 4)) pxCol = cGrout;
+        } else if (th.surface === 'sandstone') {
+          const by = y % 16;
+          const row = Math.floor(y / 16);
+          const bx = (x + (row % 2) * 16) % 32;
+          // Geometric temple frieze border inside x = 29..36 and 188..195
+          if ((x >= 29 && x <= 35) || (x >= 189 && x <= 195)) {
+            const keyPat = by % 8 === 0 || x === 29 || x === 35 || x === 189 || x === 195;
+            pxCol = keyPat ? cCurbB : cGrout;
+          } else if (by === 0 || bx === 0) {
+            pxCol = cGrout;
+          } else if (by === 1 && bx > 1) {
+            pxCol = cLaneHi;
+          }
+        } else if (th.surface === 'hex_hive') {
+          const hy = y % 16;
+          const hRow = Math.floor(y / 16);
+          const hx = (x + (hRow % 2) * 12) % 24;
+          const edgeTop = hy === 0 && hx >= 5 && hx <= 18;
+          const edgeSlantL = hy < 8 ? hx === 5 - Math.floor(hy * 0.6) : hx === Math.floor((hy - 8) * 0.6);
+          const edgeSlantR = hy < 8 ? hx === 18 + Math.floor(hy * 0.6) : hx === 23 - Math.floor((hy - 8) * 0.6);
+          if (edgeTop || edgeSlantL || edgeSlantR) pxCol = cGrout;
+          else if (hy === 1 && hx >= 6 && hx <= 17) pxCol = cLaneHi;
+        } else if (th.surface === 'frost_crystal') {
+          const diagA = (x + y * 2) % 32 === 0;
+          const diagB = (x - y + 256) % 48 === 0;
+          const glint = (x + y * 2) % 32 === 1 && y % 8 < 4;
+          if (glint) pxCol = cCurbA;
+          else if (diagA || diagB) pxCol = cLaneHi;
+          else if (y % 32 === 0 && x % 16 < 12) pxCol = cGrout;
+        } else if (th.surface === 'checker_marble') {
+          const cx = Math.floor((x - 25) / 16);
+          const cy = Math.floor(y / 16);
+          const bx = (x - 25) % 16;
+          const by = y % 16;
+          if (!(cRunner && x >= 96 && x <= 128)) {
+            pxCol = (cx + cy) % 2 === 0 ? cL0 : cL1;
+            if (bx === 0 || by === 0) pxCol = cGrout;
+            else if (bx === 1 && by === 1) pxCol = cLaneHi;
+          }
+        } else if (th.surface === 'disco_grid') {
+          const bx = (x - 25) % 22;
+          const by = y % 16;
+          const cell = Math.floor((x - 25) / 22) + Math.floor(y / 16);
+          if (bx === 0 || by === 0) pxCol = cGrout;
+          else if (bx === 2 || bx === 19 || by === 2 || by === 13) {
+            pxCol = cell % 3 === 0 ? cCurbA : cell % 3 === 1 ? cCurbB : cLaneHi;
+          }
+        } else if (th.surface === 'metal_deck') {
+          const bx = (x - 25) % 32;
+          const by = y % 32;
+          if (bx === 0 || by === 0) pxCol = cGrout;
+          else if (bx === 1 || by === 1) pxCol = cLaneHi;
+          else if ((bx === 4 || bx === 28) && (by === 4 || by === 28)) pxCol = cCurbB; // deck corner rivets!
+          else if ((bx + by) % 8 === 0 && (bx % 4 === 2)) pxCol = cLaneHi; // anti-slip diamond tread
+        }
+
+        // Crisp center-lane tactical divider (x = 111..113, seamless mod 16)
         if ((x === 112 || x === 113) && y % 16 < 9) {
-          setPx(t, x, y, cDash);
+          pxCol = cDash;
         }
+        setPx(t, x, y, pxCol);
       }
     }
 
-    // Draw 2 outer biome accent pads/lanterns/craters (0px black outline!)
-    const drawPad = (cx: number, cy: number, r: number) => {
-      for (let py = cy - r; py <= cy + r; py++) {
-        for (let px = cx - r; px <= cx + r; px++) {
-          const d = Math.hypot(px - cx, py - cy);
-          if (d <= r && !(px >= cx && py === cy)) {
-            setPx(t, px, (py + 128) % 128, cPad);
+    // 4. Handcrafted Roadside Biome Micro-Props (2 left + 2 right, seamlessly wrapped mod 128!)
+    const putWrap = (px: number, py: number, col: [number, number, number, number]) => {
+      if (px >= 0 && px < 225) setPx(t, px, ((py % 128) + 128) % 128, col);
+    };
+    const drawBiomeProp = (cx: number, cy: number) => {
+      if (th.bankProp === 'lily_lotus') {
+        for (let dy = -6; dy <= 6; dy++) {
+          for (let dx = -6; dx <= 6; dx++) {
+            const d = Math.hypot(dx, dy);
+            if (d <= 6 && !(dx > 1 && Math.abs(dy) <= 1)) {
+              putWrap(cx + dx, cy + dy, d > 4.8 ? cBankHi : cPad);
+            }
+          }
+        }
+        // Tiny pixel pink lotus blossom in center!
+        putWrap(cx, cy, cCurbB);
+        putWrap(cx - 1, cy, cAccent);
+        putWrap(cx + 1, cy, cAccent);
+        putWrap(cx, cy - 1, cAccent);
+        putWrap(cx, cy + 1, cAccent);
+      } else if (th.bankProp === 'lantern') {
+        for (let dy = -5; dy <= 5; dy++) {
+          for (let dx = -4; dx <= 4; dx++) {
+            if (Math.abs(dx) + Math.abs(dy) <= 7) {
+              putWrap(cx + dx, cy + dy, Math.abs(dy) >= 4 ? cCurbB : dx === 0 ? cAccent : cPad);
+            }
+          }
+        }
+      } else if (th.bankProp === 'ice_spike' || th.bankProp === 'obelisk') {
+        for (let dy = -7; dy <= 5; dy++) {
+          const half = Math.max(0, Math.floor((dy + 7) * 0.38));
+          for (let dx = -half; dx <= half; dx++) {
+            putWrap(cx + dx, cy + dy, dx < 0 ? cCurbB : cCurbA);
+          }
+        }
+      } else if (th.bankProp === 'cog') {
+        for (let dy = -5; dy <= 5; dy++) {
+          for (let dx = -5; dx <= 5; dx++) {
+            const d = Math.hypot(dx, dy);
+            if ((d >= 2.2 && d <= 4.6) || (d <= 5.8 && (dx === 0 || dy === 0 || Math.abs(dx) === Math.abs(dy)))) {
+              putWrap(cx + dx, cy + dy, d > 4.2 ? cCurbB : cCurbA);
+            }
+          }
+        }
+      } else if (th.bankProp === 'bamboo') {
+        for (let dy = -7; dy <= 7; dy++) {
+          putWrap(cx - 1, cy + dy, dy % 5 === 0 ? cCurbB : cPad);
+          putWrap(cx, cy + dy, dy % 5 === 0 ? cCurbB : cBankHi);
+          putWrap(cx + 1, cy + dy, cPad);
+        }
+        putWrap(cx + 2, cy - 3, cCurbA);
+        putWrap(cx + 3, cy - 4, cCurbA);
+        putWrap(cx - 2, cy + 2, cCurbA);
+        putWrap(cx - 3, cy + 1, cCurbA);
+      } else if (th.bankProp === 'shroom') {
+        for (let dy = -5; dy <= 0; dy++) {
+          for (let dx = -5; dx <= 5; dx++) {
+            if (dx * dx + dy * dy * 1.4 <= 26) {
+              putWrap(cx + dx, cy + dy, (dx + dy) % 4 === 0 ? cAccent : cPad);
+            }
+          }
+        }
+        for (let dy = 1; dy <= 4; dy++) {
+          putWrap(cx - 1, cy + dy, cCurbB);
+          putWrap(cx, cy + dy, cCurbB);
+          putWrap(cx + 1, cy + dy, cLaneHi);
+        }
+      } else if (th.bankProp === 'star_orb' || th.bankProp === 'neon_node') {
+        for (let d = -5; d <= 5; d++) {
+          putWrap(cx + d, cy, Math.abs(d) <= 1 ? cAccent : cCurbA);
+          putWrap(cx, cy + d, Math.abs(d) <= 1 ? cAccent : cCurbA);
+        }
+        putWrap(cx - 2, cy - 2, cCurbB);
+        putWrap(cx + 2, cy - 2, cCurbB);
+        putWrap(cx - 2, cy + 2, cCurbB);
+        putWrap(cx + 2, cy + 2, cCurbB);
+      } else if (th.bankProp === 'sakura') {
+        const pts = [[-3, -2], [2, -4], [0, 1], [-2, 4], [3, 3]];
+        for (const [ox, oy] of pts) {
+          putWrap(cx + ox, cy + oy, cPad);
+          putWrap(cx + ox + 1, cy + oy, cAccent);
+        }
+      } else {
+        // magma_vent / crater / bollard: recessed rim + glowing/metallic center
+        for (let dy = -5; dy <= 5; dy++) {
+          for (let dx = -5; dx <= 5; dx++) {
+            const d = Math.hypot(dx, dy);
+            if (d <= 5.2) {
+              putWrap(cx + dx, cy + dy, d <= 2.3 ? cCurbB : d <= 3.8 ? cPad : cShadow);
+            }
           }
         }
       }
     };
-    drawPad(9, 34, 6);
-    drawPad(215, 92, 6);
+
+    drawBiomeProp(14, 28);
+    drawBiomeProp(210, 62);
+    drawBiomeProp(14, 94);
+    drawBiomeProp(210, 120);
     return t;
   });
 }

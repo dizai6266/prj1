@@ -145,6 +145,7 @@ export const StageTierSchema = z.enum(['normal', 'tactical', 'hard', 'super_hard
 export type StageTier = z.infer<typeof StageTierSchema>;
 
 export const ThemeIdSchema = z.enum([
+  // Volume 1 (Ch.1–10)
   'lilypad',
   'night_market',
   'volcano',
@@ -154,7 +155,29 @@ export const ThemeIdSchema = z.enum([
   'cloud_bamboo',
   'mushroom',
   'lunar_base',
-  'mecha_citadel'
+  'mecha_citadel',
+  // Volume 2 (Ch.11–20)
+  'frost_port',
+  'thunder_plant',
+  'clocktower',
+  'shadow_village',
+  'peach_vault',
+  'blood_castle',
+  'hive_fortress',
+  'disco_floor',
+  'void_rift',
+  'dragon_lair',
+  // Volume 3 (Ch.21–30)
+  'star_ring',
+  'fourier_sea',
+  'fossil_pit',
+  'chaos_forge',
+  'dark_matter',
+  'time_corridor',
+  'galactic_hall',
+  'naitopia_edge',
+  'tide_dome',
+  'cosmos_temple'
 ]);
 export type ThemeId = z.infer<typeof ThemeIdSchema>;
 

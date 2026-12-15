@@ -28582,7 +28582,7 @@
       "bossId": "mutant_hive_queen",
       "bossHp": 369000,
       "summonHp": 4826,
-      "themeId": "lilypad",
+      "themeId": "frost_port",
       "volumeId": 2,
       "affix": "frost_wind",
       "events": [
@@ -28898,7 +28898,7 @@
       "bossId": "mutant_phantom_ninja",
       "bossHp": 398000,
       "summonHp": 5207,
-      "themeId": "lilypad",
+      "themeId": "frost_port",
       "volumeId": 2,
       "affix": "frost_wind",
       "events": [
@@ -29179,7 +29179,7 @@
       "bossId": "mutant_iron_dreadnought",
       "bossHp": 445000,
       "summonHp": 5919,
-      "themeId": "lilypad",
+      "themeId": "frost_port",
       "volumeId": 2,
       "affix": "frost_wind",
       "events": [
@@ -29469,7 +29469,7 @@
       "bossId": "mutant_ape",
       "bossHp": 419000,
       "summonHp": 5450,
-      "themeId": "lilypad",
+      "themeId": "frost_port",
       "volumeId": 2,
       "affix": "frost_wind",
       "events": [
@@ -29758,7 +29758,7 @@
       "bossId": "dark_angel",
       "bossHp": 500000,
       "summonHp": 6292,
-      "themeId": "lilypad",
+      "themeId": "frost_port",
       "volumeId": 2,
       "affix": "frost_wind",
       "events": [
@@ -30080,7 +30080,7 @@
       "bossId": "mutant_shroom",
       "bossHp": 372000,
       "summonHp": 4751,
-      "themeId": "lilypad",
+      "themeId": "frost_port",
       "volumeId": 2,
       "affix": "none",
       "events": [
@@ -30360,7 +30360,7 @@
       "bossId": "mutant_chili_emperor",
       "bossHp": 451000,
       "summonHp": 5830,
-      "themeId": "lilypad",
+      "themeId": "frost_port",
       "volumeId": 2,
       "affix": "frost_wind",
       "events": [
@@ -30641,7 +30641,7 @@
       "bossId": "mutant_clockwork_owl",
       "bossHp": 501000,
       "summonHp": 6593,
-      "themeId": "lilypad",
+      "themeId": "frost_port",
       "volumeId": 2,
       "affix": "frost_wind",
       "events": [
@@ -30958,7 +30958,7 @@
       "bossId": "mutant_vamp_lord",
       "bossHp": 398000,
       "summonHp": 5051,
-      "themeId": "lilypad",
+      "themeId": "frost_port",
       "volumeId": 2,
       "affix": "none",
       "events": [
@@ -31274,7 +31274,7 @@
       "bossId": "dark_devil",
       "bossHp": 575000,
       "summonHp": 7056,
-      "themeId": "lilypad",
+      "themeId": "frost_port",
       "volumeId": 2,
       "affix": "frost_wind",
       "events": [
@@ -31572,7 +31572,7 @@
       "bossId": "mutant_jester_king",
       "bossHp": 429000,
       "summonHp": 5476,
-      "themeId": "night_market",
+      "themeId": "thunder_plant",
       "volumeId": 2,
       "affix": "frenzy_tide",
       "events": [
@@ -31859,7 +31859,7 @@
       "bossId": "mutant_shroom",
       "bossHp": 464000,
       "summonHp": 5906,
-      "themeId": "night_market",
+      "themeId": "thunder_plant",
       "volumeId": 2,
       "affix": "frenzy_tide",
       "events": [
@@ -32172,7 +32172,7 @@
       "bossId": "mutant_ice_titan",
       "bossHp": 518000,
       "summonHp": 6711,
-      "themeId": "night_market",
+      "themeId": "thunder_plant",
       "volumeId": 2,
       "affix": "frenzy_tide",
       "events": [
@@ -32468,7 +32468,7 @@
       "bossId": "mutant_hive_queen",
       "bossHp": 489000,
       "summonHp": 6177,
-      "themeId": "night_market",
+      "themeId": "thunder_plant",
       "volumeId": 2,
       "affix": "frenzy_tide",
       "events": [
@@ -32760,7 +32760,7 @@
       "bossId": "dark_chef",
       "bossHp": 584000,
       "summonHp": 7129,
-      "themeId": "night_market",
+      "themeId": "thunder_plant",
       "volumeId": 2,
       "affix": "frenzy_tide",
       "events": [
@@ -33064,7 +33064,7 @@
       "bossId": "mutant_slime",
       "bossHp": 435000,
       "summonHp": 5381,
-      "themeId": "night_market",
+      "themeId": "thunder_plant",
       "volumeId": 2,
       "affix": "none",
       "events": [
@@ -33378,7 +33378,7 @@
       "bossId": "mutant_phantom_ninja",
       "bossHp": 528000,
       "summonHp": 6601,
-      "themeId": "night_market",
+      "themeId": "thunder_plant",
       "volumeId": 2,
       "affix": "frenzy_tide",
       "events": [
@@ -33658,7 +33658,7 @@
       "bossId": "mutant_lava",
       "bossHp": 587000,
       "summonHp": 7462,
-      "themeId": "night_market",
+      "themeId": "thunder_plant",
       "volumeId": 2,
       "affix": "frenzy_tide",
       "events": [
@@ -33960,7 +33960,7 @@
       "bossId": "mutant_iron_dreadnought",
       "bossHp": 467000,
       "summonHp": 5715,
-      "themeId": "night_market",
+      "themeId": "thunder_plant",
       "volumeId": 2,
       "affix": "none",
       "events": [
@@ -34246,7 +34246,7 @@
       "bossId": "dark_wukong",
       "bossHp": 675000,
       "summonHp": 7980,
-      "themeId": "night_market",
+      "themeId": "thunder_plant",
       "volumeId": 2,
       "affix": "frenzy_tide",
       "events": [
@@ -34565,7 +34565,7 @@
       "bossId": "mutant_chili_emperor",
       "bossHp": 504000,
       "summonHp": 6191,
-      "themeId": "volcano",
+      "themeId": "clocktower",
       "volumeId": 2,
       "affix": "shadow_rift",
       "events": [
@@ -34846,7 +34846,7 @@
       "bossId": "mutant_slime",
       "bossHp": 544000,
       "summonHp": 6674,
-      "themeId": "volcano",
+      "themeId": "clocktower",
       "volumeId": 2,
       "affix": "shadow_rift",
       "events": [
@@ -35138,7 +35138,7 @@
       "bossId": "mutant_clockwork_owl",
       "bossHp": 608000,
       "summonHp": 7581,
-      "themeId": "volcano",
+      "themeId": "clocktower",
       "volumeId": 2,
       "affix": "shadow_rift",
       "events": [
@@ -35464,7 +35464,7 @@
       "bossId": "mutant_lava",
       "bossHp": 573000,
       "summonHp": 6974,
-      "themeId": "volcano",
+      "themeId": "clocktower",
       "volumeId": 2,
       "affix": "shadow_rift",
       "events": [
@@ -35754,7 +35754,7 @@
       "bossId": "dark_agent",
       "bossHp": 685000,
       "summonHp": 8046,
-      "themeId": "volcano",
+      "themeId": "clocktower",
       "volumeId": 2,
       "affix": "shadow_rift",
       "events": [
@@ -36051,7 +36051,7 @@
       "bossId": "mutant_vamp_lord",
       "bossHp": 510000,
       "summonHp": 6071,
-      "themeId": "volcano",
+      "themeId": "clocktower",
       "volumeId": 2,
       "affix": "none",
       "events": [
@@ -36338,7 +36338,7 @@
       "bossId": "mutant_jester_king",
       "bossHp": 618000,
       "summonHp": 7444,
-      "themeId": "volcano",
+      "themeId": "clocktower",
       "volumeId": 2,
       "affix": "shadow_rift",
       "events": [
@@ -36654,7 +36654,7 @@
       "bossId": "mutant_mummy",
       "bossHp": 688000,
       "summonHp": 8411,
-      "themeId": "volcano",
+      "themeId": "clocktower",
       "volumeId": 2,
       "affix": "shadow_rift",
       "events": [
@@ -36953,7 +36953,7 @@
       "bossId": "mutant_ice_titan",
       "bossHp": 547000,
       "summonHp": 6439,
-      "themeId": "volcano",
+      "themeId": "clocktower",
       "volumeId": 2,
       "affix": "none",
       "events": [
@@ -37234,7 +37234,7 @@
       "bossId": "dark_pirate",
       "bossHp": 790000,
       "summonHp": 8988,
-      "themeId": "volcano",
+      "themeId": "clocktower",
       "volumeId": 2,
       "affix": "shadow_rift",
       "events": [
@@ -37537,7 +37537,7 @@
       "bossId": "mutant_hive_queen",
       "bossHp": 589000,
       "summonHp": 6970,
-      "themeId": "pirate_deck",
+      "themeId": "shadow_village",
       "volumeId": 2,
       "affix": "grav_pulse",
       "events": [
@@ -37824,7 +37824,7 @@
       "bossId": "mutant_phantom_ninja",
       "bossHp": 636000,
       "summonHp": 7510,
-      "themeId": "pirate_deck",
+      "themeId": "shadow_village",
       "volumeId": 2,
       "affix": "grav_pulse",
       "events": [
@@ -38126,7 +38126,7 @@
       "bossId": "mutant_iron_dreadnought",
       "bossHp": 711000,
       "summonHp": 8527,
-      "themeId": "pirate_deck",
+      "themeId": "shadow_village",
       "volumeId": 2,
       "affix": "grav_pulse",
       "events": [
@@ -38421,7 +38421,7 @@
       "bossId": "mutant_mummy",
       "bossHp": 669000,
       "summonHp": 7841,
-      "themeId": "pirate_deck",
+      "themeId": "shadow_village",
       "volumeId": 2,
       "affix": "grav_pulse",
       "events": [
@@ -38726,7 +38726,7 @@
       "bossId": "dark_devil",
       "bossHp": 799000,
       "summonHp": 9043,
-      "themeId": "pirate_deck",
+      "themeId": "shadow_village",
       "volumeId": 2,
       "affix": "grav_pulse",
       "events": [
@@ -39023,7 +39023,7 @@
       "bossId": "mutant_ape",
       "bossHp": 595000,
       "summonHp": 6820,
-      "themeId": "pirate_deck",
+      "themeId": "shadow_village",
       "volumeId": 2,
       "affix": "none",
       "events": [
@@ -39325,7 +39325,7 @@
       "bossId": "mutant_chili_emperor",
       "bossHp": 721000,
       "summonHp": 8359,
-      "themeId": "pirate_deck",
+      "themeId": "shadow_village",
       "volumeId": 2,
       "affix": "grav_pulse",
       "events": [
@@ -39612,7 +39612,7 @@
       "bossId": "mutant_clockwork_owl",
       "bossHp": 802000,
       "summonHp": 9441,
-      "themeId": "pirate_deck",
+      "themeId": "shadow_village",
       "volumeId": 2,
       "affix": "grav_pulse",
       "events": [
@@ -39925,7 +39925,7 @@
       "bossId": "mutant_vamp_lord",
       "bossHp": 637000,
       "summonHp": 7225,
-      "themeId": "pirate_deck",
+      "themeId": "shadow_village",
       "volumeId": 2,
       "affix": "none",
       "events": [
@@ -40212,7 +40212,7 @@
       "bossId": "dark_wizard",
       "bossHp": 920000,
       "summonHp": 10080,
-      "themeId": "pirate_deck",
+      "themeId": "shadow_village",
       "volumeId": 2,
       "affix": "grav_pulse",
       "events": [
@@ -40530,7 +40530,7 @@
       "bossId": "mutant_jester_king",
       "bossHp": 686000,
       "summonHp": 7814,
-      "themeId": "cyber",
+      "themeId": "peach_vault",
       "volumeId": 2,
       "affix": "shadow_rift",
       "events": [
@@ -40846,7 +40846,7 @@
       "bossId": "mutant_ape",
       "bossHp": 740000,
       "summonHp": 8416,
-      "themeId": "cyber",
+      "themeId": "peach_vault",
       "volumeId": 2,
       "affix": "shadow_rift",
       "events": [
@@ -41127,7 +41127,7 @@
       "bossId": "mutant_ice_titan",
       "bossHp": 826000,
       "summonHp": 9551,
-      "themeId": "cyber",
+      "themeId": "peach_vault",
       "volumeId": 2,
       "affix": "shadow_rift",
       "events": [
@@ -41416,7 +41416,7 @@
       "bossId": "mutant_hive_queen",
       "bossHp": 777000,
       "summonHp": 8779,
-      "themeId": "cyber",
+      "themeId": "peach_vault",
       "volumeId": 2,
       "affix": "shadow_rift",
       "events": [
@@ -41724,7 +41724,7 @@
       "bossId": "dark_wukong",
       "bossHp": 928000,
       "summonHp": 10119,
-      "themeId": "cyber",
+      "themeId": "peach_vault",
       "volumeId": 2,
       "affix": "shadow_rift",
       "events": [
@@ -42046,7 +42046,7 @@
       "bossId": "mutant_starship",
       "bossHp": 691000,
       "summonHp": 7629,
-      "themeId": "cyber",
+      "themeId": "peach_vault",
       "volumeId": 2,
       "affix": "none",
       "events": [
@@ -42326,7 +42326,7 @@
       "bossId": "mutant_phantom_ninja",
       "bossHp": 836000,
       "summonHp": 9347,
-      "themeId": "cyber",
+      "themeId": "peach_vault",
       "volumeId": 2,
       "affix": "shadow_rift",
       "events": [
@@ -42607,7 +42607,7 @@
       "bossId": "mutant_glutton",
       "bossHp": 929000,
       "summonHp": 10552,
-      "themeId": "cyber",
+      "themeId": "peach_vault",
       "volumeId": 2,
       "affix": "shadow_rift",
       "events": [
@@ -42905,7 +42905,7 @@
       "bossId": "mutant_iron_dreadnought",
       "bossHp": 738000,
       "summonHp": 8071,
-      "themeId": "cyber",
+      "themeId": "peach_vault",
       "volumeId": 2,
       "affix": "none",
       "events": [
@@ -43222,7 +43222,7 @@
       "bossId": "dark_agent",
       "bossHp": 1065000,
       "summonHp": 11256,
-      "themeId": "cyber",
+      "themeId": "peach_vault",
       "volumeId": 2,
       "affix": "shadow_rift",
       "events": [
@@ -43520,7 +43520,7 @@
       "bossId": "mutant_chili_emperor",
       "bossHp": 793000,
       "summonHp": 8716,
-      "themeId": "temple",
+      "themeId": "blood_castle",
       "volumeId": 2,
       "affix": "frost_wind",
       "events": [
@@ -43806,7 +43806,7 @@
       "bossId": "mutant_starship",
       "bossHp": 855000,
       "summonHp": 9377,
-      "themeId": "temple",
+      "themeId": "blood_castle",
       "volumeId": 2,
       "affix": "frost_wind",
       "events": [
@@ -44120,7 +44120,7 @@
       "bossId": "mutant_clockwork_owl",
       "bossHp": 953000,
       "summonHp": 10630,
-      "themeId": "temple",
+      "themeId": "blood_castle",
       "volumeId": 2,
       "affix": "frost_wind",
       "events": [
@@ -44410,7 +44410,7 @@
       "bossId": "mutant_glutton",
       "bossHp": 896000,
       "summonHp": 9760,
-      "themeId": "temple",
+      "themeId": "blood_castle",
       "volumeId": 2,
       "affix": "frost_wind",
       "events": [
@@ -44702,7 +44702,7 @@
       "bossId": "dark_pirate",
       "bossHp": 1069000,
       "summonHp": 11238,
-      "themeId": "temple",
+      "themeId": "blood_castle",
       "volumeId": 2,
       "affix": "frost_wind",
       "events": [
@@ -45000,7 +45000,7 @@
       "bossId": "mutant_vamp_lord",
       "bossHp": 794000,
       "summonHp": 8463,
-      "themeId": "temple",
+      "themeId": "blood_castle",
       "volumeId": 2,
       "affix": "none",
       "events": [
@@ -45313,7 +45313,7 @@
       "bossId": "mutant_jester_king",
       "bossHp": 961000,
       "summonHp": 10357,
-      "themeId": "temple",
+      "themeId": "blood_castle",
       "volumeId": 2,
       "affix": "frost_wind",
       "events": [
@@ -45600,7 +45600,7 @@
       "bossId": "mutant_armor",
       "bossHp": 1067000,
       "summonHp": 11679,
-      "themeId": "temple",
+      "themeId": "blood_castle",
       "volumeId": 2,
       "affix": "frost_wind",
       "events": [
@@ -45902,7 +45902,7 @@
       "bossId": "mutant_ice_titan",
       "bossHp": 846000,
       "summonHp": 8924,
-      "themeId": "temple",
+      "themeId": "blood_castle",
       "volumeId": 2,
       "affix": "none",
       "events": [
@@ -46188,7 +46188,7 @@
       "bossId": "dark_pharaoh",
       "bossHp": 1220000,
       "summonHp": 12432,
-      "themeId": "temple",
+      "themeId": "blood_castle",
       "volumeId": 2,
       "affix": "frost_wind",
       "events": [
@@ -46507,7 +46507,7 @@
       "bossId": "mutant_hive_queen",
       "bossHp": 908000,
       "summonHp": 9621,
-      "themeId": "cloud_bamboo",
+      "themeId": "hive_fortress",
       "volumeId": 2,
       "affix": "frenzy_tide",
       "events": [
@@ -46788,7 +46788,7 @@
       "bossId": "mutant_phantom_ninja",
       "bossHp": 978000,
       "summonHp": 10344,
-      "themeId": "cloud_bamboo",
+      "themeId": "hive_fortress",
       "volumeId": 2,
       "affix": "frenzy_tide",
       "events": [
@@ -47074,7 +47074,7 @@
       "bossId": "mutant_iron_dreadnought",
       "bossHp": 1090000,
       "summonHp": 11720,
-      "themeId": "cloud_bamboo",
+      "themeId": "hive_fortress",
       "volumeId": 2,
       "affix": "frenzy_tide",
       "events": [
@@ -47400,7 +47400,7 @@
       "bossId": "mutant_armor",
       "bossHp": 1024000,
       "summonHp": 10755,
-      "themeId": "cloud_bamboo",
+      "themeId": "hive_fortress",
       "volumeId": 2,
       "affix": "frenzy_tide",
       "events": [
@@ -47689,7 +47689,7 @@
       "bossId": "dark_wizard",
       "bossHp": 1221000,
       "summonHp": 12375,
-      "themeId": "cloud_bamboo",
+      "themeId": "hive_fortress",
       "volumeId": 2,
       "affix": "frenzy_tide",
       "events": [
@@ -47987,7 +47987,7 @@
       "bossId": "mutant_mummy",
       "bossHp": 907000,
       "summonHp": 9314,
-      "themeId": "cloud_bamboo",
+      "themeId": "hive_fortress",
       "volumeId": 2,
       "affix": "none",
       "events": [
@@ -48280,7 +48280,7 @@
       "bossId": "mutant_chili_emperor",
       "bossHp": 1096000,
       "summonHp": 11393,
-      "themeId": "cloud_bamboo",
+      "themeId": "hive_fortress",
       "volumeId": 2,
       "affix": "frenzy_tide",
       "events": [
@@ -48596,7 +48596,7 @@
       "bossId": "mutant_clockwork_owl",
       "bossHp": 1217000,
       "summonHp": 12839,
-      "themeId": "cloud_bamboo",
+      "themeId": "hive_fortress",
       "volumeId": 2,
       "affix": "frenzy_tide",
       "events": [
@@ -48895,7 +48895,7 @@
       "bossId": "mutant_vamp_lord",
       "bossHp": 965000,
       "summonHp": 9804,
-      "themeId": "cloud_bamboo",
+      "themeId": "hive_fortress",
       "volumeId": 2,
       "affix": "none",
       "events": [
@@ -49175,7 +49175,7 @@
       "bossId": "dark_astro",
       "bossHp": 1390000,
       "summonHp": 13650,
-      "themeId": "cloud_bamboo",
+      "themeId": "hive_fortress",
       "volumeId": 2,
       "affix": "frenzy_tide",
       "events": [
@@ -49479,7 +49479,7 @@
       "bossId": "mutant_jester_king",
       "bossHp": 1033000,
       "summonHp": 10558,
-      "themeId": "mushroom",
+      "themeId": "disco_floor",
       "volumeId": 2,
       "affix": "shadow_rift",
       "events": [
@@ -49760,7 +49760,7 @@
       "bossId": "mutant_mummy",
       "bossHp": 1113000,
       "summonHp": 11346,
-      "themeId": "mushroom",
+      "themeId": "disco_floor",
       "volumeId": 2,
       "affix": "shadow_rift",
       "events": [
@@ -50061,7 +50061,7 @@
       "bossId": "mutant_ice_titan",
       "bossHp": 1239000,
       "summonHp": 12848,
-      "themeId": "mushroom",
+      "themeId": "disco_floor",
       "volumeId": 2,
       "affix": "shadow_rift",
       "events": [
@@ -50357,7 +50357,7 @@
       "bossId": "mutant_hive_queen",
       "bossHp": 1163000,
       "summonHp": 11784,
-      "themeId": "mushroom",
+      "themeId": "disco_floor",
       "volumeId": 2,
       "affix": "shadow_rift",
       "events": [
@@ -50662,7 +50662,7 @@
       "bossId": "dark_pharaoh",
       "bossHp": 1385000,
       "summonHp": 13553,
-      "themeId": "mushroom",
+      "themeId": "disco_floor",
       "volumeId": 2,
       "affix": "shadow_rift",
       "events": [
@@ -50965,7 +50965,7 @@
       "bossId": "mutant_golem",
       "bossHp": 1028000,
       "summonHp": 10195,
-      "themeId": "mushroom",
+      "themeId": "disco_floor",
       "volumeId": 2,
       "affix": "none",
       "events": [
@@ -51267,7 +51267,7 @@
       "bossId": "mutant_phantom_ninja",
       "bossHp": 1242000,
       "summonHp": 12463,
-      "themeId": "mushroom",
+      "themeId": "disco_floor",
       "volumeId": 2,
       "affix": "shadow_rift",
       "events": [
@@ -51553,7 +51553,7 @@
       "bossId": "mutant_slime",
       "bossHp": 1377000,
       "summonHp": 14039,
-      "themeId": "mushroom",
+      "themeId": "disco_floor",
       "volumeId": 2,
       "affix": "shadow_rift",
       "events": [
@@ -51867,7 +51867,7 @@
       "bossId": "mutant_iron_dreadnought",
       "bossHp": 1091000,
       "summonHp": 10715,
-      "themeId": "mushroom",
+      "themeId": "disco_floor",
       "volumeId": 2,
       "affix": "none",
       "events": [
@@ -52148,7 +52148,7 @@
       "bossId": "dark_mecha",
       "bossHp": 1570000,
       "summonHp": 14910,
-      "themeId": "mushroom",
+      "themeId": "disco_floor",
       "volumeId": 2,
       "affix": "shadow_rift",
       "events": [
@@ -52466,7 +52466,7 @@
       "bossId": "mutant_chili_emperor",
       "bossHp": 1166000,
       "summonHp": 11524,
-      "themeId": "lunar_base",
+      "themeId": "void_rift",
       "volumeId": 2,
       "affix": "grav_pulse",
       "events": [
@@ -52783,7 +52783,7 @@
       "bossId": "mutant_golem",
       "bossHp": 1254000,
       "summonHp": 12376,
-      "themeId": "lunar_base",
+      "themeId": "void_rift",
       "volumeId": 2,
       "affix": "grav_pulse",
       "events": [
@@ -53064,7 +53064,7 @@
       "bossId": "mutant_clockwork_owl",
       "bossHp": 1395000,
       "summonHp": 14004,
-      "themeId": "lunar_base",
+      "themeId": "void_rift",
       "volumeId": 2,
       "affix": "grav_pulse",
       "events": [
@@ -53353,7 +53353,7 @@
       "bossId": "mutant_slime",
       "bossHp": 1308000,
       "summonHp": 12835,
-      "themeId": "lunar_base",
+      "themeId": "void_rift",
       "volumeId": 2,
       "affix": "grav_pulse",
       "events": [
@@ -53643,7 +53643,7 @@
       "bossId": "dark_astro",
       "bossHp": 1556000,
       "summonHp": 14751,
-      "themeId": "lunar_base",
+      "themeId": "void_rift",
       "volumeId": 2,
       "affix": "grav_pulse",
       "events": [
@@ -53964,7 +53964,7 @@
       "bossId": "mutant_vamp_lord",
       "bossHp": 1154000,
       "summonHp": 11088,
-      "themeId": "lunar_base",
+      "themeId": "void_rift",
       "volumeId": 2,
       "affix": "none",
       "events": [
@@ -54245,7 +54245,7 @@
       "bossId": "mutant_jester_king",
       "bossHp": 1392000,
       "summonHp": 13545,
-      "themeId": "lunar_base",
+      "themeId": "void_rift",
       "volumeId": 2,
       "affix": "grav_pulse",
       "events": [
@@ -54526,7 +54526,7 @@
       "bossId": "mutant_anchor",
       "bossHp": 1542000,
       "summonHp": 15247,
-      "themeId": "lunar_base",
+      "themeId": "void_rift",
       "volumeId": 2,
       "affix": "grav_pulse",
       "events": [
@@ -54842,7 +54842,7 @@
       "bossId": "mutant_ice_titan",
       "bossHp": 1220000,
       "summonHp": 11629,
-      "themeId": "lunar_base",
+      "themeId": "void_rift",
       "volumeId": 2,
       "affix": "none",
       "events": [
@@ -55159,7 +55159,7 @@
       "bossId": "mutant_starship",
       "bossHp": 1755000,
       "summonHp": 16170,
-      "themeId": "lunar_base",
+      "themeId": "void_rift",
       "volumeId": 2,
       "affix": "grav_pulse",
       "events": [
@@ -55456,7 +55456,7 @@
       "bossId": "mutant_hive_queen",
       "bossHp": 1302000,
       "summonHp": 12490,
-      "themeId": "mecha_citadel",
+      "themeId": "dragon_lair",
       "volumeId": 2,
       "affix": "shadow_rift",
       "events": [
@@ -55742,7 +55742,7 @@
       "bossId": "mutant_phantom_ninja",
       "bossHp": 1400000,
       "summonHp": 13405,
-      "themeId": "mecha_citadel",
+      "themeId": "dragon_lair",
       "volumeId": 2,
       "affix": "shadow_rift",
       "events": [
@@ -56056,7 +56056,7 @@
       "bossId": "mutant_iron_dreadnought",
       "bossHp": 1557000,
       "summonHp": 15160,
-      "themeId": "mecha_citadel",
+      "themeId": "dragon_lair",
       "volumeId": 2,
       "affix": "shadow_rift",
       "events": [
@@ -56351,7 +56351,7 @@
       "bossId": "mutant_anchor",
       "bossHp": 1459000,
       "summonHp": 13886,
-      "themeId": "mecha_citadel",
+      "themeId": "dragon_lair",
       "volumeId": 2,
       "affix": "shadow_rift",
       "events": [
@@ -56644,7 +56644,7 @@
       "bossId": "dark_mecha",
       "bossHp": 1734000,
       "summonHp": 15949,
-      "themeId": "mecha_citadel",
+      "themeId": "dragon_lair",
       "volumeId": 2,
       "affix": "shadow_rift",
       "events": [
@@ -56948,7 +56948,7 @@
       "bossId": "mutant_armor",
       "bossHp": 1285000,
       "summonHp": 11981,
-      "themeId": "mecha_citadel",
+      "themeId": "dragon_lair",
       "volumeId": 2,
       "affix": "none",
       "events": [
@@ -57261,7 +57261,7 @@
       "bossId": "mutant_chili_emperor",
       "bossHp": 1550000,
       "summonHp": 14628,
-      "themeId": "mecha_citadel",
+      "themeId": "dragon_lair",
       "volumeId": 2,
       "affix": "shadow_rift",
       "events": [
@@ -57542,7 +57542,7 @@
       "bossId": "mutant_clockwork_owl",
       "bossHp": 1715000,
       "summonHp": 16455,
-      "themeId": "mecha_citadel",
+      "themeId": "dragon_lair",
       "volumeId": 2,
       "affix": "shadow_rift",
       "events": [
@@ -57843,7 +57843,7 @@
       "bossId": "mutant_vamp_lord",
       "bossHp": 1357000,
       "summonHp": 12542,
-      "themeId": "mecha_citadel",
+      "themeId": "dragon_lair",
       "volumeId": 2,
       "affix": "none",
       "events": [
@@ -58130,7 +58130,7 @@
       "bossId": "dark_abyss_dragon",
       "bossHp": 1950000,
       "summonHp": 17430,
-      "themeId": "mecha_citadel",
+      "themeId": "dragon_lair",
       "volumeId": 2,
       "affix": "shadow_rift",
       "events": [
@@ -58449,7 +58449,7 @@
       "bossId": "mutant_jester_king",
       "bossHp": 1451000,
       "summonHp": 13495,
-      "themeId": "lunar_base",
+      "themeId": "star_ring",
       "volumeId": 3,
       "affix": "grav_pulse",
       "events": [
@@ -58729,7 +58729,7 @@
       "bossId": "mutant_armor",
       "bossHp": 1563000,
       "summonHp": 14518,
-      "themeId": "lunar_base",
+      "themeId": "star_ring",
       "volumeId": 3,
       "affix": "grav_pulse",
       "events": [
@@ -59022,7 +59022,7 @@
       "bossId": "mutant_ice_titan",
       "bossHp": 1742000,
       "summonHp": 16457,
-      "themeId": "lunar_base",
+      "themeId": "star_ring",
       "volumeId": 3,
       "affix": "grav_pulse",
       "events": [
@@ -59348,7 +59348,7 @@
       "bossId": "mutant_hive_queen",
       "bossHp": 1637000,
       "summonHp": 15109,
-      "themeId": "lunar_base",
+      "themeId": "star_ring",
       "volumeId": 3,
       "affix": "grav_pulse",
       "events": [
@@ -59637,7 +59637,7 @@
       "bossId": "dark_wukong",
       "bossHp": 1951000,
       "summonHp": 17395,
-      "themeId": "lunar_base",
+      "themeId": "star_ring",
       "volumeId": 3,
       "affix": "grav_pulse",
       "events": [
@@ -59935,7 +59935,7 @@
       "bossId": "mutant_shroom",
       "bossHp": 1449000,
       "summonHp": 13099,
-      "themeId": "lunar_base",
+      "themeId": "star_ring",
       "volumeId": 3,
       "affix": "none",
       "events": [
@@ -60221,7 +60221,7 @@
       "bossId": "mutant_phantom_ninja",
       "bossHp": 1752000,
       "summonHp": 16030,
-      "themeId": "lunar_base",
+      "themeId": "star_ring",
       "volumeId": 3,
       "affix": "grav_pulse",
       "events": [
@@ -60538,7 +60538,7 @@
       "bossId": "mutant_starship",
       "bossHp": 1943000,
       "summonHp": 18075,
-      "themeId": "lunar_base",
+      "themeId": "star_ring",
       "volumeId": 3,
       "affix": "grav_pulse",
       "events": [
@@ -60837,7 +60837,7 @@
       "bossId": "mutant_iron_dreadnought",
       "bossHp": 1541000,
       "summonHp": 13809,
-      "themeId": "lunar_base",
+      "themeId": "star_ring",
       "volumeId": 3,
       "affix": "none",
       "events": [
@@ -61117,7 +61117,7 @@
       "bossId": "dark_chef",
       "bossHp": 2220000,
       "summonHp": 19236,
-      "themeId": "lunar_base",
+      "themeId": "star_ring",
       "volumeId": 3,
       "affix": "grav_pulse",
       "events": [
@@ -61421,7 +61421,7 @@
       "bossId": "mutant_chili_emperor",
       "bossHp": 1651000,
       "summonHp": 14892,
-      "themeId": "cyber",
+      "themeId": "fourier_sea",
       "volumeId": 3,
       "affix": "frenzy_tide",
       "events": [
@@ -61708,7 +61708,7 @@
       "bossId": "mutant_shroom",
       "bossHp": 1779000,
       "summonHp": 16019,
-      "themeId": "cyber",
+      "themeId": "fourier_sea",
       "volumeId": 3,
       "affix": "frenzy_tide",
       "events": [
@@ -62009,7 +62009,7 @@
       "bossId": "mutant_clockwork_owl",
       "bossHp": 1982000,
       "summonHp": 18157,
-      "themeId": "cyber",
+      "themeId": "fourier_sea",
       "volumeId": 3,
       "affix": "frenzy_tide",
       "events": [
@@ -62305,7 +62305,7 @@
       "bossId": "mutant_starship",
       "bossHp": 1861000,
       "summonHp": 16669,
-      "themeId": "cyber",
+      "themeId": "fourier_sea",
       "volumeId": 3,
       "affix": "frenzy_tide",
       "events": [
@@ -62609,7 +62609,7 @@
       "bossId": "dark_agent",
       "bossHp": 2217000,
       "summonHp": 19189,
-      "themeId": "cyber",
+      "themeId": "fourier_sea",
       "volumeId": 3,
       "affix": "frenzy_tide",
       "events": [
@@ -62907,7 +62907,7 @@
       "bossId": "mutant_vamp_lord",
       "bossHp": 1647000,
       "summonHp": 14448,
-      "themeId": "cyber",
+      "themeId": "fourier_sea",
       "volumeId": 3,
       "affix": "none",
       "events": [
@@ -63209,7 +63209,7 @@
       "bossId": "mutant_jester_king",
       "bossHp": 1990000,
       "summonHp": 17679,
-      "themeId": "cyber",
+      "themeId": "fourier_sea",
       "volumeId": 3,
       "affix": "frenzy_tide",
       "events": [
@@ -63495,7 +63495,7 @@
       "bossId": "mutant_lava",
       "bossHp": 2207000,
       "summonHp": 19933,
-      "themeId": "cyber",
+      "themeId": "fourier_sea",
       "volumeId": 3,
       "affix": "frenzy_tide",
       "events": [
@@ -63809,7 +63809,7 @@
       "bossId": "mutant_ice_titan",
       "bossHp": 1750000,
       "summonHp": 15228,
-      "themeId": "cyber",
+      "themeId": "fourier_sea",
       "volumeId": 3,
       "affix": "none",
       "events": [
@@ -64095,7 +64095,7 @@
       "bossId": "dark_pirate",
       "bossHp": 2520000,
       "summonHp": 21210,
-      "themeId": "cyber",
+      "themeId": "fourier_sea",
       "volumeId": 3,
       "affix": "frenzy_tide",
       "events": [
@@ -64414,7 +64414,7 @@
       "bossId": "mutant_hive_queen",
       "bossHp": 1874000,
       "summonHp": 16415,
-      "themeId": "volcano",
+      "themeId": "fossil_pit",
       "volumeId": 3,
       "affix": "shadow_rift",
       "events": [
@@ -64731,7 +64731,7 @@
       "bossId": "mutant_phantom_ninja",
       "bossHp": 2018000,
       "summonHp": 17652,
-      "themeId": "volcano",
+      "themeId": "fossil_pit",
       "volumeId": 3,
       "affix": "shadow_rift",
       "events": [
@@ -65011,7 +65011,7 @@
       "bossId": "mutant_iron_dreadnought",
       "bossHp": 2247000,
       "summonHp": 20001,
-      "themeId": "volcano",
+      "themeId": "fossil_pit",
       "volumeId": 3,
       "affix": "shadow_rift",
       "events": [
@@ -65301,7 +65301,7 @@
       "bossId": "mutant_lava",
       "bossHp": 2109000,
       "summonHp": 18355,
-      "themeId": "volcano",
+      "themeId": "fossil_pit",
       "volumeId": 3,
       "affix": "shadow_rift",
       "events": [
@@ -65609,7 +65609,7 @@
       "bossId": "dark_devil",
       "bossHp": 2512000,
       "summonHp": 21123,
-      "themeId": "volcano",
+      "themeId": "fossil_pit",
       "volumeId": 3,
       "affix": "shadow_rift",
       "events": [
@@ -65930,7 +65930,7 @@
       "bossId": "mutant_anchor",
       "bossHp": 1865000,
       "summonHp": 15900,
-      "themeId": "volcano",
+      "themeId": "fossil_pit",
       "volumeId": 3,
       "affix": "none",
       "events": [
@@ -66211,7 +66211,7 @@
       "bossId": "mutant_chili_emperor",
       "bossHp": 2253000,
       "summonHp": 19449,
-      "themeId": "volcano",
+      "themeId": "fossil_pit",
       "volumeId": 3,
       "affix": "shadow_rift",
       "events": [
@@ -66491,7 +66491,7 @@
       "bossId": "mutant_clockwork_owl",
       "bossHp": 2498000,
       "summonHp": 21921,
-      "themeId": "volcano",
+      "themeId": "fossil_pit",
       "volumeId": 3,
       "affix": "shadow_rift",
       "events": [
@@ -66790,7 +66790,7 @@
       "bossId": "mutant_vamp_lord",
       "bossHp": 1979000,
       "summonHp": 16741,
-      "themeId": "volcano",
+      "themeId": "fossil_pit",
       "volumeId": 3,
       "affix": "none",
       "events": [
@@ -67107,7 +67107,7 @@
       "bossId": "dark_wizard",
       "bossHp": 2850000,
       "summonHp": 23310,
-      "themeId": "volcano",
+      "themeId": "fossil_pit",
       "volumeId": 3,
       "affix": "shadow_rift",
       "events": [
@@ -67404,7 +67404,7 @@
       "bossId": "mutant_jester_king",
       "bossHp": 2117000,
       "summonHp": 18035,
-      "themeId": "pirate_deck",
+      "themeId": "chaos_forge",
       "volumeId": 3,
       "affix": "frost_wind",
       "events": [
@@ -67691,7 +67691,7 @@
       "bossId": "mutant_anchor",
       "bossHp": 2279000,
       "summonHp": 19387,
-      "themeId": "pirate_deck",
+      "themeId": "chaos_forge",
       "volumeId": 3,
       "affix": "frost_wind",
       "events": [
@@ -68005,7 +68005,7 @@
       "bossId": "mutant_ice_titan",
       "bossHp": 2536000,
       "summonHp": 21960,
-      "themeId": "pirate_deck",
+      "themeId": "chaos_forge",
       "volumeId": 3,
       "affix": "frost_wind",
       "events": [
@@ -68294,7 +68294,7 @@
       "bossId": "mutant_hive_queen",
       "bossHp": 2379000,
       "summonHp": 20147,
-      "themeId": "pirate_deck",
+      "themeId": "chaos_forge",
       "volumeId": 3,
       "affix": "frost_wind",
       "events": [
@@ -68587,7 +68587,7 @@
       "bossId": "dark_pirate",
       "bossHp": 2831000,
       "summonHp": 23178,
-      "themeId": "pirate_deck",
+      "themeId": "chaos_forge",
       "volumeId": 3,
       "affix": "frost_wind",
       "events": [
@@ -68884,7 +68884,7 @@
       "bossId": "mutant_ape",
       "bossHp": 2100000,
       "summonHp": 17440,
-      "themeId": "pirate_deck",
+      "themeId": "chaos_forge",
       "volumeId": 3,
       "affix": "none",
       "events": [
@@ -69198,7 +69198,7 @@
       "bossId": "mutant_phantom_ninja",
       "bossHp": 2535000,
       "summonHp": 21327,
-      "themeId": "pirate_deck",
+      "themeId": "chaos_forge",
       "volumeId": 3,
       "affix": "frost_wind",
       "events": [
@@ -69485,7 +69485,7 @@
       "bossId": "mutant_golem",
       "bossHp": 2809000,
       "summonHp": 24029,
-      "themeId": "pirate_deck",
+      "themeId": "chaos_forge",
       "volumeId": 3,
       "affix": "frost_wind",
       "events": [
@@ -69786,7 +69786,7 @@
       "bossId": "mutant_iron_dreadnought",
       "bossHp": 2224000,
       "summonHp": 18346,
-      "themeId": "pirate_deck",
+      "themeId": "chaos_forge",
       "volumeId": 3,
       "affix": "none",
       "events": [
@@ -70073,7 +70073,7 @@
       "bossId": "dark_pharaoh",
       "bossHp": 3200000,
       "summonHp": 25536,
-      "themeId": "pirate_deck",
+      "themeId": "chaos_forge",
       "volumeId": 3,
       "affix": "frost_wind",
       "events": [
@@ -70391,7 +70391,7 @@
       "bossId": "mutant_chili_emperor",
       "bossHp": 2377000,
       "summonHp": 19751,
-      "themeId": "mecha_citadel",
+      "themeId": "dark_matter",
       "volumeId": 3,
       "affix": "frenzy_tide",
       "events": [
@@ -70671,7 +70671,7 @@
       "bossId": "mutant_ape",
       "bossHp": 2557000,
       "summonHp": 21225,
-      "themeId": "mecha_citadel",
+      "themeId": "dark_matter",
       "volumeId": 3,
       "affix": "frenzy_tide",
       "events": [
@@ -70958,7 +70958,7 @@
       "bossId": "mutant_clockwork_owl",
       "bossHp": 2844000,
       "summonHp": 24035,
-      "themeId": "mecha_citadel",
+      "themeId": "dark_matter",
       "volumeId": 3,
       "affix": "frenzy_tide",
       "events": [
@@ -71283,7 +71283,7 @@
       "bossId": "mutant_golem",
       "bossHp": 2667000,
       "summonHp": 22043,
-      "themeId": "mecha_citadel",
+      "themeId": "dark_matter",
       "volumeId": 3,
       "affix": "frenzy_tide",
       "events": [
@@ -71573,7 +71573,7 @@
       "bossId": "dark_pharaoh",
       "bossHp": 3173000,
       "summonHp": 25352,
-      "themeId": "mecha_citadel",
+      "themeId": "dark_matter",
       "volumeId": 3,
       "affix": "frenzy_tide",
       "events": [
@@ -71871,7 +71871,7 @@
       "bossId": "mutant_vamp_lord",
       "bossHp": 2353000,
       "summonHp": 19070,
-      "themeId": "mecha_citadel",
+      "themeId": "dark_matter",
       "volumeId": 3,
       "affix": "none",
       "events": [
@@ -72163,7 +72163,7 @@
       "bossId": "mutant_jester_king",
       "bossHp": 2840000,
       "summonHp": 23313,
-      "themeId": "mecha_citadel",
+      "themeId": "dark_matter",
       "volumeId": 3,
       "affix": "frenzy_tide",
       "events": [
@@ -72480,7 +72480,7 @@
       "bossId": "mutant_glutton",
       "bossHp": 3145000,
       "summonHp": 26259,
-      "themeId": "mecha_citadel",
+      "themeId": "dark_matter",
       "volumeId": 3,
       "affix": "frenzy_tide",
       "events": [
@@ -72778,7 +72778,7 @@
       "bossId": "mutant_ice_titan",
       "bossHp": 2489000,
       "summonHp": 20042,
-      "themeId": "mecha_citadel",
+      "themeId": "dark_matter",
       "volumeId": 3,
       "affix": "none",
       "events": [
@@ -73059,7 +73059,7 @@
       "bossId": "dark_mecha",
       "bossHp": 3580000,
       "summonHp": 27888,
-      "themeId": "mecha_citadel",
+      "themeId": "dark_matter",
       "volumeId": 3,
       "affix": "frenzy_tide",
       "events": [
@@ -73363,7 +73363,7 @@
       "bossId": "mutant_hive_queen",
       "bossHp": 2657000,
       "summonHp": 21561,
-      "themeId": "temple",
+      "themeId": "time_corridor",
       "volumeId": 3,
       "affix": "grav_pulse",
       "events": [
@@ -73643,7 +73643,7 @@
       "bossId": "mutant_phantom_ninja",
       "bossHp": 2857000,
       "summonHp": 23160,
-      "themeId": "temple",
+      "themeId": "time_corridor",
       "volumeId": 3,
       "affix": "grav_pulse",
       "events": [
@@ -73945,7 +73945,7 @@
       "bossId": "mutant_iron_dreadnought",
       "bossHp": 3176000,
       "summonHp": 26214,
-      "themeId": "temple",
+      "themeId": "time_corridor",
       "volumeId": 3,
       "affix": "grav_pulse",
       "events": [
@@ -74241,7 +74241,7 @@
       "bossId": "mutant_glutton",
       "bossHp": 2976000,
       "summonHp": 24032,
-      "themeId": "temple",
+      "themeId": "time_corridor",
       "volumeId": 3,
       "affix": "grav_pulse",
       "events": [
@@ -74545,7 +74545,7 @@
       "bossId": "dark_wizard",
       "bossHp": 3539000,
       "summonHp": 27626,
-      "themeId": "temple",
+      "themeId": "time_corridor",
       "volumeId": 3,
       "affix": "grav_pulse",
       "events": [
@@ -74849,7 +74849,7 @@
       "bossId": "mutant_lava",
       "bossHp": 2623000,
       "summonHp": 20772,
-      "themeId": "temple",
+      "themeId": "time_corridor",
       "volumeId": 3,
       "affix": "none",
       "events": [
@@ -75150,7 +75150,7 @@
       "bossId": "mutant_chili_emperor",
       "bossHp": 3163000,
       "summonHp": 25382,
-      "themeId": "temple",
+      "themeId": "time_corridor",
       "volumeId": 3,
       "affix": "grav_pulse",
       "events": [
@@ -75437,7 +75437,7 @@
       "bossId": "mutant_clockwork_owl",
       "bossHp": 3501000,
       "summonHp": 28578,
-      "themeId": "temple",
+      "themeId": "time_corridor",
       "volumeId": 3,
       "affix": "grav_pulse",
       "events": [
@@ -75751,7 +75751,7 @@
       "bossId": "mutant_vamp_lord",
       "bossHp": 2769000,
       "summonHp": 21801,
-      "themeId": "temple",
+      "themeId": "time_corridor",
       "volumeId": 3,
       "affix": "none",
       "events": [
@@ -76031,7 +76031,7 @@
       "bossId": "dark_astro",
       "bossHp": 3980000,
       "summonHp": 30324,
-      "themeId": "temple",
+      "themeId": "time_corridor",
       "volumeId": 3,
       "affix": "grav_pulse",
       "events": [
@@ -76350,7 +76350,7 @@
       "bossId": "mutant_jester_king",
       "bossHp": 2953000,
       "summonHp": 23429,
-      "themeId": "cloud_bamboo",
+      "themeId": "galactic_hall",
       "volumeId": 3,
       "affix": "frost_wind",
       "events": [
@@ -76667,7 +76667,7 @@
       "bossId": "mutant_lava",
       "bossHp": 3174000,
       "summonHp": 25150,
-      "themeId": "cloud_bamboo",
+      "themeId": "galactic_hall",
       "volumeId": 3,
       "affix": "frost_wind",
       "events": [
@@ -76947,7 +76947,7 @@
       "bossId": "mutant_ice_titan",
       "bossHp": 3527000,
       "summonHp": 28449,
-      "themeId": "cloud_bamboo",
+      "themeId": "galactic_hall",
       "volumeId": 3,
       "affix": "frost_wind",
       "events": [
@@ -77237,7 +77237,7 @@
       "bossId": "mutant_hive_queen",
       "bossHp": 3304000,
       "summonHp": 26063,
-      "themeId": "cloud_bamboo",
+      "themeId": "galactic_hall",
       "volumeId": 3,
       "affix": "frost_wind",
       "events": [
@@ -77526,7 +77526,7 @@
       "bossId": "dark_astro",
       "bossHp": 3928000,
       "summonHp": 29943,
-      "themeId": "cloud_bamboo",
+      "themeId": "galactic_hall",
       "volumeId": 3,
       "affix": "frost_wind",
       "events": [
@@ -77848,7 +77848,7 @@
       "bossId": "mutant_mummy",
       "bossHp": 2910000,
       "summonHp": 22499,
-      "themeId": "cloud_bamboo",
+      "themeId": "galactic_hall",
       "volumeId": 3,
       "affix": "none",
       "events": [
@@ -78129,7 +78129,7 @@
       "bossId": "mutant_phantom_ninja",
       "bossHp": 3508000,
       "summonHp": 27475,
-      "themeId": "cloud_bamboo",
+      "themeId": "galactic_hall",
       "volumeId": 3,
       "affix": "frost_wind",
       "events": [
@@ -78409,7 +78409,7 @@
       "bossId": "mutant_shroom",
       "bossHp": 3882000,
       "summonHp": 30914,
-      "themeId": "cloud_bamboo",
+      "themeId": "galactic_hall",
       "volumeId": 3,
       "affix": "frost_wind",
       "events": [
@@ -78726,7 +78726,7 @@
       "bossId": "mutant_iron_dreadnought",
       "bossHp": 3069000,
       "summonHp": 23568,
-      "themeId": "cloud_bamboo",
+      "themeId": "galactic_hall",
       "volumeId": 3,
       "affix": "none",
       "events": [
@@ -79042,7 +79042,7 @@
       "bossId": "dark_wukong",
       "bossHp": 4410000,
       "summonHp": 32760,
-      "themeId": "cloud_bamboo",
+      "themeId": "galactic_hall",
       "volumeId": 3,
       "affix": "frost_wind",
       "events": [
@@ -79340,7 +79340,7 @@
       "bossId": "mutant_chili_emperor",
       "bossHp": 3270000,
       "summonHp": 25303,
-      "themeId": "mushroom",
+      "themeId": "naitopia_edge",
       "volumeId": 3,
       "affix": "shadow_rift",
       "events": [
@@ -79627,7 +79627,7 @@
       "bossId": "mutant_mummy",
       "bossHp": 3513000,
       "summonHp": 27153,
-      "themeId": "mushroom",
+      "themeId": "naitopia_edge",
       "volumeId": 3,
       "affix": "shadow_rift",
       "events": [
@@ -79940,7 +79940,7 @@
       "bossId": "mutant_clockwork_owl",
       "bossHp": 3902000,
       "summonHp": 30705,
-      "themeId": "mushroom",
+      "themeId": "naitopia_edge",
       "volumeId": 3,
       "affix": "shadow_rift",
       "events": [
@@ -80236,7 +80236,7 @@
       "bossId": "mutant_shroom",
       "bossHp": 3653000,
       "summonHp": 28122,
-      "themeId": "mushroom",
+      "themeId": "naitopia_edge",
       "volumeId": 3,
       "affix": "shadow_rift",
       "events": [
@@ -80529,7 +80529,7 @@
       "bossId": "dark_mecha",
       "bossHp": 4340000,
       "summonHp": 32297,
-      "themeId": "mushroom",
+      "themeId": "naitopia_edge",
       "volumeId": 3,
       "affix": "shadow_rift",
       "events": [
@@ -80832,7 +80832,7 @@
       "bossId": "mutant_vamp_lord",
       "bossHp": 3214000,
       "summonHp": 24260,
-      "themeId": "mushroom",
+      "themeId": "naitopia_edge",
       "volumeId": 3,
       "affix": "none",
       "events": [
@@ -81146,7 +81146,7 @@
       "bossId": "mutant_jester_king",
       "bossHp": 3872000,
       "summonHp": 29616,
-      "themeId": "mushroom",
+      "themeId": "naitopia_edge",
       "volumeId": 3,
       "affix": "shadow_rift",
       "events": [
@@ -81426,7 +81426,7 @@
       "bossId": "mutant_slime",
       "bossHp": 4282000,
       "summonHp": 33313,
-      "themeId": "mushroom",
+      "themeId": "naitopia_edge",
       "volumeId": 3,
       "affix": "shadow_rift",
       "events": [
@@ -81728,7 +81728,7 @@
       "bossId": "mutant_ice_titan",
       "bossHp": 3384000,
       "summonHp": 25389,
-      "themeId": "mushroom",
+      "themeId": "naitopia_edge",
       "volumeId": 3,
       "affix": "none",
       "events": [
@@ -82015,7 +82015,7 @@
       "bossId": "dark_abyss_dragon",
       "bossHp": 4860000,
       "summonHp": 35280,
-      "themeId": "mushroom",
+      "themeId": "naitopia_edge",
       "volumeId": 3,
       "affix": "shadow_rift",
       "events": [
@@ -82333,7 +82333,7 @@
       "bossId": "mutant_hive_queen",
       "bossHp": 3601000,
       "summonHp": 27235,
-      "themeId": "lunar_base",
+      "themeId": "tide_dome",
       "volumeId": 3,
       "affix": "grav_pulse",
       "events": [
@@ -82614,7 +82614,7 @@
       "bossId": "mutant_phantom_ninja",
       "bossHp": 3866000,
       "summonHp": 29212,
-      "themeId": "lunar_base",
+      "themeId": "tide_dome",
       "volumeId": 3,
       "affix": "grav_pulse",
       "events": [
@@ -82907,7 +82907,7 @@
       "bossId": "mutant_iron_dreadnought",
       "bossHp": 4291000,
       "summonHp": 33016,
-      "themeId": "lunar_base",
+      "themeId": "tide_dome",
       "volumeId": 3,
       "affix": "grav_pulse",
       "events": [
@@ -83232,7 +83232,7 @@
       "bossId": "mutant_slime",
       "bossHp": 4015000,
       "summonHp": 30223,
-      "themeId": "lunar_base",
+      "themeId": "tide_dome",
       "volumeId": 3,
       "affix": "grav_pulse",
       "events": [
@@ -83522,7 +83522,7 @@
       "bossId": "dark_abyss_dragon",
       "bossHp": 4767000,
       "summonHp": 34692,
-      "themeId": "lunar_base",
+      "themeId": "tide_dome",
       "volumeId": 3,
       "affix": "grav_pulse",
       "events": [
@@ -83819,7 +83819,7 @@
       "bossId": "mutant_glutton",
       "bossHp": 3528000,
       "summonHp": 26046,
-      "themeId": "lunar_base",
+      "themeId": "tide_dome",
       "volumeId": 3,
       "affix": "none",
       "events": [
@@ -84106,7 +84106,7 @@
       "bossId": "mutant_chili_emperor",
       "bossHp": 4247000,
       "summonHp": 31781,
-      "themeId": "lunar_base",
+      "themeId": "tide_dome",
       "volumeId": 3,
       "affix": "grav_pulse",
       "events": [
@@ -84423,7 +84423,7 @@
       "bossId": "mutant_clockwork_owl",
       "bossHp": 4694000,
       "summonHp": 35729,
-      "themeId": "lunar_base",
+      "themeId": "tide_dome",
       "volumeId": 3,
       "affix": "grav_pulse",
       "events": [
@@ -84721,7 +84721,7 @@
       "bossId": "mutant_vamp_lord",
       "bossHp": 3707000,
       "summonHp": 27216,
-      "themeId": "lunar_base",
+      "themeId": "tide_dome",
       "volumeId": 3,
       "affix": "none",
       "events": [
@@ -85002,7 +85002,7 @@
       "bossId": "mutant_starship",
       "bossHp": 5320000,
       "summonHp": 37800,
-      "themeId": "lunar_base",
+      "themeId": "tide_dome",
       "volumeId": 3,
       "affix": "grav_pulse",
       "events": [
@@ -85305,7 +85305,7 @@
       "bossId": "mutant_jester_king",
       "bossHp": 3941000,
       "summonHp": 29168,
-      "themeId": "mecha_citadel",
+      "themeId": "cosmos_temple",
       "volumeId": 3,
       "affix": "shadow_rift",
       "events": [
@@ -85591,7 +85591,7 @@
       "bossId": "mutant_glutton",
       "bossHp": 4229000,
       "summonHp": 31271,
-      "themeId": "mecha_citadel",
+      "themeId": "cosmos_temple",
       "volumeId": 3,
       "affix": "shadow_rift",
       "events": [
@@ -85893,7 +85893,7 @@
       "bossId": "mutant_ice_titan",
       "bossHp": 4692000,
       "summonHp": 35327,
-      "themeId": "mecha_citadel",
+      "themeId": "cosmos_temple",
       "volumeId": 3,
       "affix": "shadow_rift",
       "events": [
@@ -86188,7 +86188,7 @@
       "bossId": "mutant_hive_queen",
       "bossHp": 4388000,
       "summonHp": 32324,
-      "themeId": "mecha_citadel",
+      "themeId": "cosmos_temple",
       "volumeId": 3,
       "affix": "shadow_rift",
       "events": [
@@ -86493,7 +86493,7 @@
       "bossId": "dark_abyss_dragon",
       "bossHp": 5208000,
       "summonHp": 37088,
-      "themeId": "mecha_citadel",
+      "themeId": "cosmos_temple",
       "volumeId": 3,
       "affix": "shadow_rift",
       "events": [
@@ -86791,7 +86791,7 @@
       "bossId": "mutant_armor",
       "bossHp": 3852000,
       "summonHp": 27832,
-      "themeId": "mecha_citadel",
+      "themeId": "cosmos_temple",
       "volumeId": 3,
       "affix": "none",
       "events": [
@@ -87092,7 +87092,7 @@
       "bossId": "mutant_phantom_ninja",
       "bossHp": 4636000,
       "summonHp": 33944,
-      "themeId": "mecha_citadel",
+      "themeId": "cosmos_temple",
       "volumeId": 3,
       "affix": "shadow_rift",
       "events": [
@@ -87379,7 +87379,7 @@
       "bossId": "mutant_ape",
       "bossHp": 5122000,
       "summonHp": 38144,
-      "themeId": "mecha_citadel",
+      "themeId": "cosmos_temple",
       "volumeId": 3,
       "affix": "shadow_rift",
       "events": [
@@ -87692,7 +87692,7 @@
       "bossId": "mutant_iron_dreadnought",
       "bossHp": 4043000,
       "summonHp": 29044,
-      "themeId": "mecha_citadel",
+      "themeId": "cosmos_temple",
       "volumeId": 3,
       "affix": "none",
       "events": [
@@ -87979,7 +87979,7 @@
       "bossId": "dark_cosmos_god",
       "bossHp": 5800000,
       "summonHp": 40320,
-      "themeId": "mecha_citadel",
+      "themeId": "cosmos_temple",
       "volumeId": 3,
       "affix": "shadow_rift",
       "events": [

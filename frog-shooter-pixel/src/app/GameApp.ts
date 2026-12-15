@@ -10592,8 +10592,7 @@ export class GameApp {
   }
 
   /**
-   * 主题化像素地图背景框（双侧立体路肩柱、主题灯笼/符文/霓虹标柱、中线战术箭标）
-   * 并在 Boss 登场及激战期间同步激活全场魔王领域光幕、地面警示法阵与两侧红紫警报灯！
+   * 30 张独立主题像素地图精致边框与动态场景氛围（8 类差异化路边建筑构件 + 8 种轻盈天气/环境微粒 + 魔王领域光幕）
    */
   private renderMapFrameAndBossAura(themeId: string, shakeX: number, shakeY: number): void {
     const b = this.batcher;
@@ -10603,54 +10602,66 @@ export class GameApp {
     const isDarkBoss = bossCfg?.bossTier === 'dark_hero';
     const bossEnraged = bossOnField && this.world.boss.enraged;
 
-    // 1. Theme-specific architectural frame palette (curb body, inner bevel, glowing beacon accent)
-    let curbR = 0.16;
-    let curbG = 0.28;
-    let curbB = 0.2;
-    let trimR = 0.42;
-    let trimG = 0.78;
-    let trimB = 0.46;
-    let lampR = 0.98;
-    let lampG = 0.88;
-    let lampB = 0.36;
+    type FramePropKind =
+      | 'lantern'
+      | 'brazier'
+      | 'crystal'
+      | 'neon_post'
+      | 'obelisk'
+      | 'cog_pillar'
+      | 'bamboo_lamp'
+      | 'star_beacon';
+    type AmbientWeather = 'petals' | 'embers' | 'rain' | 'snow' | 'spores' | 'stars' | 'gold_dust' | 'sea_spray';
 
-    if (themeId === 'night_market') {
-      curbR = 0.2; curbG = 0.1; curbB = 0.26;
-      trimR = 0.96; trimG = 0.42; trimB = 0.62;
-      lampR = 1.0; lampG = 0.78; lampB = 0.22;
-    } else if (themeId === 'volcano') {
-      curbR = 0.22; curbG = 0.1; curbB = 0.1;
-      trimR = 0.95; trimG = 0.36; trimB = 0.16;
-      lampR = 1.0; lampG = 0.52; lampB = 0.15;
-    } else if (themeId === 'pirate_deck') {
-      curbR = 0.26; curbG = 0.17; curbB = 0.1;
-      trimR = 0.86; trimG = 0.66; trimB = 0.34;
-      lampR = 0.42; lampG = 0.88; lampB = 1.0;
-    } else if (themeId === 'cyber') {
-      curbR = 0.08; curbG = 0.12; curbB = 0.24;
-      trimR = 0.18; trimG = 0.92; trimB = 0.98;
-      lampR = 0.92; lampG = 0.28; lampB = 0.96;
-    } else if (themeId === 'temple') {
-      curbR = 0.3; curbG = 0.22; curbB = 0.11;
-      trimR = 0.96; trimG = 0.82; trimB = 0.34;
-      lampR = 0.28; lampG = 0.96; lampB = 0.92;
-    } else if (themeId === 'cloud_bamboo') {
-      curbR = 0.12; curbG = 0.26; curbB = 0.24;
-      trimR = 0.56; trimG = 0.94; trimB = 0.76;
-      lampR = 0.98; lampG = 0.96; lampB = 0.68;
-    } else if (themeId === 'mushroom') {
-      curbR = 0.18; curbG = 0.1; curbB = 0.28;
-      trimR = 0.74; trimG = 0.44; trimB = 0.98;
-      lampR = 0.38; lampG = 0.98; lampB = 0.74;
-    } else if (themeId === 'lunar_base') {
-      curbR = 0.16; curbG = 0.19; curbB = 0.28;
-      trimR = 0.58; trimG = 0.82; trimB = 1.0;
-      lampR = 0.42; lampG = 0.94; lampB = 1.0;
-    } else if (themeId === 'mecha_citadel') {
-      curbR = 0.16; curbG = 0.11; curbB = 0.18;
-      trimR = 0.96; trimG = 0.26; trimB = 0.4;
-      lampR = 0.22; lampG = 0.94; lampB = 1.0;
-    }
+    const styleTable: Record<
+      string,
+      {
+        curb: [number, number, number];
+        trim: [number, number, number];
+        lamp: [number, number, number];
+        prop: FramePropKind;
+        weather: AmbientWeather;
+      }
+    > = {
+      // Volume 1 (Ch.1–10)
+      lilypad: { curb: [0.15, 0.29, 0.21], trim: [0.46, 0.84, 0.52], lamp: [1.0, 0.86, 0.36], prop: 'bamboo_lamp', weather: 'petals' },
+      night_market: { curb: [0.22, 0.11, 0.18], trim: [0.96, 0.36, 0.42], lamp: [1.0, 0.78, 0.22], prop: 'lantern', weather: 'gold_dust' },
+      volcano: { curb: [0.24, 0.1, 0.08], trim: [0.98, 0.42, 0.14], lamp: [1.0, 0.62, 0.16], prop: 'brazier', weather: 'embers' },
+      pirate_deck: { curb: [0.27, 0.17, 0.1], trim: [0.88, 0.68, 0.3], lamp: [0.42, 0.88, 1.0], prop: 'lantern', weather: 'sea_spray' },
+      cyber: { curb: [0.08, 0.12, 0.24], trim: [0.18, 0.92, 0.98], lamp: [0.92, 0.28, 0.96], prop: 'neon_post', weather: 'rain' },
+      temple: { curb: [0.3, 0.22, 0.11], trim: [0.98, 0.82, 0.32], lamp: [0.24, 0.94, 0.92], prop: 'obelisk', weather: 'gold_dust' },
+      cloud_bamboo: { curb: [0.12, 0.27, 0.23], trim: [0.56, 0.94, 0.74], lamp: [0.98, 0.95, 0.64], prop: 'bamboo_lamp', weather: 'petals' },
+      mushroom: { curb: [0.18, 0.11, 0.28], trim: [0.74, 0.44, 0.98], lamp: [0.36, 0.98, 0.72], prop: 'crystal', weather: 'spores' },
+      lunar_base: { curb: [0.16, 0.2, 0.28], trim: [0.56, 0.84, 1.0], lamp: [0.42, 0.94, 1.0], prop: 'star_beacon', weather: 'stars' },
+      mecha_citadel: { curb: [0.16, 0.11, 0.18], trim: [0.96, 0.24, 0.38], lamp: [0.22, 0.94, 1.0], prop: 'neon_post', weather: 'embers' },
+      // Volume 2 (Ch.11–20)
+      frost_port: { curb: [0.13, 0.24, 0.38], trim: [0.68, 0.92, 1.0], lamp: [0.82, 0.97, 1.0], prop: 'crystal', weather: 'snow' },
+      thunder_plant: { curb: [0.16, 0.17, 0.26], trim: [0.98, 0.84, 0.2], lamp: [0.38, 0.88, 1.0], prop: 'cog_pillar', weather: 'rain' },
+      clocktower: { curb: [0.26, 0.18, 0.12], trim: [0.96, 0.68, 0.2], lamp: [1.0, 0.88, 0.46], prop: 'cog_pillar', weather: 'gold_dust' },
+      shadow_village: { curb: [0.17, 0.11, 0.24], trim: [0.92, 0.24, 0.42], lamp: [0.98, 0.66, 0.84], prop: 'lantern', weather: 'petals' },
+      peach_vault: { curb: [0.36, 0.2, 0.08], trim: [1.0, 0.84, 0.26], lamp: [1.0, 0.92, 0.48], prop: 'obelisk', weather: 'gold_dust' },
+      blood_castle: { curb: [0.22, 0.08, 0.14], trim: [0.94, 0.22, 0.36], lamp: [1.0, 0.68, 0.26], prop: 'brazier', weather: 'embers' },
+      hive_fortress: { curb: [0.28, 0.18, 0.07], trim: [0.98, 0.72, 0.16], lamp: [1.0, 0.88, 0.36], prop: 'lantern', weather: 'gold_dust' },
+      disco_floor: { curb: [0.14, 0.09, 0.28], trim: [0.96, 0.32, 0.74], lamp: [0.2, 0.94, 0.98], prop: 'neon_post', weather: 'rain' },
+      void_rift: { curb: [0.14, 0.07, 0.26], trim: [0.78, 0.46, 1.0], lamp: [0.32, 0.88, 1.0], prop: 'crystal', weather: 'spores' },
+      dragon_lair: { curb: [0.22, 0.09, 0.09], trim: [0.98, 0.64, 0.18], lamp: [1.0, 0.86, 0.28], prop: 'brazier', weather: 'embers' },
+      // Volume 3 (Ch.21–30)
+      star_ring: { curb: [0.1, 0.16, 0.3], trim: [0.54, 0.78, 1.0], lamp: [0.88, 0.94, 1.0], prop: 'star_beacon', weather: 'stars' },
+      fourier_sea: { curb: [0.06, 0.22, 0.28], trim: [0.22, 0.92, 0.82], lamp: [0.6, 0.98, 0.92], prop: 'neon_post', weather: 'sea_spray' },
+      fossil_pit: { curb: [0.3, 0.18, 0.1], trim: [0.98, 0.72, 0.42], lamp: [1.0, 0.84, 0.48], prop: 'obelisk', weather: 'gold_dust' },
+      chaos_forge: { curb: [0.18, 0.12, 0.22], trim: [0.98, 0.48, 0.16], lamp: [0.82, 0.46, 1.0], prop: 'cog_pillar', weather: 'embers' },
+      dark_matter: { curb: [0.12, 0.07, 0.2], trim: [0.9, 0.46, 0.98], lamp: [0.56, 0.62, 1.0], prop: 'crystal', weather: 'spores' },
+      time_corridor: { curb: [0.14, 0.2, 0.2], trim: [0.28, 0.9, 0.68], lamp: [0.98, 0.82, 0.26], prop: 'cog_pillar', weather: 'gold_dust' },
+      galactic_hall: { curb: [0.2, 0.24, 0.34], trim: [0.98, 0.88, 0.36], lamp: [1.0, 0.96, 0.72], prop: 'obelisk', weather: 'stars' },
+      naitopia_edge: { curb: [0.24, 0.2, 0.36], trim: [1.0, 0.88, 0.38], lamp: [0.98, 0.64, 0.84], prop: 'bamboo_lamp', weather: 'petals' },
+      tide_dome: { curb: [0.1, 0.18, 0.34], trim: [0.32, 0.82, 1.0], lamp: [0.74, 0.64, 1.0], prop: 'star_beacon', weather: 'snow' },
+      cosmos_temple: { curb: [0.16, 0.11, 0.3], trim: [1.0, 0.88, 0.36], lamp: [0.82, 0.56, 1.0], prop: 'star_beacon', weather: 'stars' }
+    };
+
+    const st = styleTable[themeId] ?? styleTable.lilypad;
+    const [curbR, curbG, curbB] = st.curb;
+    const [trimR, trimG, trimB] = st.trim;
+    let [lampR, lampG, lampB] = st.lamp;
 
     // Override side beacons into pulsing Boss Alert Strobe when Boss enters the battlefield!
     const alertPulse = 0.5 + 0.5 * Math.sin(this.animTime * (bossEnraged ? 13.0 : 7.0));
@@ -10664,37 +10675,125 @@ export class GameApp {
     const leftX = shakeX;
     const rightX = this.viewW - frameW + shakeX;
 
-    // 2. Crisp Pixel Side Curb Frame Rails (outer shadow, beveled curb, inner glowing trim)
-    b.drawRect(leftX, 0, frameW, this.viewH, curbR * 0.55, curbG * 0.55, curbB * 0.55, 0.9);
-    b.drawRect(leftX + 3, 0, frameW - 6, this.viewH, curbR, curbG, curbB, 0.92);
-    b.drawRect(leftX + frameW - 3, 0, 3, this.viewH, trimR, trimG, trimB, bossOnField ? 0.55 + 0.4 * alertPulse : 0.72);
+    // 2. Multi-Layered Crisp Pixel Side Curb Frame Rails (outer shadow, beveled body, inner highlight & glowing trim)
+    b.drawRect(leftX, 0, frameW, this.viewH, curbR * 0.45, curbG * 0.45, curbB * 0.45, 0.92);
+    b.drawRect(leftX + 3, 0, frameW - 6, this.viewH, curbR, curbG, curbB, 0.94);
+    b.drawRect(leftX + 4, 0, 2, this.viewH, curbR * 1.45, curbG * 1.45, curbB * 1.45, 0.65);
+    b.drawRect(leftX + frameW - 3, 0, 3, this.viewH, trimR, trimG, trimB, bossOnField ? 0.55 + 0.4 * alertPulse : 0.78);
 
-    b.drawRect(rightX, 0, frameW, this.viewH, curbR * 0.55, curbG * 0.55, curbB * 0.55, 0.9);
-    b.drawRect(rightX + 3, 0, frameW - 6, this.viewH, curbR, curbG, curbB, 0.92);
-    b.drawRect(rightX, 0, 3, this.viewH, trimR, trimG, trimB, bossOnField ? 0.55 + 0.4 * alertPulse : 0.72);
+    b.drawRect(rightX, 0, frameW, this.viewH, curbR * 0.45, curbG * 0.45, curbB * 0.45, 0.92);
+    b.drawRect(rightX + 3, 0, frameW - 6, this.viewH, curbR, curbG, curbB, 0.94);
+    b.drawRect(rightX + frameW - 6, 0, 2, this.viewH, curbR * 1.45, curbG * 1.45, curbB * 1.45, 0.65);
+    b.drawRect(rightX, 0, 3, this.viewH, trimR, trimG, trimB, bossOnField ? 0.55 + 0.4 * alertPulse : 0.78);
 
-    // 3. Scrolling Architectural Pillars, Glowing Lanterns/Runes & Subtle Center-Lane Chevrons
+    // 3. Scrolling Architectural Theme Props along Left & Right Rails (8 distinct 16-bit silhouettes!)
     const spacing = 128;
     const stepOff = Math.floor(this.roadScroll) % spacing;
+    const drawSideProp = (cx: number, y: number, isRight: boolean) => {
+      const lampA = bossOnField ? 0.68 + 0.32 * alertPulse : 0.92;
+      if (st.prop === 'lantern') {
+        // Ornate hanging silk lantern with gold cap & tassel!
+        b.drawRect(cx - 5, y - 14, 10, 3, 0.98, 0.84, 0.26, 0.96);
+        b.drawRect(cx - 7, y - 11, 14, 18, 0.12, 0.06, 0.08, 0.95);
+        b.drawRect(cx - 6, y - 10, 12, 16, lampR, lampG * 0.62, lampB * 0.55, lampA);
+        b.drawRect(cx - 3, y - 8, 6, 12, 1.0, 0.94, 0.62, lampA * 0.88);
+        b.drawRect(cx - 5, y + 7, 10, 3, 0.98, 0.84, 0.26, 0.96);
+        b.drawRect(cx - 1, y + 10, 2, 5, trimR, trimG, trimB, 0.9);
+      } else if (st.prop === 'brazier') {
+        // Iron fire bowl + flickering 2-layer pixel flame!
+        const fl = Math.sin(this.animTime * 16 + y * 0.05) * 2.5;
+        b.drawRect(cx - 8, y + 1, 16, 9, 0.12, 0.08, 0.1, 0.96);
+        b.drawRect(cx - 6, y + 2, 12, 5, trimR * 0.6, trimG * 0.5, trimB * 0.5, 0.96);
+        b.drawRect(cx - 6, y - 8 - fl * 0.4, 12, 10 + fl * 0.4, lampR, lampG * 0.68, 0.12, lampA);
+        b.drawRect(cx - 3, y - 11 - fl * 0.7, 6, 9 + fl * 0.5, 1.0, 0.95, 0.55, lampA);
+      } else if (st.prop === 'crystal') {
+        // Faceted glowing spire crystal!
+        b.drawRect(cx - 7, y - 4, 14, 14, 0.08, 0.08, 0.16, 0.95);
+        b.drawRect(cx - 5, y - 10, 10, 18, trimR, trimG, trimB, 0.92);
+        b.drawRect(cx - 3, y - 15, 6, 16, lampR, lampG, lampB, lampA);
+        b.drawRect(cx - 1, y - 12, 2, 10, 1, 1, 1, 0.78);
+      } else if (st.prop === 'neon_post') {
+        // Dual vertical cyber neon light tubes on dark chassis
+        b.drawRect(cx - 8, y - 16, 16, 32, 0.06, 0.07, 0.13, 0.96);
+        b.drawRect(cx - 5, y - 13, 3, 26, trimR, trimG, trimB, 0.94);
+        b.drawRect(cx + 2, y - 13, 3, 26, lampR, lampG, lampB, lampA);
+        b.drawRect(cx - 6, y - 2, 12, 4, 1, 1, 1, 0.48);
+      } else if (st.prop === 'obelisk') {
+        // Stepped golden sandstone/marble obelisk with glowing inlay gem
+        b.drawRect(cx - 9, y + 4, 18, 9, curbR * 1.45, curbG * 1.45, curbB * 1.45, 0.96);
+        b.drawRect(cx - 7, y - 6, 14, 12, trimR * 0.85, trimG * 0.85, trimB * 0.85, 0.96);
+        b.drawRect(cx - 4, y - 14, 8, 9, trimR, trimG, trimB, 0.98);
+        b.drawRect(cx - 2, y - 5, 4, 6, lampR, lampG, lampB, lampA);
+      } else if (st.prop === 'cog_pillar') {
+        // Brass clockwork gear medallion bolted to rail
+        b.drawRect(cx - 8, y - 8, 16, 16, 0.1, 0.08, 0.08, 0.95);
+        b.drawRect(cx - 9, y - 3, 18, 6, trimR, trimG, trimB, 0.95);
+        b.drawRect(cx - 3, y - 9, 6, 18, trimR, trimG, trimB, 0.95);
+        b.drawRect(cx - 5, y - 5, 10, 10, curbR * 1.5, curbG * 1.5, curbB * 1.5, 0.96);
+        b.drawRect(cx - 2, y - 2, 4, 4, lampR, lampG, lampB, lampA);
+      } else if (st.prop === 'bamboo_lamp') {
+        // Jade bamboo stalk post with warm stone lamp cap
+        b.drawRect(cx - 4, y - 14, 8, 28, trimR * 0.62, trimG * 0.78, trimB * 0.62, 0.95);
+        b.drawRect(cx - 6, y - 6, 12, 3, trimR, trimG, trimB, 0.96);
+        b.drawRect(cx - 6, y + 5, 12, 3, trimR, trimG, trimB, 0.96);
+        b.drawRect(isRight ? cx - 9 : cx + 3, y - 11, 6, 8, lampR, lampG, lampB, lampA);
+      } else {
+        // star_beacon: Floating cosmic diamond energy pylon
+        b.drawRect(cx - 7, y - 7, 14, 14, 0.08, 0.09, 0.18, 0.94);
+        b.drawRect(cx - 5, y - 12, 10, 24, trimR * 0.7, trimG * 0.7, trimB * 0.7, 0.88);
+        b.drawRect(cx - 4, y - 4, 8, 8, lampR, lampG, lampB, lampA);
+        b.drawRect(cx - 1, y - 10, 2, 20, 1, 1, 1, 0.68);
+      }
+    };
+
     for (let py = -spacing + stepOff; py < this.viewH + spacing; py += spacing) {
       const y = py + shakeY;
-      // Left & Right Stone/Metal Pixel Pillars
-      b.drawRect(leftX + 1, y - 14, frameW + 2, 28, 0.08, 0.07, 0.13, 0.94);
-      b.drawRect(leftX + 3, y - 12, frameW - 2, 24, curbR * 1.35, curbG * 1.35, curbB * 1.35, 0.96);
-      b.drawRect(leftX + 6, y - 5, 8, 10, lampR, lampG, lampB, bossOnField ? 0.65 + 0.35 * alertPulse : 0.88);
-
-      b.drawRect(rightX - 3, y - 14, frameW + 2, 28, 0.08, 0.07, 0.13, 0.94);
-      b.drawRect(rightX - 1, y - 12, frameW - 2, 24, curbR * 1.35, curbG * 1.35, curbB * 1.35, 0.96);
-      b.drawRect(rightX + 6, y - 5, 8, 10, lampR, lampG, lampB, bossOnField ? 0.65 + 0.35 * alertPulse : 0.88);
+      drawSideProp(leftX + 10, y, false);
+      drawSideProp(rightX + 10, y, true);
 
       // Soft additive beacon halos along the road frame
       const haloA = bossOnField ? 0.38 + 0.32 * alertPulse : 0.28;
-      this.pushPropGlow('vfx_glow_orb', leftX + 10, y, 30, 30, 0, lampR, lampG, lampB, haloA);
-      this.pushPropGlow('vfx_glow_orb', rightX + 10, y, 30, 30, 0, lampR, lampG, lampB, haloA);
+      this.pushPropGlow('vfx_glow_orb', leftX + 10, y, 32, 32, 0, lampR, lampG, lampB, haloA);
+      this.pushPropGlow('vfx_glow_orb', rightX + 10, y, 32, 32, 0, lampR, lampG, lampB, haloA);
 
-      // Subtle center-lane tactical divider ticks (keeps dual-lane intuition crisp!)
+      // Subtle center-lane tactical chevrons (keeps dual-lane intuition crisp!)
       b.drawRect(ROAD_CENTER - 2 + shakeX, y - 10, 4, 20, trimR, trimG, trimB, bossOnField ? 0.32 : 0.22);
-      b.drawRect(ROAD_CENTER - 8 + shakeX, y - 4, 16, 3, trimR, trimG, trimB, 0.16);
+      b.drawRect(ROAD_CENTER - 7 + shakeX, y - 4, 14, 3, trimR, trimG, trimB, 0.16);
+    }
+
+    // 3b. Delicate Living-World Ambient Environmental Particles (12 low-alpha pixel motes, ZERO bullet clutter!)
+    const t = this.animTime;
+    const count = 12;
+    for (let i = 0; i < count; i++) {
+      const seed = i * 73.13 + 11.7;
+      if (st.weather === 'rain') {
+        const rx = ((seed * 19 + t * 55) % (this.viewW - 44)) + 22 + shakeX;
+        const ry = ((seed * 41 + t * 340) % (this.viewH + 40)) - 20;
+        b.drawRect(rx, ry, 2, 13, trimR, trimG, trimB, 0.22);
+      } else if (st.weather === 'snow') {
+        const sx = ((seed * 29 + Math.sin(t * 1.8 + i) * 28) % (this.viewW - 36)) + 18 + shakeX;
+        const sy = ((seed * 37 + t * 62) % (this.viewH + 20)) - 10;
+        b.drawRect(sx, sy, i % 2 === 0 ? 4 : 3, i % 2 === 0 ? 4 : 3, 0.9, 0.97, 1.0, 0.38);
+      } else if (st.weather === 'embers') {
+        const ex = ((seed * 23 + Math.sin(t * 2.6 + i) * 24) % (this.viewW - 36)) + 18 + shakeX;
+        const ey = this.viewH - (((seed * 31 + t * 78) % (this.viewH + 20)) - 10);
+        b.drawRect(ex, ey, 3, 3, 1.0, 0.56 + (i % 3) * 0.14, 0.16, 0.42);
+      } else if (st.weather === 'petals') {
+        const px = ((seed * 31 + t * 26 + Math.sin(t * 2.2 + i) * 22) % (this.viewW - 36)) + 18 + shakeX;
+        const py = ((seed * 43 + t * 48) % (this.viewH + 20)) - 10;
+        b.drawRect(px, py, 5, 3, lampR, lampG, lampB, 0.36);
+      } else if (st.weather === 'spores' || st.weather === 'gold_dust' || st.weather === 'sea_spray') {
+        const mx = ((seed * 27 + Math.sin(t * 1.5 + i * 1.3) * 32) % (this.viewW - 36)) + 18 + shakeX;
+        const my = ((seed * 53 + t * 34) % (this.viewH + 20)) - 10;
+        const tw = 0.2 + 0.2 * Math.sin(t * 4.2 + i);
+        b.drawRect(mx, my, 3, 3, lampR, lampG, lampB, tw);
+      } else {
+        // stars: twinkling distant starlight along margins & sky!
+        const sx = i % 2 === 0 ? 28 + ((seed * 13) % 74) : this.viewW - 102 + ((seed * 17) % 74);
+        const sy = ((seed * 61 + t * 24) % this.viewH);
+        const tw = 0.22 + 0.28 * Math.abs(Math.sin(t * 3.4 + i * 1.7));
+        b.drawRect(sx + shakeX, sy, 3, 3, lampR, lampG, lampB, tw);
+      }
     }
 
     // 4. Boss Battlefield Environmental Map Effects (Domain Vignette + Ground Magic Circle + Hazard Border!)

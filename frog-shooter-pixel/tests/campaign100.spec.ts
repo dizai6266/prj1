@@ -1602,9 +1602,19 @@ describe('v4.0 100-Stage Campaign, Anti-Inflation Math, 20-Boss Variety & Max-Ga
   });
 
   it('verifies 30 unique zones, 12 《向僵尸开炮》-style Stage Mutators, 30 Boss species quips, chain barrels, turrets & Super-Evos', () => {
-    // 1. 30 completely unique non-repeating Chapter Zones + 30 Boss species quips with strict textbook purity!
+    // 1. 30 completely unique non-repeating Chapter Zones + 30 handcrafted unique road maps in atlas + 30 Boss species quips!
     expect(CAMPAIGN_CHAPTER_ZONES.length).toBe(30);
     expect(new Set(CAMPAIGN_CHAPTER_ZONES).size).toBe(30);
+    const atlas = JSON.parse(
+      fs.readFileSync(path.resolve(process.cwd(), 'public/assets/combat_atlas.json'), 'utf-8')
+    ) as { frames: Record<string, unknown> };
+    const stageThemes = new Set<string>();
+    for (let ch = 1; ch <= 30; ch++) {
+      const stg = ConfigRegistry.getStage((ch - 1) * 10 + 1);
+      stageThemes.add(stg.themeId);
+      expect(atlas.frames[`road_${stg.themeId}`], `Missing road_${stg.themeId} in combat_atlas.json`).toBeDefined();
+    }
+    expect(stageThemes.size).toBe(30);
     const forbidden = /广告白嫖|金币直购|看广告|肉鸽技能|肉鸽等级|肉鸽强化|零氪|激励视频|免费补给|装备盲盒|暴富淘金|魔王悬赏|挂机巡逻|奶龙/;
     for (const bid of Object.keys(BOSS_SPECIES_QUIPS) as Array<keyof typeof BOSS_SPECIES_QUIPS>) {
       const q = BOSS_SPECIES_QUIPS[bid];
