@@ -1698,10 +1698,9 @@ export class CombatWorld {
     const ultId = this.activeUltimateId;
     this.ultCharge = 0;
     this.ultCastCount++;
-    // v5.4.0 Non-Blocking Physical Battlefield Ultimates:
-    // ZERO frozen PPT screen! Snappy 0.65s compact side-banner portrait flash + 3.2-4.2s REAL physical battlefield entities!
-    this.memeUltCutinTimer = 0.65;
-    this.memeUltMaxTimer = 0.65;
+    // Dramatic 1.35s Non-Blocking Meme Close-Up Cut-In + 4.2s REAL physical battlefield entities!
+    this.memeUltCutinTimer = 1.35;
+    this.memeUltMaxTimer = 1.35;
     this.memeUltWaveTimer = 4.2;
     this.memeUltPendingImpactTimer = 0.16;
     this.memeUltAftershockWaves = 0;

@@ -535,9 +535,9 @@ describe('v4.0 100-Stage Campaign, Anti-Inflation Math, 20-Boss Variety & Max-Ga
       const fired = world.triggerUltimate();
       expect(fired).toBe(true);
       expect(world.activeUltimateId).toBe(memeId);
-      // v5.4.0 Non-blocking compact cut-in + REAL physical battlefield entities (zero frozen PPT screen!)
-      expect(world.memeUltCutinTimer).toBeGreaterThanOrEqual(0.5);
-      expect(world.memeUltCutinTimer).toBeLessThanOrEqual(0.8);
+      // Non-blocking dramatic 1.35s meme close-up cut-in + REAL physical battlefield entities!
+      expect(world.memeUltCutinTimer).toBeGreaterThanOrEqual(1.1);
+      expect(world.memeUltCutinTimer).toBeLessThanOrEqual(1.6);
       expect(world.ultEntities.filter((ue) => ue.active).length).toBeGreaterThanOrEqual(3);
       // Step physical battlefield entities through impacts & verify ULT_IMPACT feedback!
       let ultImpactCount = 0;
@@ -1262,12 +1262,13 @@ describe('v4.0 100-Stage Campaign, Anti-Inflation Math, 20-Boss Variety & Max-Ga
     expect(atlas.frames['asc_aura_sigil']).toBeDefined();
     expect(atlas.frames['asc_god_wheel']).toBeDefined();
 
-    // 3. v5.4.0 Non-Blocking Physical Battlefield Ultimates (compact 0.65s side cut-in + 3.6-4.2s real entities)
+    // 3. Dramatic 1.35s Meme Close-Up Cut-In + 3.6-4.2s real physical battlefield entities
     const uWorld = new CombatWorld();
     uWorld.resetRun(10, aSave, 2026520, false);
     uWorld.ultCharge = 100;
     expect(uWorld.triggerUltimate()).toBe(true);
-    expect(uWorld.memeUltCutinTimer).toBeLessThanOrEqual(0.7);
+    expect(uWorld.memeUltCutinTimer).toBeGreaterThanOrEqual(1.1);
+    expect(uWorld.memeUltCutinTimer).toBeLessThanOrEqual(1.6);
     expect(uWorld.memeUltWaveTimer).toBeGreaterThanOrEqual(3.5);
     expect(uWorld.ultEntities.filter((ue) => ue.active).length).toBeGreaterThanOrEqual(3);
 

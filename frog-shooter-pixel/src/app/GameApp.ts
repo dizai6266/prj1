@@ -5072,24 +5072,126 @@ export class GameApp {
       }
     }
 
-    // 2. Compact 0.65s Non-Blocking Side-Slide Pixel Portrait Cut-In Banner (top-left edge, ZERO gameplay obstruction!)
+    // 2. Dramatic 1.35s Arcade Meme Close-Up Cut-In (full comedic punch + live non-blocking battlefield!)
     if (cutinTimer > 0) {
-      const maxT = Math.max(0.4, extW.memeUltMaxTimer ?? 0.65);
+      const maxT = Math.max(0.8, extW.memeUltMaxTimer ?? 1.35);
       const elapsed = Math.max(0, maxT - cutinTimer);
       const p = Math.min(1, elapsed / maxT);
-      const slideIn = p < 0.18 ? p / 0.18 : 1;
-      const fadeOut = p > 0.78 ? Math.max(0, 1 - (p - 0.78) / 0.22) : 1;
-      const bx = Math.round(-220 + slideIn * 232);
-      const by = this.topHudY + 116;
-      const bw = 248;
-      const bh = 56;
-      const gifFrameIdx = Math.floor(elapsed * 12) % 4;
+      const enterT = Math.min(1, elapsed / 0.14);
+      const enterEase = 1 - Math.pow(1 - enterT, 3);
+      const exitAlpha = p > 0.8 ? Math.max(0, 1 - (p - 0.8) / 0.2) : 1;
+      const stripAlpha = Math.min(1, enterT * 1.4) * exitAlpha;
+
+      // Accent RGB from def.accentHex
+      const hex = parseInt(def.accentHex.slice(1), 16) || 0xfde047;
+      const ar = ((hex >> 16) & 255) / 255;
+      const ag = ((hex >> 8) & 255) / 255;
+      const ab = (hex & 255) / 255;
+
+      // Keep cut-in in upper-middle cinema band so player can ALWAYS still see & steer squad at bottom!
+      const stripH = 192;
+      const stripY = Math.round(this.viewH * 0.27);
+      const centerY = stripY + stripH * 0.5;
+      const openH = Math.max(8, Math.round(stripH * enterEase));
+      const openY = Math.round(centerY - openH * 0.5);
+
+      // Subtle dramatic dim band & vibrant speedline cinema bar
+      b.drawRect(0, 0, this.viewW, this.viewH, 0.02, 0.03, 0.08, 0.34 * stripAlpha);
+      b.drawRect(0, openY, this.viewW, openH, 0.06, 0.07, 0.14, 0.9 * stripAlpha);
+      // Scrolling arcade speedlines across the cut-in strip
+      for (let li = 0; li < 7; li++) {
+        const ly = openY + 14 + ((li * 26) % Math.max(20, openH - 22));
+        const lw = 76 + (li % 3) * 52;
+        const speed = 640 + (li % 4) * 180;
+        const lx = ((elapsed * speed + li * 97) % (this.viewW + lw)) - lw;
+        b.drawRect(lx, ly, lw, li % 2 === 0 ? 4 : 2, ar, ag, ab, (0.28 + (li % 2) * 0.16) * stripAlpha);
+      }
+      // Crisp top & bottom glowing cinema borders
+      b.drawRect(0, openY, this.viewW, 4, ar, ag, ab, 0.98 * stripAlpha);
+      b.drawRect(0, openY + openH - 4, this.viewW, 4, ar, ag, ab, 0.98 * stripAlpha);
+      b.drawRect(0, openY + 4, this.viewW, 2, 1, 1, 1, 0.55 * stripAlpha);
+      b.drawRect(0, openY + openH - 6, this.viewW, 2, 1, 1, 1, 0.55 * stripAlpha);
+
+      // Per-ultimate bespoke comedy close-up motion!
+      const gifRate = ultId === 'glance' || ultId === 'stare' ? 4.2 : ultId === 'naishu' ? 14 : 9.5;
+      const gifFrameIdx = Math.floor(elapsed * gifRate) % 4;
       const spKey = this.resolveSprite(`${def.spriteKey}_${gifFrameIdx}`, this.resolveSprite(def.spriteKey, 'hero_basic_0'));
 
-      b.drawNineSlice('ui_panel_dark', bx, by, bw, bh, 6, 2, 1, 1, 1, 0.92 * fadeOut);
-      b.drawSprite(spKey, bx + 28, by + 28, 46, 46, 0.5, 0.5, Math.sin(t * 28) * 0.1, 1, 1, 1, fadeOut);
-      b.drawLabel(def.name, bx + 58, by + 18, 15, def.accentHex, 'left', fadeOut, 3, 180);
-      b.drawLabel(def.shout, bx + 58, by + 39, 13, '#FFF9DB', 'left', fadeOut, 3, 180);
+      let picX = 114 + (1 - enterEase) * -130;
+      let picY = centerY + 2;
+      let picW = 166;
+      let picH = 166;
+      let picRot = 0;
+
+      if (ultId === 'laugh') {
+        // 捧腹大笑：夸张上下震动 + 弹性缩放笑抖
+        const shake = Math.sin(elapsed * 34);
+        picY += Math.abs(shake) * -11;
+        const sc = 1.04 + 0.12 * Math.abs(shake);
+        picW = Math.round(166 * sc);
+        picH = Math.round(166 * sc);
+        picRot = shake * 0.13;
+      } else if (ultId === 'boxing') {
+        // 摆架势·奶蛙拳：左右马步冲拳横移
+        const thrust = Math.sin(elapsed * 26);
+        picX += thrust * 18;
+        picRot = thrust * 0.14;
+      } else if (ultId === 'glance') {
+        // 惊鸿一瞥：经典三连阶梯死鱼眼怼脸逼近！
+        const step = elapsed < 0.36 ? 0 : elapsed < 0.72 ? 1 : 2;
+        const zoom = step === 0 ? 0.92 : step === 1 ? 1.18 : 1.42;
+        picW = Math.round(164 * zoom);
+        picH = Math.round(164 * zoom);
+        picX += step * 10;
+        picRot = step === 2 ? -0.05 : 0;
+      } else if (ultId === 'stare') {
+        // 抱胸审视：冰蓝冷压缓慢放大
+        const zoom = 0.94 + p * 0.36;
+        picW = Math.round(166 * zoom);
+        picH = Math.round(166 * zoom);
+      } else if (ultId === 'rare_beam') {
+        // 奶蛋·安迪：彩虹光晕弹跳升空怼脸
+        const hop = Math.abs(Math.sin(elapsed * 16)) * 16;
+        picY -= hop;
+        const sc = 1.02 + 0.1 * Math.sin(elapsed * 18);
+        picW = Math.round(168 * sc);
+        picH = Math.round(168 * sc);
+        picRot = Math.sin(elapsed * 14) * 0.16;
+      } else if (ultId === 'naishi') {
+        // 黄金小堆·奶屎：天降砸下弹性压扁
+        const dropT = Math.min(1, elapsed / 0.22);
+        const dropOff = (1 - dropT) * (1 - dropT) * -110;
+        const squash = dropT >= 1 ? Math.sin((elapsed - 0.22) * 24) * Math.exp(-(elapsed - 0.22) * 3.5) * 0.2 : 0;
+        picY += dropOff;
+        picW = Math.round(164 * (1 + squash));
+        picH = Math.round(164 * (1 - squash));
+      } else if (ultId === 'naishu') {
+        // 奶鼠旋风：高速左右鬼畜摇摆
+        const wig = Math.sin(elapsed * 38);
+        picX += wig * 14;
+        picY += Math.abs(wig) * -8;
+        picRot = wig * 0.22;
+      }
+
+      // Radiant backdrop aura behind the giant animated pixel meme close-up
+      b.setAdditive(true);
+      b.drawSprite('vfx_glow_orb', picX, picY, 210, 210, 0.5, 0.5, 0, ar, ag, ab, 0.72 * stripAlpha);
+      b.drawSprite('vfx_shield_ring', picX, picY, 178, 178, 0.5, 0.5, elapsed * 5.2, ar, ag, ab, 0.55 * stripAlpha);
+      b.setAdditive(false);
+
+      // Giant crisp 4-frame animated pixel meme close-up!
+      b.drawSprite(spKey, picX, picY, picW, picH, 0.5, 0.5, picRot, 1, 1, 1, exitAlpha);
+
+      // Right-side bold arcade callout card (name + Lv + iconic shout)
+      const textX = Math.round(210 + (1 - enterEase) * 140);
+      const ultLv = getUltimateLevel(this.save, ultId);
+      b.drawNineSlice('ui_btn_gold', textX, centerY - 62, 118, 24, 5, 1.5, 1, 1, 1, exitAlpha);
+      b.drawLabel(`表情包大招 Lv.${ultLv}`, textX + 59, centerY - 50, 13, '#181425', 'center', exitAlpha, 2, 112);
+
+      b.drawLabel(def.name, textX, centerY - 14, 24, def.accentHex, 'left', exitAlpha, 4, 224);
+      b.drawRect(textX, centerY + 6, 214, 2, ar, ag, ab, 0.85 * exitAlpha);
+      b.drawLabel(def.shout, textX, centerY + 28, 16, '#FFF9DB', 'left', exitAlpha, 3, 224);
+      b.drawLabel(def.tag, textX, centerY + 54, 13, '#94A3B8', 'left', exitAlpha, 2, 224);
     }
   }
 
