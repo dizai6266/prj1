@@ -2519,7 +2519,54 @@ function buildPixelProjectiles(): RawSprite[] {
   makeOrb('proj_basic', 10, '#FACC15');
   makeOrb('proj_wizard', 12, '#C084FC');
   makeOrb('proj_boss', 14, '#FF0055');
-  makeOrb('vfx_coin', 12, '#FFD43B');
+
+  // v6.0.1 Unmistakable 16-bit Embossed Gold Coin (replaces bullet-like orb vfx_coin!)
+  const makePixelCoin = (name: string, rx: number): RawSprite => {
+    const c = createBlank(name, 14, 14);
+    const cx = 6.5;
+    const cy = 6.5;
+    const ry = 6.1;
+    for (let y = 0; y < 14; y++) {
+      for (let x = 0; x < 14; x++) {
+        const dx = (x - cx) / rx;
+        const dy = (y - cy) / ry;
+        const d2 = dx * dx + dy * dy;
+        if (d2 > 1.0) continue;
+        // 3D beveled gold rim + dark inner groove + crisp ancient-coin raised slot (never looks like a glowing bullet!)
+        if (d2 > 0.72) {
+          const rimCol = y < 6 ? '#FEF08A' : x > 7 ? '#B45309' : '#D97706';
+          setPx(c, x, y, hexToRgba(rimCol));
+        } else if (d2 > 0.54) {
+          setPx(c, x, y, hexToRgba(y < 7 ? '#F59E0B' : '#92400E'));
+        } else {
+          // Center coin face with crisp vertical relief bar & inner shadow
+          const isBar = Math.abs(x - cx) <= (rx > 4.5 ? 1.15 : 0.65) && Math.abs(y - cy) <= 2.9;
+          const isBarShadow = Math.abs(x - (cx + 1)) <= 0.6 && Math.abs(y - (cy + 0.5)) <= 2.9;
+          if (isBar) {
+            setPx(c, x, y, hexToRgba(y <= 5 ? '#FFFBEB' : '#FEF08A'));
+          } else if (isBarShadow && rx > 4.5) {
+            setPx(c, x, y, hexToRgba('#B45309'));
+          } else if (x <= 5 && y <= 5) {
+            setPx(c, x, y, hexToRgba('#FDE047'));
+          } else {
+            setPx(c, x, y, hexToRgba('#FACC15'));
+          }
+        }
+      }
+    }
+    // Crisp top-left specular sparkle
+    if (rx > 4.5) {
+      setPx(c, 4, 3, hexToRgba('#FFFFFF'));
+      setPx(c, 5, 2, hexToRgba('#FFFBEB'));
+    } else {
+      setPx(c, 6, 3, hexToRgba('#FFFFFF'));
+    }
+    const out = apply1pxOutline(c, '#181425');
+    out.name = name;
+    return out;
+  };
+  list.push(makePixelCoin('vfx_coin', 6.1));
+  list.push(makePixelCoin('prop_coin_flip', 3.4));
 
   // v5.1 9 Bespoke Handcrafted Shaped Pixel Projectiles (zero generic orb clones!)
   const pushOutlined = (spr: RawSprite, name: string, outlineHex = '#181425') => {
@@ -3197,6 +3244,397 @@ function buildPropsAndUi(): RawSprite[] {
   const crateOut = apply1pxOutline(crate);
   crateOut.name = 'eq_crate';
   list.push(crateOut);
+
+  // =========================================================================
+  // v6.0.1 COHESIVE 16-BIT PIXEL BATTLEFIELD PROPS & AAA PLASMA LASER ASSETS
+  // Replaces raw flat drawRect obstacles, UI-button road pads & crude beams!
+  // =========================================================================
+  const pushProp = (core: RawSprite, outlineHex = '#181425') => {
+    const out = apply1pxOutline(core, outlineHex);
+    out.name = core.name;
+    list.push(out);
+  };
+
+  // 1) prop_barricade (62x20 core -> 64x22): 16-bit reinforced concrete/iron spiked roadblock with diagonal hazard paint
+  const bar = createBlank('prop_barricade', 62, 20);
+  for (let y = 3; y <= 17; y++) {
+    for (let x = 2; x <= 59; x++) {
+      // Heavy concrete Jersey end-caps on left (2..9) and right (52..59)
+      if (x <= 9 || x >= 52) {
+        const isTop = y <= 5;
+        const isBot = y >= 15;
+        const isEdge = x === 2 || x === 9 || x === 52 || x === 59;
+        const col = isTop ? '#94A3B8' : isBot ? '#334155' : isEdge ? '#475569' : '#64748B';
+        setPx(bar, x, y, hexToRgba(col));
+      } else if (y >= 4 && y <= 15) {
+        // Bolted iron girder beam with weathered diagonal amber/charcoal chevrons
+        if (y === 4 || y === 5) {
+          setPx(bar, x, y, hexToRgba(y === 4 ? '#CBD5E1' : '#64748B'));
+        } else if (y === 14 || y === 15) {
+          setPx(bar, x, y, hexToRgba(y === 14 ? '#334155' : '#1E293B'));
+        } else {
+          const diag = Math.floor((x + y) / 6) % 2 === 0;
+          const highlight = y === 6 || y === 7;
+          const col = diag
+            ? highlight
+              ? '#FEF08A'
+              : y >= 12
+                ? '#D97706'
+                : '#FACC15'
+            : highlight
+              ? '#334155'
+              : '#1E293B';
+          setPx(bar, x, y, hexToRgba(col));
+        }
+      }
+    }
+  }
+  // Front-facing steel triangular bumper spikes along bottom edge + metallic rivets + end-cap hazard lamps
+  for (const sx of [16, 30, 44]) {
+    for (let dy = 0; dy <= 3; dy++) {
+      for (let dx = -(3 - dy); dx <= 3 - dy; dx++) {
+        setPx(bar, sx + dx, 16 + dy, hexToRgba(dx < 0 ? '#E2E8F0' : '#64748B'));
+      }
+    }
+  }
+  for (const rx of [12, 24, 37, 49]) {
+    setPx(bar, rx, 5, hexToRgba('#F8FAFC'));
+    setPx(bar, rx, 14, hexToRgba('#94A3B8'));
+  }
+  for (const lx of [5, 55]) {
+    for (let dy = 0; dy <= 2; dy++) {
+      for (let dx = 0; dx <= 2; dx++) {
+        setPx(bar, lx + dx, 1 + dy, hexToRgba(dy === 0 ? '#FCA5A5' : '#EF4444'));
+      }
+    }
+  }
+  pushProp(bar);
+
+  // 2) prop_saw_blade (30x30 core -> 32x32): 16-bit 8-tooth razor steel circular buzzsaw
+  const saw = createBlank('prop_saw_blade', 30, 30);
+  const scx = 14.5;
+  const scy = 14.5;
+  for (let y = 0; y < 30; y++) {
+    for (let x = 0; x < 30; x++) {
+      const dx = x - scx;
+      const dy = y - scy;
+      const d = Math.hypot(dx, dy);
+      const ang = Math.atan2(dy, dx);
+      // 8 asymmetric hooked buzzsaw teeth
+      const toothPhase = (((ang / (Math.PI * 2)) * 8) % 1 + 1) % 1;
+      const outerR = 10.6 + (toothPhase < 0.72 ? toothPhase * 5.2 : (1 - toothPhase) * 3.0);
+      if (d > outerR) continue;
+      if (d <= 3.1) {
+        setPx(saw, x, y, hexToRgba(d <= 1.6 ? '#FCA5A5' : '#DC2626'));
+      } else if (d <= 5.4) {
+        setPx(saw, x, y, hexToRgba(y < 14 ? '#64748B' : '#334155'));
+      } else if (d <= 9.8) {
+        const ringGroove = Math.abs(d - 7.6) < 0.7;
+        const shade = ringGroove ? '#475569' : dx + dy < 0 ? '#E2E8F0' : '#94A3B8';
+        setPx(saw, x, y, hexToRgba(shade));
+      } else {
+        setPx(saw, x, y, hexToRgba(toothPhase > 0.52 ? '#FFFFFF' : '#CBD5E1'));
+      }
+    }
+  }
+  pushProp(saw);
+
+  // 3) prop_exp_barrel (26x30 core -> 28x32): 16-bit top-down 3/4 rounded cylindrical pressurized hazard drum
+  const expB = createBlank('prop_exp_barrel', 26, 30);
+  for (let y = 2; y <= 27; y++) {
+    for (let x = 3; x <= 22; x++) {
+      // Elliptical top lid (y=2..9) + cylindrical body (y=8..26) + curved bottom (y=24..27)
+      const inTop = ((x - 12.5) / 9.5) ** 2 + ((y - 6.2) / 4.2) ** 2 <= 1;
+      const inBot = ((x - 12.5) / 9.5) ** 2 + ((y - 23.8) / 3.8) ** 2 <= 1;
+      const inMid = y >= 6 && y <= 24 && x >= 3 && x <= 22;
+      if (!inTop && !inBot && !inMid) continue;
+
+      if (inTop && y <= 9) {
+        const rim = ((x - 12.5) / 9.5) ** 2 + ((y - 6.2) / 4.2) ** 2 > 0.68;
+        if (rim) {
+          setPx(expB, x, y, hexToRgba(y < 6 ? '#E2E8F0' : '#64748B'));
+        } else {
+          // Top recessed lid with pressure cap
+          const isCap = Math.hypot(x - 15.5, y - 5.5) <= 2.0;
+          setPx(expB, x, y, hexToRgba(isCap ? '#FACC15' : '#991B1B'));
+        }
+      } else {
+        // Cylindrical body shading across X (bright crimson left, dark maroon right)
+        const isHoop = y === 12 || y === 13 || y === 21 || y === 22;
+        if (isHoop) {
+          const hoopCol = x <= 9 ? '#E2E8F0' : x <= 16 ? '#94A3B8' : '#475569';
+          setPx(expB, x, y, hexToRgba(hoopCol));
+        } else {
+          const bodyCol = x <= 6 ? '#F87171' : x <= 11 ? '#EF4444' : x <= 17 ? '#DC2626' : '#991B1B';
+          setPx(expB, x, y, hexToRgba(bodyCol));
+        }
+      }
+    }
+  }
+  // Crisp yellow-gold flame/hazard diamond decal on belly (y=14..20, x=9..16)
+  for (let y = 14; y <= 20; y++) {
+    for (let x = 9; x <= 16; x++) {
+      const dist = Math.abs(x - 12.5) + Math.abs(y - 17);
+      if (dist <= 3.6) {
+        setPx(expB, x, y, hexToRgba(dist <= 1.6 ? '#FFFBEB' : '#FACC15'));
+      }
+    }
+  }
+  pushProp(expB);
+
+  // 4) prop_boost_pad (36x24 core -> 38x26): 16-bit road-recessed steel floor boost grate with glowing cyan chevrons
+  const bPad = createBlank('prop_boost_pad', 36, 24);
+  for (let y = 1; y <= 22; y++) {
+    for (let x = 1; x <= 34; x++) {
+      // Chamfered corners so it blends into road stone!
+      if ((x <= 2 || x >= 33) && (y <= 2 || y >= 21)) continue;
+      const isFrame = x <= 3 || x >= 32 || y <= 3 || y >= 20;
+      if (isFrame) {
+        const col = y <= 3 ? '#94A3B8' : y >= 20 ? '#334155' : '#475569';
+        setPx(bPad, x, y, hexToRgba(col));
+      } else {
+        // Dark recessed steel grate with subtle side rails & 2 bright upward chevrons
+        const isRail = x === 4 || x === 31;
+        if (isRail) {
+          setPx(bPad, x, y, hexToRgba('#22D3EE'));
+        } else {
+          const cx = Math.abs(x - 17.5);
+          const chev1 = Math.abs(y - (6 + cx * 0.65)) <= 1.5 && cx <= 9;
+          const chev2 = Math.abs(y - (13 + cx * 0.65)) <= 1.5 && cx <= 9;
+          if (chev1 || chev2) {
+            const inner = Math.abs(y - (chev1 ? 6 : 13) - cx * 0.65) <= 0.65;
+            setPx(bPad, x, y, hexToRgba(inner ? '#ECFEFF' : '#06B6D4'));
+          } else {
+            setPx(bPad, x, y, hexToRgba(y % 3 === 0 ? '#0F172A' : '#1E293B'));
+          }
+        }
+      }
+    }
+  }
+  // Corner rivets
+  for (const [rx, ry] of [[3, 3], [32, 3], [3, 20], [32, 20]]) {
+    setPx(bPad, rx, ry, hexToRgba('#E2E8F0'));
+  }
+  pushProp(bPad);
+
+  // 5) prop_turret_pad (34x30 core -> 36x32): 16-bit octagonal mechanical turret deployment dock plate
+  const tPad = createBlank('prop_turret_pad', 34, 30);
+  for (let y = 1; y <= 28; y++) {
+    for (let x = 1; x <= 32; x++) {
+      const corner = Math.abs(x - 16.5) + Math.abs(y - 14.5);
+      if (corner > 24.5) continue;
+      const isOuter = corner > 21.0 || x <= 2 || x >= 31 || y <= 2 || y >= 27;
+      if (isOuter) {
+        const isBrass = (x + y) % 5 < 2;
+        setPx(tPad, x, y, hexToRgba(isBrass ? '#F59E0B' : '#475569'));
+      } else {
+        const d = Math.hypot(x - 16.5, y - 14.5);
+        if (d <= 8.5 && d >= 6.8) {
+          setPx(tPad, x, y, hexToRgba('#38BDF8'));
+        } else if (d < 6.8) {
+          // Twin mini-gun turret silhouette icon recessed in dock center
+          const isBarrel = (Math.abs(x - 14) <= 1 || Math.abs(x - 19) <= 1) && y >= 8 && y <= 14;
+          const isBase = d <= 4.2 && y >= 13;
+          setPx(tPad, x, y, hexToRgba(isBarrel ? '#FDE047' : isBase ? '#F59E0B' : '#0F172A'));
+        } else {
+          setPx(tPad, x, y, hexToRgba((x + y) % 2 === 0 ? '#1E293B' : '#334155'));
+        }
+      }
+    }
+  }
+  pushProp(tPad);
+
+  // 6) prop_standee_turret (30x34 core -> 32x36): 16-bit automated twin-barrel tripod mini-turret
+  const stTur = createBlank('prop_standee_turret', 30, 34);
+  // Tripod legs
+  for (let i = 0; i <= 7; i++) {
+    setPx(stTur, 8 - Math.floor(i * 0.6), 24 + i, hexToRgba('#475569'));
+    setPx(stTur, 9 - Math.floor(i * 0.6), 24 + i, hexToRgba('#94A3B8'));
+    setPx(stTur, 21 + Math.floor(i * 0.6), 24 + i, hexToRgba('#475569'));
+    setPx(stTur, 20 + Math.floor(i * 0.6), 24 + i, hexToRgba('#94A3B8'));
+  }
+  // Twin vertical gun barrels (top)
+  for (let y = 2; y <= 14; y++) {
+    for (const bx of [10, 17]) {
+      setPx(stTur, bx, y, hexToRgba(y <= 4 ? '#38BDF8' : '#E2E8F0'));
+      setPx(stTur, bx + 1, y, hexToRgba(y <= 4 ? '#E0F2FE' : '#94A3B8'));
+      setPx(stTur, bx + 2, y, hexToRgba('#475569'));
+    }
+  }
+  // Armored octagonal turret body with golden frog-crest shield plate
+  for (let y = 12; y <= 26; y++) {
+    for (let x = 6; x <= 23; x++) {
+      if ((x <= 7 || x >= 22) && (y <= 13 || y >= 25)) continue;
+      const isTrim = x === 6 || x === 23 || y === 12 || y === 26;
+      const isCore = x >= 11 && x <= 18 && y >= 15 && y <= 22;
+      if (isTrim) {
+        setPx(stTur, x, y, hexToRgba('#334155'));
+      } else if (isCore) {
+        const isEye = (x === 13 || x === 16) && y === 18;
+        setPx(stTur, x, y, hexToRgba(isEye ? '#181425' : y <= 17 ? '#FEF08A' : '#FACC15'));
+      } else {
+        setPx(stTur, x, y, hexToRgba(x < 14 ? '#64748B' : '#475569'));
+      }
+    }
+  }
+  // Glowing cyan side capacitor coils
+  for (let y = 15; y <= 23; y += 2) {
+    setPx(stTur, 7, y, hexToRgba('#22D3EE'));
+    setPx(stTur, 22, y, hexToRgba('#22D3EE'));
+  }
+  pushProp(stTur);
+
+  // 7-9) Enemy Siege Bunkers (42x42 core -> 44x44): prop_tower_mg, prop_tower_flame, prop_tower_laser
+  const makeSiegeTower = (name: string, kind: 'mg' | 'flame' | 'laser') => {
+    const sp = createBlank(name, 42, 42);
+    const cx = 20.5;
+    const cy = 19.5;
+    const accentHi = kind === 'laser' ? '#67E8F9' : kind === 'flame' ? '#FDBA74' : '#FCA5A5';
+    const accentMid = kind === 'laser' ? '#06B6D4' : kind === 'flame' ? '#F97316' : '#EF4444';
+    const accentDk = kind === 'laser' ? '#155E75' : kind === 'flame' ? '#9A3412' : '#991B1B';
+
+    // Octagonal reinforced bunker base with sloped riveted steel armor
+    for (let y = 3; y <= 35; y++) {
+      for (let x = 4; x <= 37; x++) {
+        const manh = Math.abs(x - cx) + Math.abs(y - cy);
+        if (manh > 25.5) continue;
+        const isOuterLip = manh > 22.0 || x <= 5 || x >= 36 || y <= 4 || y >= 34;
+        const isInnerDeck = manh <= 16.5 && x >= 9 && x <= 32 && y >= 8 && y <= 30;
+        if (isOuterLip) {
+          setPx(sp, x, y, hexToRgba(y < 14 ? '#64748B' : '#334155'));
+        } else if (isInnerDeck) {
+          const plate = (x === 9 || x === 32 || y === 8 || y === 30) ? '#1E293B' : y < 18 ? '#475569' : '#334155';
+          setPx(sp, x, y, hexToRgba(plate));
+        } else {
+          // Sloped armor bevel
+          const bevel = y < 13 ? '#94A3B8' : x < 14 ? '#64748B' : '#475569';
+          setPx(sp, x, y, hexToRgba(bevel));
+        }
+      }
+    }
+    // Corner rivets & hazard stripes on bunker shoulders
+    for (const [rx, ry] of [[8, 9], [33, 9], [8, 29], [33, 29]]) {
+      setPx(sp, rx, ry, hexToRgba('#E2E8F0'));
+    }
+    for (let x = 11; x <= 30; x++) {
+      setPx(sp, x, 9, hexToRgba((x >> 1) % 2 === 0 ? accentMid : '#1E293B'));
+    }
+
+    // Side modules for Flame (pressurized orange tanks) & Laser (cyan energy pylons)
+    if (kind === 'flame') {
+      for (const tx of [6, 32]) {
+        for (let y = 13; y <= 26; y++) {
+          for (let dx = 0; dx <= 3; dx++) {
+            setPx(sp, tx + dx, y, hexToRgba(dx === 0 ? '#FED7AA' : dx <= 2 ? '#EA580C' : '#9A3412'));
+          }
+        }
+      }
+    } else if (kind === 'laser') {
+      for (const [px, py] of [[7, 13], [32, 13], [7, 24], [32, 24]]) {
+        for (let dy = 0; dy <= 3; dy++) {
+          for (let dx = 0; dx <= 2; dx++) {
+            setPx(sp, px + dx, py + dy, hexToRgba(dy <= 1 ? '#ECFEFF' : '#06B6D4'));
+          }
+        }
+      }
+    }
+
+    // Central armored turret dome
+    for (let y = 11; y <= 27; y++) {
+      for (let x = 12; x <= 29; x++) {
+        const d = Math.hypot(x - cx, y - cy);
+        if (d > 8.6) continue;
+        if (d > 6.4) {
+          setPx(sp, x, y, hexToRgba(y < cy ? '#CBD5E1' : '#334155'));
+        } else if (d > 3.6) {
+          setPx(sp, x, y, hexToRgba(y < cy ? accentMid : accentDk));
+        } else {
+          setPx(sp, x, y, hexToRgba(d <= 1.8 ? '#FFFFFF' : accentHi));
+        }
+      }
+    }
+
+    // Forward-facing weapon barrels pointing down toward player squad!
+    if (kind === 'mg') {
+      for (let y = 25; y <= 40; y++) {
+        for (const bx of [15, 24]) {
+          setPx(sp, bx, y, hexToRgba(y >= 38 ? '#FCA5A5' : '#CBD5E1'));
+          setPx(sp, bx + 1, y, hexToRgba('#64748B'));
+          setPx(sp, bx + 2, y, hexToRgba('#1E293B'));
+        }
+      }
+    } else if (kind === 'flame') {
+      for (let y = 25; y <= 39; y++) {
+        for (let x = 17; x <= 24; x++) {
+          const isNozzle = y >= 36;
+          setPx(sp, x, y, hexToRgba(isNozzle ? (x >= 19 && x <= 22 ? '#FEF08A' : '#F97316') : x <= 19 ? '#FBBF24' : '#B45309'));
+        }
+      }
+    } else {
+      // Twin focusing prism prongs with glowing cyan laser core between them
+      for (let y = 25; y <= 40; y++) {
+        setPx(sp, 16, y, hexToRgba('#CBD5E1'));
+        setPx(sp, 17, y, hexToRgba('#475569'));
+        setPx(sp, 24, y, hexToRgba('#CBD5E1'));
+        setPx(sp, 25, y, hexToRgba('#475569'));
+        if (y <= 37) {
+          for (let x = 18; x <= 23; x++) {
+            setPx(sp, x, y, hexToRgba(x >= 20 && x <= 21 ? '#FFFFFF' : '#22D3EE'));
+          }
+        }
+      }
+    }
+    pushProp(sp);
+  };
+  makeSiegeTower('prop_tower_mg', 'mg');
+  makeSiegeTower('prop_tower_flame', 'flame');
+  makeSiegeTower('prop_tower_laser', 'laser');
+
+  // 10) vfx_laser_emitter (34x22 core -> 36x24): 16-bit orbital plasma cannon nozzle mounted at screen edge!
+  const lEmit = createBlank('vfx_laser_emitter', 34, 22);
+  for (let y = 1; y <= 20; y++) {
+    for (let x = 2; x <= 31; x++) {
+      // Tapered armored emitter housing pointing downward
+      const halfW = y <= 10 ? 15 : Math.max(7, 15 - (y - 10) * 0.75);
+      if (Math.abs(x - 16.5) > halfW) continue;
+      if (y >= 17 && Math.abs(x - 16.5) <= 6.5) {
+        // Glowing plasma firing aperture
+        setPx(lEmit, x, y, hexToRgba(Math.abs(x - 16.5) <= 3.0 ? '#FFFFFF' : '#FB7185'));
+      } else if (y <= 3 || Math.abs(x - 16.5) >= halfW - 2) {
+        setPx(lEmit, x, y, hexToRgba(x < 16 ? '#94A3B8' : '#334155'));
+      } else if (Math.abs(x - 16.5) <= 2.5 && y >= 5 && y <= 16) {
+        // Glowing central energy conduit
+        setPx(lEmit, x, y, hexToRgba(y % 3 === 0 ? '#FEF08A' : '#F43F5E'));
+      } else {
+        setPx(lEmit, x, y, hexToRgba(y % 4 === 0 ? '#1E293B' : '#475569'));
+      }
+    }
+  }
+  pushProp(lEmit);
+
+  // 11) vfx_laser_beam (32x64 additive seamless plasma beam texture with wavy energy sheath & hot core!)
+  const lBeam = createBlank('vfx_laser_beam', 32, 64);
+  for (let y = 0; y < 64; y++) {
+    const wave = Math.sin((y / 64) * Math.PI * 4) * 1.4;
+    const ripple = Math.sin((y / 64) * Math.PI * 8 + 1.2) * 0.9;
+    for (let x = 0; x < 32; x++) {
+      const dist = Math.abs(x - 15.5 + wave * 0.35);
+      const coreDist = Math.abs(x - 15.5 + ripple * 0.45);
+      if (coreDist <= 3.2) {
+        setPx(lBeam, x, y, [255, 255, 245, 255]);
+      } else if (coreDist <= 5.4) {
+        setPx(lBeam, x, y, [255, 210, 140, 242]);
+      } else if (dist <= 9.2 + ripple * 0.7) {
+        const edgeFade = Math.max(0, 1 - (dist - 5.0) / 5.2);
+        const knot = Math.abs(Math.sin((y / 64) * Math.PI * 6 + x * 0.5)) > 0.72 ? 35 : 0;
+        setPx(lBeam, x, y, [255, Math.min(255, 72 + knot), Math.min(255, 118 + knot), Math.round(215 * edgeFade)]);
+      } else if (dist <= 14.5) {
+        const outerFade = Math.max(0, 1 - (dist - 9.0) / 6.0);
+        setPx(lBeam, x, y, [240, 32, 96, Math.round(110 * outerFade * outerFade)]);
+      }
+    }
+  }
+  list.push(lBeam);
 
   // =========================================================================
   // 11 BESPOKE 26x26 PIXEL ICONS (24x24 core + 1px #181425 outline)

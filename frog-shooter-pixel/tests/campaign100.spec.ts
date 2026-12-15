@@ -235,7 +235,7 @@ describe('v4.0 100-Stage Campaign, Anti-Inflation Math, 20-Boss Variety & Max-Ga
       frames: Record<string, { w: number; h: number }>;
     };
     const pngBytes = fs.statSync(atlasPngPath).size;
-    expect(pngBytes).toBeLessThan(360 * 1024);
+    expect(pngBytes).toBeLessThan(400 * 1024);
 
     expect(manifest.frames['gate_max']).toBeDefined();
     for (const hid of Object.keys(ConfigRegistry.bundle.heroes)) {
@@ -1801,5 +1801,27 @@ describe('v4.0 100-Stage Campaign, Anti-Inflation Math, 20-Boss Variety & Max-Ga
     expect(sawFirstBoss).toBe(true);
     expect(sawSecondBoss).toBe(true);
     expect(w.isVictory).toBe(true);
+
+    // 7. Cohesive 16-bit pixel props & AAA plasma laser assets exist in combat_atlas.json!
+    const atlasManifest = JSON.parse(
+      fs.readFileSync(path.resolve(process.cwd(), 'public/assets/combat_atlas.json'), 'utf-8')
+    ) as { frames: Record<string, { w: number; h: number }> };
+    for (const k of [
+      'vfx_coin',
+      'prop_coin_flip',
+      'prop_barricade',
+      'prop_saw_blade',
+      'prop_exp_barrel',
+      'prop_boost_pad',
+      'prop_turret_pad',
+      'prop_standee_turret',
+      'prop_tower_mg',
+      'prop_tower_flame',
+      'prop_tower_laser',
+      'vfx_laser_emitter',
+      'vfx_laser_beam'
+    ]) {
+      expect(atlasManifest.frames[k], `Missing 16-bit prop/laser sprite ${k}`).toBeDefined();
+    }
   });
 });

@@ -55,8 +55,7 @@ import {
   PLAYFIELD_W,
   ROAD_CENTER,
   ROAD_LEFT,
-  ROAD_RIGHT,
-  ROAD_WIDTH
+  ROAD_RIGHT
 } from '../core/combat/CombatWorld';
 import { COMBO_EVO_DEFS, getComboPartnerHint, ROGUE_SKILL_DEFS, ROGUE_SKILL_ORDER, RogueSkillId } from '../core/combat/RogueSkills';
 import {
@@ -3927,108 +3926,122 @@ export class GameApp {
       }
     }
 
-    // 2b. Pos 6/7 Fun Obstacle Course Entities (Steel Barricades, Sweeping Saw Blades, Coin Ribbons, Boost Pads!)
+    // 2b. Cohesive 16-Bit Pixel Battlefield Props (Barricades, Saw Blades, Flipping Coins, Floor Pads, Barrels, Siege Bunkers!)
     for (const ob of w.obstacles) {
       if (!ob.active) continue;
       const ox = ob.x + shakeX;
       const oyPos = ob.y + oy;
       if (ob.kind === 'barricade') {
         const bw = ob.w;
-        const bh = ob.h;
-        const bx0 = ox - bw * 0.5;
-        const by0 = oyPos - bh * 0.5;
-        // Dark-steel body + yellow-black hazard stripes + flashing crimson corner beacons
-        b.drawRect(bx0 - 2, by0 + 4, bw + 4, bh + 4, 0.04, 0.05, 0.09, 0.62);
-        b.drawRect(bx0, by0, bw, bh, 0.14, 0.16, 0.22, 0.98);
-        const stripeCount = Math.max(4, Math.floor(bw / 22));
-        const stripeW = bw / stripeCount;
-        for (let si = 0; si < stripeCount; si++) {
-          if (si % 2 === 0) {
-            b.drawRect(bx0 + si * stripeW + 2, by0 + 4, stripeW - 4, bh - 8, 0.98, 0.78, 0.12, 0.95);
-          }
-        }
-        b.drawRect(bx0, by0, bw, 3, 0.65, 0.72, 0.82, 0.95);
-        b.drawRect(bx0, by0 + bh - 3, bw, 3, 0.35, 0.4, 0.5, 0.95);
-        const beacon = 0.55 + 0.45 * Math.sin(this.animTime * 14 + ob.id);
-        this.pushPropGlow('vfx_glow_orb', bx0 + 8, oyPos, 18, 18, 0, 1.0, 0.22, 0.22, 0.85 * beacon);
-        this.pushPropGlow('vfx_glow_orb', bx0 + bw - 8, oyPos, 18, 18, 0, 1.0, 0.22, 0.22, 0.85 * beacon);
-        b.drawLabel('绕行', ox, oyPos, 13, '#FFF9DB');
-        // Clear safe-corridor indicator on the open side!
+        const bh = Math.max(36, Math.round(ob.h * 1.48));
+        b.drawSprite('shadow_oval', ox, oyPos + bh * 0.36, bw + 10, 14, 0.5, 0.5, 0, 1, 1, 1, 0.56);
+        b.drawSprite(this.resolveSprite('prop_barricade', 'ui_panel_dark'), ox, oyPos, bw, bh);
+        const beacon = 0.45 + 0.55 * Math.sin(this.animTime * 14 + ob.id);
+        this.pushPropGlow('vfx_glow_orb', ox - bw * 0.41, oyPos - bh * 0.34, 15, 15, 0, 1.0, 0.22, 0.22, 0.8 * beacon);
+        this.pushPropGlow('vfx_glow_orb', ox + bw * 0.41, oyPos - bh * 0.34, 15, 15, 0, 1.0, 0.22, 0.22, 0.8 * beacon);
         if (ob.safeLane === 0 || ob.safeLane === 1) {
           const safeX = ob.safeLane === 0 ? ROAD_LEFT + 72 : ROAD_RIGHT - 72;
-          const safePulse = 0.55 + 0.35 * Math.sin(this.animTime * 10);
+          const safePulse = 0.52 + 0.36 * Math.sin(this.animTime * 10);
           b.drawLabel('安全道', safeX + shakeX, oyPos, 13, '#4ADE80', 'center', safePulse);
         }
       } else if (ob.kind === 'saw_blade') {
-        const d = ob.radius * 2.25;
-        b.drawSprite('vfx_fire_ring', ox, oyPos, d, d, 0.5, 0.5, ob.rot, 1.0, 0.28, 0.24, 0.96);
-        b.drawSprite('vfx_shield_ring', ox, oyPos, d * 0.68, d * 0.68, 0.5, 0.5, -ob.rot * 1.4, 0.92, 0.95, 1.0, 0.95);
-        this.pushPropGlow('vfx_glow_orb', ox, oyPos, d * 0.72, d * 0.72, 0, 1.0, 0.35, 0.18, 0.68);
-        this.pushPropGlow('vfx_sparkle_4pt', ox, oyPos, 24, 24, ob.rot * 1.6, 1.0, 0.92, 0.45, 0.92);
+        const d = ob.radius * 2.45;
+        b.drawSprite('shadow_oval', ox, oyPos + ob.radius * 0.65, d * 0.9, 12, 0.5, 0.5, 0, 1, 1, 1, 0.52);
+        b.drawSprite(this.resolveSprite('prop_saw_blade', 'vfx_fire_ring'), ox, oyPos, d, d, 0.5, 0.5, ob.rot);
+        this.pushPropGlow('vfx_sparkle_4pt', ox, oyPos, 18, 18, -ob.rot * 1.5, 1.0, 0.35, 0.28, 0.72);
       } else if (ob.kind === 'coin_orb') {
-        const bob = Math.sin(this.animTime * 8 + ob.id) * 3;
-        this.pushPropGlow('vfx_glow_orb', ox, oyPos + bob, 28, 28, 0, 1.0, 0.85, 0.2, 0.48);
-        b.drawSprite('vfx_coin', ox, oyPos + bob, 22, 22);
+        // Crisp flipping 16-bit embossed coin + floor shadow, ZERO bullet-like yellow glow orb!
+        const bob = Math.sin(this.animTime * 7 + ob.id) * 2.5;
+        const flipPhase = Math.floor(this.animTime * 6 + ob.id) % 4;
+        const coinSp = flipPhase === 1 || flipPhase === 3 ? this.resolveSprite('prop_coin_flip', 'vfx_coin') : 'vfx_coin';
+        b.drawSprite('shadow_oval', ox, oyPos + 12, 18, 6, 0.5, 0.5, 0, 1, 1, 1, 0.48);
+        b.drawSprite(coinSp, ox, oyPos + bob, 24, 24);
+        if (flipPhase === 0) {
+          this.pushPropGlow('vfx_sparkle_4pt', ox - 5, oyPos + bob - 6, 11, 11, 0, 1.0, 0.98, 0.8, 0.78);
+        }
       } else if (ob.kind === 'boost_pad') {
-        const pulse = 0.85 + 0.15 * Math.sin(this.animTime * 12);
-        b.drawNineSlice('ui_panel_cyan', ox - ob.w * 0.5, oyPos - ob.h * 0.5, ob.w, ob.h, 6, 1.5, 1, 1, 1, 0.92);
-        this.pushPropGlow('vfx_glow_orb', ox, oyPos, ob.w * 1.2 * pulse, ob.h * 1.2 * pulse, 0, 0.2, 0.95, 1.0, 0.52);
-        b.drawLabel('加速', ox, oyPos, 13, '#FDE047');
+        // Road-recessed 16-bit steel accelerator grate (blends into asphalt, zero floating UI panel!)
+        const pulse = 0.85 + 0.15 * Math.sin(this.animTime * 11 + ob.id);
+        b.drawSprite(this.resolveSprite('prop_boost_pad', 'ui_panel_cyan'), ox, oyPos, ob.w + 8, ob.h + 2);
+        this.pushPropGlow('vfx_glow_orb', ox, oyPos, ob.w * 0.95 * pulse, ob.h * 0.9 * pulse, 0, 0.18, 0.92, 1.0, 0.34);
       } else if (ob.kind === 'turret_pad') {
-        const pulse = 0.88 + 0.14 * Math.sin(this.animTime * 10 + ob.id);
-        b.drawNineSlice('ui_btn_gold', ox - ob.w * 0.5, oyPos - ob.h * 0.5, ob.w, ob.h, 6, 1.5, 1, 1, 1, 0.95);
-        this.pushPropGlow('vfx_glow_orb', ox, oyPos, ob.w * 1.35 * pulse, ob.h * 1.35 * pulse, 0, 1.0, 0.86, 0.22, 0.56);
-        b.drawSprite('hero_dj_0', ox, oyPos - 8, 22, 22);
-        b.drawLabel('立牌炮', ox, oyPos + 10, 13, '#181425');
+        // Road-recessed 16-bit octagonal mechanical turret deployment dock!
+        const pulse = 0.88 + 0.12 * Math.sin(this.animTime * 9 + ob.id);
+        b.drawSprite(this.resolveSprite('prop_turret_pad', 'ui_btn_gold'), ox, oyPos, 54, 48);
+        b.drawSprite('vfx_shield_ring', ox, oyPos, 46 * pulse, 46 * pulse, 0.5, 0.5, this.animTime * 2.4, 0.25, 0.88, 1.0, 0.42);
+        b.drawLabel('立牌炮', ox, oyPos + 30, 13, '#FDE047');
       } else if (ob.kind === 'explosive_barrel') {
-        const pulse = 0.9 + 0.12 * Math.sin(this.animTime * 14 + ob.id);
+        // 3/4 cylindrical 16-bit pressurized hazard drum (rounded silhouette, never a flat square!)
+        const pulse = 0.92 + 0.08 * Math.sin(this.animTime * 12 + ob.id);
         const flash = ob.hitFlash > 0 ? 1 : 0;
-        const bx0 = ox - 16;
-        const by0 = oyPos - 19;
-        b.drawSprite('shadow_oval', ox, oyPos + 19, 32, 10, 0.5, 0.5, 0, 1, 1, 1, 0.55);
-        b.drawRect(bx0, by0, 32, 38, flash ? 1.0 : 0.78, flash ? 0.92 : 0.16, flash ? 0.65 : 0.14, 0.98);
-        b.drawRect(bx0 + 2, by0 + 2, 28, 5, 0.98, 0.82, 0.22, 0.96);
-        b.drawRect(bx0 + 2, by0 + 31, 28, 5, 0.98, 0.82, 0.22, 0.96);
-        b.drawRect(bx0 + 3, by0 + 14, 26, 10, 0.16, 0.08, 0.08, 0.92);
-        this.pushPropGlow('vfx_glow_orb', ox, oyPos, 46 * pulse, 46 * pulse, 0, 1.0, 0.42, 0.14, 0.54);
-        b.drawLabel('爆桶', ox, oyPos, 13, '#FDE047');
+        b.drawSprite('shadow_oval', ox, oyPos + 19, 34, 11, 0.5, 0.5, 0, 1, 1, 1, 0.55);
+        b.drawSprite(
+          this.resolveSprite('prop_exp_barrel', 'eq_crate'),
+          ox,
+          oyPos,
+          40 * pulse,
+          46 * pulse,
+          0.5,
+          0.5,
+          0,
+          flash ? 1.35 : 1,
+          flash ? 1.2 : 1,
+          flash ? 0.9 : 1,
+          1
+        );
+        this.pushPropGlow('vfx_glow_orb', ox, oyPos - 2, 34 * pulse, 34 * pulse, 0, 1.0, 0.45, 0.12, 0.36);
       } else if (ob.kind === 'enemy_tower') {
+        // Hand-pixeled 16-bit armored military pillbox bunker (mg / flame / laser)!
         const flash = ob.hitFlash > 0 ? 1 : 0;
         const isLaser = ob.towerKind === 'laser';
         const isFlame = ob.towerKind === 'flame';
         const cR = isLaser ? 0.2 : isFlame ? 1.0 : 0.96;
         const cG = isLaser ? 0.92 : isFlame ? 0.52 : 0.28;
         const cB = isLaser ? 1.0 : isFlame ? 0.14 : 0.34;
-        const bw = 54;
-        const bh = 54;
-        b.drawSprite('shadow_oval', ox, oyPos + 24, 60, 18, 0.5, 0.5, 0, 1, 1, 1, 0.62);
-        // Heavy riveted bunker base
-        b.drawRect(ox - bw * 0.5, oyPos - bh * 0.5, bw, bh, flash ? 0.95 : 0.16, flash ? 0.92 : 0.19, flash ? 0.88 : 0.26, 0.98);
-        b.drawRect(ox - bw * 0.5 + 4, oyPos - bh * 0.5 + 4, bw - 8, bh - 8, flash ? 1.0 : 0.26, flash ? 0.95 : 0.3, flash ? 0.8 : 0.4, 0.98);
-        // Core turret dome & barrel
-        b.drawRect(ox - 12, oyPos - 12, 24, 24, cR, cG, cB, 0.96);
-        b.drawRect(ox - 5, oyPos + 4, 10, 22, 0.12, 0.14, 0.2, 0.98);
-        const chargePulse = ob.fireTimer < 0.65 ? 1.0 : 0.55;
-        this.pushPropGlow('vfx_glow_orb', ox, oyPos, 66 * chargePulse, 66 * chargePulse, 0, cR, cG, cB, 0.55 * chargePulse);
-        // Crisp Tower HP bar
+        const towerSp = this.resolveSprite(
+          isLaser ? 'prop_tower_laser' : isFlame ? 'prop_tower_flame' : 'prop_tower_mg',
+          'eq_crate'
+        );
+        const recoil = ob.fireTimer > (isLaser ? 2.95 : 2.35) ? -3 : 0;
+        b.drawSprite('shadow_oval', ox, oyPos + 24, 64, 18, 0.5, 0.5, 0, 1, 1, 1, 0.6);
+        b.drawSprite(
+          towerSp,
+          ox,
+          oyPos + recoil,
+          64,
+          64,
+          0.5,
+          0.5,
+          0,
+          flash ? 1.35 : 1,
+          flash ? 1.25 : 1,
+          flash ? 1.15 : 1,
+          1
+        );
+        const charging = ob.fireTimer < 0.72;
+        if (charging) {
+          const chPulse = 0.7 + 0.3 * Math.sin(this.animTime * 28);
+          this.pushPropGlow('vfx_glow_orb', ox, oyPos + 4, 48 * chPulse, 48 * chPulse, 0, cR, cG, cB, 0.62 * chPulse);
+        }
+        // Compact crisp Tower HP bar
         const hpRatio = Math.max(0, Math.min(1, ob.hp / Math.max(1, ob.maxHp)));
-        b.drawRect(ox - 28, oyPos - 36, 56, 7, 0.05, 0.06, 0.1, 0.94);
-        b.drawRect(ox - 27, oyPos - 35, Math.round(54 * hpRatio), 5, cR, cG, cB, 0.98);
-        b.drawLabel(isLaser ? '激光堡' : isFlame ? '喷火堡' : '机枪堡', ox, oyPos - 44, 13, '#FFF9DB');
+        b.drawRect(ox - 28, oyPos - 38, 56, 7, 0.06, 0.07, 0.12, 0.92);
+        b.drawRect(ox - 27, oyPos - 37, Math.round(54 * hpRatio), 5, cR, cG, cB, 0.98);
+        b.drawLabel(isLaser ? '激光堡' : isFlame ? '喷火堡' : '机枪堡', ox, oyPos - 46, 13, '#FFF9DB');
       }
     }
 
-    // 2b-ii. Deployed Dual Shoulder 「流动立牌机关炮」 while standeeTurretTimer > 0!
+    // 2b-ii. Deployed Dual Shoulder 16-Bit Tripod Mini-Turrets while standeeTurretTimer > 0!
     if (w.standeeTurretTimer > 0) {
       const turretY = Math.max(430, Math.min(640, w.squadY - 12)) + oy;
       const mounts = [ROAD_LEFT + 22 + shakeX, ROAD_RIGHT - 22 + shakeX];
-      const kick = Math.sin(this.animTime * 28) * 2.5;
+      const kick = Math.sin(this.animTime * 28) * 2.2;
+      const turSp = this.resolveSprite('prop_standee_turret', 'hero_dj_0');
       for (let mi = 0; mi < mounts.length; mi++) {
         const mx = mounts[mi];
-        b.drawSprite('shadow_oval', mx, turretY + 18, 34, 10, 0.5, 0.5, 0, 1, 1, 1, 0.6);
-        b.drawNineSlice('ui_panel_cyan', mx - 17, turretY - 20 + kick * 0.5, 34, 38, 5, 1.5, 1, 1, 1, 0.96);
-        b.drawSprite('hero_dj_0', mx, turretY - 4 + kick * 0.5, 28, 28);
-        this.pushPropGlow('vfx_glow_orb', mx, turretY - 18, 28, 28, 0, 0.25, 0.95, 1.0, 0.72);
+        b.drawSprite('shadow_oval', mx, turretY + 20, 34, 10, 0.5, 0.5, 0, 1, 1, 1, 0.58);
+        b.drawSprite(turSp, mx, turretY + kick * 0.5, 44, 48);
+        this.pushPropGlow('vfx_sparkle_4pt', mx, turretY - 22 + kick * 0.5, 18, 18, this.animTime * 14, 0.35, 0.95, 1.0, 0.82);
       }
     }
 
@@ -4695,27 +4708,58 @@ export class GameApp {
       }
     }
 
-    // Full-Screen Telegraphed Enemy Arena Hazards (Crimson Laser Columns / Cross Beams / Targeted Meteor Rings!)
+    // Full-Screen AAA 16-Bit Plasma Lasers (Armored Screen-Edge Emitter, Tightening Lock-On Rails & Multi-Layer Rippling Beam!)
+    const emitterSp = this.resolveSprite('vfx_laser_emitter', 'ui_panel_dark');
+    const beamSp = this.resolveSprite('vfx_laser_beam', 'vfx_glow_orb');
     for (const eh of w.enemyHazards) {
       if (!eh.active) continue;
       if (eh.telegraphTimer > 0) {
-        const prog = 1 - eh.telegraphTimer / Math.max(0.05, eh.maxTelegraph);
-        const pulse = 0.5 + Math.sin(this.animTime * 34) * 0.35;
+        const prog = Math.max(0, Math.min(1, 1 - eh.telegraphTimer / Math.max(0.05, eh.maxTelegraph)));
+        const pulse = 0.6 + Math.sin(this.animTime * 36) * 0.35;
+        const slideIn = Math.min(1, prog * 3.2);
         if (eh.kind === 'laser_col') {
           const lx = eh.x + shakeX;
-          b.drawRect(lx - eh.width * 0.5, 0, eh.width, this.viewH, 0.96, 0.12, 0.22, 0.16 + prog * 0.22);
+          const emitY = this.topHudY + 56 * slideIn - 18;
+          const halfW = eh.width * 0.5;
+          const lockHalfW = halfW * (1 - prog * 0.72);
+          // Subtle danger corridor wash (soft, never a crude opaque red block!)
+          b.drawRect(lx - halfW, emitY, eh.width, this.viewH - emitY, 0.88, 0.08, 0.22, 0.08 + prog * 0.14);
+          // Converging twin lock-on targeting rails + scrolling dashed caution ticks
           b.setAdditive(true);
-          b.drawLine(lx - eh.width * 0.5, 0, lx - eh.width * 0.5, this.viewH, 2, 1.0, 0.32, 0.38, 0.72 * pulse);
-          b.drawLine(lx + eh.width * 0.5, 0, lx + eh.width * 0.5, this.viewH, 2, 1.0, 0.32, 0.38, 0.72 * pulse);
-          b.drawLine(lx, 0, lx, this.viewH, 3 + prog * 4, 1.0, 0.85, 0.35, 0.65 * pulse);
+          b.drawLine(lx - halfW, emitY, lx - halfW, this.viewH, 1.5, 1.0, 0.28, 0.42, 0.52);
+          b.drawLine(lx + halfW, emitY, lx + halfW, this.viewH, 1.5, 1.0, 0.28, 0.42, 0.52);
+          b.drawLine(lx - lockHalfW, emitY + 12, lx - lockHalfW, this.viewH, 2.2, 1.0, 0.82, 0.32, 0.78 * pulse);
+          b.drawLine(lx + lockHalfW, emitY + 12, lx + lockHalfW, this.viewH, 2.2, 1.0, 0.82, 0.32, 0.78 * pulse);
+          const dashOff = (this.animTime * 220) % 44;
+          for (let dy = emitY + 24 + dashOff; dy < this.viewH; dy += 44) {
+            b.drawLine(lx, dy, lx, dy + 16, 2 + prog * 2, 1.0, 0.92, 0.55, 0.55 * pulse);
+          }
+          // Spinning muzzle charge orb at the armored emitter aperture
+          const chargeR = 16 + prog * 32;
+          b.drawSprite('vfx_shield_ring', lx, emitY + 14, chargeR, chargeR, 0.5, 0.5, this.animTime * 10, 1.0, 0.32, 0.48, 0.85);
+          b.drawSprite('vfx_glow_orb', lx, emitY + 14, chargeR * 1.25, chargeR * 1.25, 0.5, 0.5, 0, 1.0, 0.85, 0.38, 0.55 + prog * 0.4);
           b.setAdditive(false);
-          b.drawLabel('!', lx, Math.max(120, this.topHudY + 128), 20, '#FDE047');
+          // Armored 16-bit orbital plasma emitter mounted cleanly at top edge!
+          b.drawSprite(emitterSp, lx, emitY, Math.max(48, eh.width * 0.9), 34);
+          b.drawLabel('!', lx, emitY + 34, 18, '#FDE047');
         } else if (eh.kind === 'laser_row') {
           const ly = eh.y + oy + shakeY;
-          b.drawRect(ROAD_LEFT, ly - eh.width * 0.5, ROAD_WIDTH, eh.width, 0.96, 0.12, 0.22, 0.16 + prog * 0.22);
+          const halfW = eh.width * 0.5;
+          const lockHalfW = halfW * (1 - prog * 0.72);
+          const emitX0 = 18 * slideIn - 4;
+          const emitX1 = this.viewW - 18 * slideIn + 4;
+          b.drawRect(emitX0, ly - halfW, emitX1 - emitX0, eh.width, 0.88, 0.08, 0.22, 0.08 + prog * 0.14);
           b.setAdditive(true);
-          b.drawLine(ROAD_LEFT, ly, ROAD_RIGHT, ly, 3 + prog * 4, 1.0, 0.85, 0.35, 0.68 * pulse);
+          b.drawLine(emitX0, ly - halfW, emitX1, ly - halfW, 1.5, 1.0, 0.28, 0.42, 0.52);
+          b.drawLine(emitX0, ly + halfW, emitX1, ly + halfW, 1.5, 1.0, 0.28, 0.42, 0.52);
+          b.drawLine(emitX0 + 12, ly - lockHalfW, emitX1 - 12, ly - lockHalfW, 2.2, 1.0, 0.82, 0.32, 0.78 * pulse);
+          b.drawLine(emitX0 + 12, ly + lockHalfW, emitX1 - 12, ly + lockHalfW, 2.2, 1.0, 0.82, 0.32, 0.78 * pulse);
+          const chargeR = 14 + prog * 28;
+          b.drawSprite('vfx_glow_orb', emitX0 + 14, ly, chargeR, chargeR, 0.5, 0.5, 0, 1.0, 0.85, 0.38, 0.65 + prog * 0.3);
+          b.drawSprite('vfx_glow_orb', emitX1 - 14, ly, chargeR, chargeR, 0.5, 0.5, 0, 1.0, 0.85, 0.38, 0.65 + prog * 0.3);
           b.setAdditive(false);
+          b.drawSprite(emitterSp, emitX0, ly, Math.max(44, eh.width * 0.9), 30, 0.5, 0.5, -Math.PI * 0.5);
+          b.drawSprite(emitterSp, emitX1, ly, Math.max(44, eh.width * 0.9), 30, 0.5, 0.5, Math.PI * 0.5);
         } else {
           const rx = eh.x + shakeX;
           const ry = eh.y + oy + shakeY;
@@ -4726,19 +4770,48 @@ export class GameApp {
           b.setAdditive(false);
         }
       } else {
-        const activeFade = Math.min(1, eh.activeTimer / Math.max(0.05, eh.maxActive * 0.4));
+        const activeFade = Math.min(1, eh.activeTimer / Math.max(0.05, eh.maxActive * 0.38));
+        const throb = 0.92 + 0.14 * Math.sin(this.animTime * 58);
+        const segLen = 96;
+        const beamScroll = (this.animTime * 920) % segLen;
         if (eh.kind === 'laser_col') {
           const lx = eh.x + shakeX;
+          const emitY = this.topHudY + 38;
+          const beamW = eh.width * 1.48 * throb * (0.45 + 0.55 * activeFade);
           b.setAdditive(true);
-          b.drawRect(lx - eh.width * 0.58, 0, eh.width * 1.16, this.viewH, 1.0, 0.14, 0.28, 0.78 * activeFade);
-          b.drawRect(lx - eh.width * 0.24, 0, eh.width * 0.48, this.viewH, 1.0, 0.96, 0.82, 0.95 * activeFade);
+          // Tiled scrolling 16-bit animated plasma beam sheath + rippling core!
+          for (let sy = emitY - segLen + beamScroll; sy < this.viewH + segLen; sy += segLen) {
+            b.drawSprite(beamSp, lx, sy + segLen * 0.5, beamW, segLen + 4, 0.5, 0.5, 0, 1, 1, 1, 0.96 * activeFade);
+          }
+          // Traveling horizontal plasma shockwave rings racing down the beam!
+          const ringOff = (this.animTime * 540) % 130;
+          for (let ry = emitY + ringOff; ry < this.viewH; ry += 130) {
+            b.drawSprite('vfx_shield_ring', lx, ry, beamW * 1.12, 24, 0.5, 0.5, 0, 1.0, 0.75, 0.88, 0.78 * activeFade);
+          }
+          // Intense muzzle plasma flare at emitter nozzle!
+          b.drawSprite('vfx_glow_orb', lx, emitY + 14, beamW * 1.5, beamW * 1.2, 0.5, 0.5, 0, 1.0, 0.88, 0.62, 0.92 * activeFade);
+          b.drawSprite('vfx_sparkle_4pt', lx, emitY + 16, beamW * 1.35, beamW * 1.35, 0.5, 0.5, this.animTime * 18, 1.0, 0.96, 0.85, 0.95 * activeFade);
           b.setAdditive(false);
+          b.drawSprite(emitterSp, lx, emitY - 4, Math.max(48, eh.width * 0.9), 34);
         } else if (eh.kind === 'laser_row') {
           const ly = eh.y + oy + shakeY;
+          const emitX0 = 14;
+          const emitX1 = this.viewW - 14;
+          const beamW = eh.width * 1.48 * throb * (0.45 + 0.55 * activeFade);
           b.setAdditive(true);
-          b.drawRect(ROAD_LEFT - 10, ly - eh.width * 0.58, ROAD_WIDTH + 20, eh.width * 1.16, 1.0, 0.14, 0.28, 0.78 * activeFade);
-          b.drawRect(ROAD_LEFT - 10, ly - eh.width * 0.22, ROAD_WIDTH + 20, eh.width * 0.44, 1.0, 0.96, 0.82, 0.95 * activeFade);
+          // Rotated 90-degree scrolling 16-bit plasma beam across the entire width!
+          for (let sx = emitX0 - segLen + beamScroll; sx < emitX1 + segLen; sx += segLen) {
+            b.drawSprite(beamSp, sx + segLen * 0.5, ly, beamW, segLen + 4, 0.5, 0.5, Math.PI * 0.5, 1, 1, 1, 0.96 * activeFade);
+          }
+          const ringOff = (this.animTime * 540) % 110;
+          for (let rx = emitX0 + ringOff; rx < emitX1; rx += 110) {
+            b.drawSprite('vfx_shield_ring', rx, ly, 22, beamW * 1.12, 0.5, 0.5, 0, 1.0, 0.75, 0.88, 0.78 * activeFade);
+          }
+          b.drawSprite('vfx_glow_orb', emitX0 + 12, ly, beamW * 1.25, beamW * 1.25, 0.5, 0.5, 0, 1.0, 0.88, 0.62, 0.9 * activeFade);
+          b.drawSprite('vfx_glow_orb', emitX1 - 12, ly, beamW * 1.25, beamW * 1.25, 0.5, 0.5, 0, 1.0, 0.88, 0.62, 0.9 * activeFade);
           b.setAdditive(false);
+          b.drawSprite(emitterSp, emitX0 - 4, ly, Math.max(44, eh.width * 0.9), 30, 0.5, 0.5, -Math.PI * 0.5);
+          b.drawSprite(emitterSp, emitX1 + 4, ly, Math.max(44, eh.width * 0.9), 30, 0.5, 0.5, Math.PI * 0.5);
         } else {
           const rx = eh.x + shakeX;
           const ry = eh.y + oy + shakeY;
@@ -4860,10 +4933,15 @@ export class GameApp {
       }
     }
 
-    // Magnetic Coins, XP Gems & Smoke Puffs
+    // Magnetic Coins (crisp spinning 16-bit gold coins!), XP Gems & Smoke Puffs
     for (const d of this.dropPool) {
       if (!d.active) continue;
-      b.drawSprite(d.sprite, d.x, d.y, 14, 14);
+      if (d.sprite === 'vfx_coin') {
+        const sp = Math.floor(this.animTime * 9 + d.x) % 3 === 0 ? this.resolveSprite('prop_coin_flip', 'vfx_coin') : 'vfx_coin';
+        b.drawSprite(sp, d.x, d.y, 18, 18);
+      } else {
+        b.drawSprite(d.sprite, d.x, d.y, 14, 14);
+      }
     }
     for (const p of this.puffPool) {
       if (!p.active) continue;
