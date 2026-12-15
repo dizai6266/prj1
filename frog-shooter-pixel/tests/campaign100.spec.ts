@@ -21,8 +21,12 @@ import {
   BOSS_SPECIES_QUIPS,
   CAMPAIGN_CHAPTER_ZONES,
   getBossSpeciesQuip,
+  getPaintedSceneForTheme,
   getStageMutators,
-  STAGE_MUTATOR_ORDER
+  getStageRuleMode,
+  PAINTED_SCENE_KEYS,
+  STAGE_MUTATOR_ORDER,
+  STAGE_RULE_DEFS
 } from '../src/core/lore/NaiwaChronicles';
 import {
   autoSelectStrongestLineup,
@@ -1686,5 +1690,116 @@ describe('v4.0 100-Stage Campaign, Anti-Inflation Math, 20-Boss Variety & Max-Ga
     expect(sawExpBarrel).toBe(true);
     expect(sawTurretPad).toBe(true);
     expect(activatedTurrets).toBe(true);
+  });
+
+  it('v6.0.0 Stage 1: ships 10 seamless painted scenes for all 30 chapters, 11 BGM tracks, and 8 playable StageRuleModes', () => {
+    // 1. All 10 AI-painted seamless JPEG scenes exist on disk & map cleanly across all 30 chapters!
+    expect(PAINTED_SCENE_KEYS.length).toBe(10);
+    for (const key of PAINTED_SCENE_KEYS) {
+      const p = path.resolve(process.cwd(), `public/assets/scenes/${key}.jpg`);
+      expect(fs.existsSync(p), `Missing painted scene ${p}`).toBe(true);
+      expect(fs.statSync(p).size).toBeGreaterThan(25 * 1024);
+    }
+    const seenScenes = new Set<string>();
+    for (let ch = 1; ch <= 30; ch++) {
+      const stg = ConfigRegistry.getStage((ch - 1) * 10 + 1);
+      const mapped = getPaintedSceneForTheme(stg.themeId);
+      expect(PAINTED_SCENE_KEYS).toContain(mapped.sceneKey);
+      seenScenes.add(mapped.sceneKey);
+    }
+    expect(seenScenes.size).toBe(10);
+
+    // 2. All 8 StageRuleModes appear across S1–S30, and S1–S5 stay crisp standard_push!
+    expect(Object.keys(STAGE_RULE_DEFS).length).toBe(8);
+    for (let s = 1; s <= 5; s++) {
+      expect(getStageRuleMode(s)).toBe('standard_push');
+    }
+    const seenModes = new Set<string>();
+    for (let s = 1; s <= 30; s++) {
+      seenModes.add(getStageRuleMode(s));
+    }
+    expect(seenModes.size).toBe(8);
+
+    // 3. Narrow Bridge (S12) clamps squad movement corridor cleanly!
+    const save = createInitialSave();
+    save.upgrades.atk = 18;
+    save.upgrades.squad = 6;
+    save.upgrades.rate = 10;
+    const w = new CombatWorld();
+    w.resetRun(12, save, 6001, false);
+    expect(w.stageRuleMode).toBe('narrow_bridge');
+    w.setTargetX(10);
+    expect(w.targetX).toBe(w.corridorMinX);
+    expect(w.corridorMinX).toBeGreaterThan(MIN_SQUAD_X + 50);
+    w.setTargetX(440);
+    expect(w.targetX).toBe(w.corridorMaxX);
+    expect(w.corridorMaxX).toBeLessThan(MAX_SQUAD_X - 50);
+
+    // 4. Siege Towers (S8) deploys destructible armored enemy_tower bunkers!
+    const siegeSave = createInitialSave();
+    siegeSave.upgrades = { atk: 24, squad: 8, rate: 16 };
+    w.resetRun(8, siegeSave, 6002, false);
+    w.shieldCharges = 5;
+    expect(w.stageRuleMode).toBe('siege_towers');
+    let sawTower = false;
+    for (let f = 0; f < 60 * 18 && !w.isFinished; f++) {
+      if (w.pendingDraftChoices.length > 0) w.pickRogueSkill(w.pendingDraftChoices[0]);
+      const tw = w.obstacles.find((o) => o.active && o.kind === 'enemy_tower');
+      if (tw) {
+        sawTower = true;
+        w.setTargetX(tw.x);
+      } else {
+        stepBotDecision(w, 'smart');
+      }
+      w.step(FIXED_DT);
+      w.events.clear();
+    }
+    expect(sawTower).toBe(true);
+    expect(w.towersDestroyed).toBeGreaterThanOrEqual(1);
+
+    // 5. Timed Survival (S9) clears cleanly via 26s survival countdown with zero mandatory Boss wall!
+    w.resetRun(9, save, 6003, false);
+    expect(w.stageRuleMode).toBe('timed_survival');
+    w.shieldCharges = 5;
+    for (let f = 0; f < 60 * 30 && !w.isFinished; f++) {
+      if (w.pendingDraftChoices.length > 0) w.pickRogueSkill(w.pendingDraftChoices[0]);
+      stepBotDecision(w, 'smart');
+      w.step(FIXED_DT);
+      w.events.clear();
+    }
+    expect(w.isFinished).toBe(true);
+    expect(w.isVictory).toBe(true);
+    expect(w.boss.active).toBe(false);
+
+    // 6. Boss Rush (S14) skips trash waves & runs a 2-Boss gauntlet with instant mid-gauntlet draft!
+    const rushSave = createInitialSave();
+    rushSave.upgrades = { atk: 36, squad: 8, rate: 22 };
+    rushSave.heroes.angel.unlocked = true;
+    rushSave.heroes.angel.level = 5;
+    rushSave.heroes.devil.unlocked = true;
+    rushSave.heroes.devil.level = 5;
+    rushSave.armory.equipped = {
+      blaster: { uid: 1, slot: 'blaster', level: 4 },
+      ammo: { uid: 2, slot: 'ammo', level: 4 },
+      charm: { uid: 3, slot: 'charm', level: 4 },
+      ult: { uid: 4, slot: 'ult', level: 4 }
+    };
+    autoSelectStrongestLineup(rushSave);
+    w.resetRun(14, rushSave, 6004, false);
+    expect(w.stageRuleMode).toBe('boss_rush');
+    expect(w.bossRushTotal).toBe(2);
+    let sawFirstBoss = false;
+    let sawSecondBoss = false;
+    for (let f = 0; f < 60 * 60 && !w.isFinished; f++) {
+      if (w.pendingDraftChoices.length > 0) w.pickRogueSkill(w.pendingDraftChoices[0]);
+      if (w.boss.active && w.bossRushIndex === 0) sawFirstBoss = true;
+      if (w.boss.active && w.bossRushIndex === 1) sawSecondBoss = true;
+      stepBotDecision(w, 'smart');
+      w.step(FIXED_DT);
+      w.events.clear();
+    }
+    expect(sawFirstBoss).toBe(true);
+    expect(sawSecondBoss).toBe(true);
+    expect(w.isVictory).toBe(true);
   });
 });

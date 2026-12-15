@@ -9,14 +9,16 @@ import { RogueSkillId } from '../core/combat/RogueSkills';
 
 export type BotProfile = 'smart' | 'average' | 'naive';
 
-function clampX(x: number): number {
-  return Math.max(MIN_SQUAD_X, Math.min(MAX_SQUAD_X, x));
+function clampX(x: number, world?: CombatWorld): number {
+  const minX = world ? world.corridorMinX : MIN_SQUAD_X;
+  const maxX = world ? world.corridorMaxX : MAX_SQUAD_X;
+  return Math.max(minX, Math.min(maxX, x));
 }
 
 export function chooseBotTargetX(world: CombatWorld, profile: BotProfile): number {
   // Pos 6 Fun Finale: aim straight at Giant Golden Vault Chest!
   if (world.funVaultChest.active) {
-    return clampX(world.funVaultChest.x);
+    return clampX(world.funVaultChest.x, world);
   }
 
   // Dodge imminent lava geyser, road obstacles (barricade / saw_blade), and enemyHazards if smart/average
@@ -120,8 +122,12 @@ export function chooseBotTargetX(world: CombatWorld, profile: BotProfile): numbe
   if (world.boss.active) {
     let aim = world.boss.x;
     if (profile === 'smart') {
-      // Bullet-hell micro-dodger: score 9 X-positions across road to dodge spirals, homing missiles, lasers & meteors!
-      const slots = [58, 96, 138, 182, 225, 268, 312, 354, 392];
+      // Bullet-hell micro-dodger: score 9 X-positions across active corridor to dodge spirals, homing missiles, lasers & meteors!
+      const rawSlots =
+        world.stageRuleMode === 'narrow_bridge'
+          ? [112, 140, 168, 196, 225, 254, 282, 310, 338]
+          : [58, 96, 138, 182, 225, 268, 312, 354, 392];
+      const slots = rawSlots;
       let bestX = aim;
       let bestScore = -1e9;
       for (const sx of slots) {
@@ -171,18 +177,34 @@ export function chooseBotTargetX(world: CombatWorld, profile: BotProfile): numbe
           bestX = sx;
         }
       }
-      return clampX(bestX);
+      return clampX(bestX, world);
     }
     if (profile === 'average') {
       const dodgeWindowY = world.squadY - 140;
       for (const bp of world.bossProjectiles) {
         if (bp.active && bp.y > dodgeWindowY && bp.y < world.squadY + 18 && Math.abs(bp.x - aim) < 44) {
-          aim = bp.x > ROAD_CENTER ? clampX(bp.x - 108) : clampX(bp.x + 108);
+          aim = bp.x > ROAD_CENTER ? clampX(bp.x - 108, world) : clampX(bp.x + 108, world);
           break;
         }
       }
     }
-    return clampX(aim);
+    return clampX(aim, world);
+  }
+
+  // Priority 1.5: Focus-fire armored Enemy Siege Towers before they flood the lane!
+  if (profile === 'smart') {
+    for (const ob of world.obstacles) {
+      if (ob.active && ob.kind === 'enemy_tower' && ob.y > 40) {
+        let bulletNear = false;
+        for (const bp of world.bossProjectiles) {
+          if (bp.active && bp.y > world.squadY - 150 && bp.y < world.squadY + 14 && Math.abs(bp.x - world.squadX) < 42) {
+            bulletNear = true;
+            break;
+          }
+        }
+        if (!bulletNear) return clampX(ob.x, world);
+      }
+    }
   }
 
   // Dodge monster homing/spore projectiles before Boss spawns (smart only)

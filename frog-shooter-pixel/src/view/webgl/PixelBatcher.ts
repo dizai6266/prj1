@@ -34,9 +34,12 @@ varying vec2 v_extra;
 
 uniform sampler2D u_tex0;
 uniform sampler2D u_tex1;
+uniform sampler2D u_tex2;
 
 void main() {
-  vec4 tex = v_extra.y < 0.5 ? texture2D(u_tex0, v_uv) : texture2D(u_tex1, v_uv);
+  vec4 tex = v_extra.y < 0.5
+    ? texture2D(u_tex0, v_uv)
+    : (v_extra.y < 1.5 ? texture2D(u_tex1, v_uv) : texture2D(u_tex2, v_uv));
   vec3 tinted = tex.rgb * v_color.rgb;
   vec3 finalRgb = mix(tinted, vec3(1.0, 1.0, 1.0), clamp(v_extra.x, 0.0, 1.0));
   gl_FragColor = vec4(finalRgb, tex.a * v_color.a);
@@ -59,6 +62,10 @@ export class PixelBatcher {
 
   private tex0!: WebGLTexture;
   private tex1!: WebGLTexture;
+  private tex2: WebGLTexture | null = null;
+  private readonly sceneTextures = new Map<string, WebGLTexture>();
+  private readonly sceneImages = new Map<string, TexImageSource>();
+  private activeSceneKey = '';
   private manifest!: PixelAtlasManifest;
   public readonly labelCache: LabelAtlasCache;
 
@@ -94,6 +101,14 @@ export class PixelBatcher {
         if (this.atlasImage && this.manifest) {
           this.labelCache.dirty = true;
           this.initAtlas(this.atlasImage, this.manifest);
+          this.sceneTextures.clear();
+          this.tex2 = null;
+          for (const [k, img] of this.sceneImages.entries()) {
+            this.uploadSceneTexture(k, img);
+          }
+          if (this.activeSceneKey && this.sceneTextures.has(this.activeSceneKey)) {
+            this.tex2 = this.sceneTextures.get(this.activeSceneKey)!;
+          }
         }
       });
     }
@@ -140,6 +155,7 @@ export class PixelBatcher {
     this.uViewSizeLoc = gl.getUniformLocation(this.program, 'u_viewSize');
     gl.uniform1i(gl.getUniformLocation(this.program, 'u_tex0'), 0);
     gl.uniform1i(gl.getUniformLocation(this.program, 'u_tex1'), 1);
+    gl.uniform1i(gl.getUniformLocation(this.program, 'u_tex2'), 2);
 
     gl.enable(gl.BLEND);
     gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
@@ -275,6 +291,10 @@ export class PixelBatcher {
     gl.bindTexture(gl.TEXTURE_2D, this.tex0);
     gl.activeTexture(gl.TEXTURE1);
     gl.bindTexture(gl.TEXTURE_2D, this.tex1);
+    if (this.tex2) {
+      gl.activeTexture(gl.TEXTURE2);
+      gl.bindTexture(gl.TEXTURE_2D, this.tex2);
+    }
 
     gl.bindBuffer(gl.ARRAY_BUFFER, this.vbo);
     gl.bufferSubData(gl.ARRAY_BUFFER, 0, this.verts.subarray(0, this.quadCount * FLOATS_PER_QUAD));
@@ -287,6 +307,59 @@ export class PixelBatcher {
 
   public getFrame(name: string): SpriteRect | undefined {
     return this.manifest.frames[name];
+  }
+
+  public uploadSceneTexture(key: string, image: TexImageSource): void {
+    this.sceneImages.set(key, image);
+    if (this.contextLost) return;
+    const gl = this.gl;
+    let tex = this.sceneTextures.get(key);
+    if (!tex) {
+      tex = gl.createTexture()!;
+      this.sceneTextures.set(key, tex);
+    }
+    gl.activeTexture(gl.TEXTURE2);
+    gl.bindTexture(gl.TEXTURE_2D, tex);
+    gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, 0);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST);
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, image);
+    if (this.activeSceneKey === key) {
+      this.tex2 = tex;
+    }
+  }
+
+  public hasSceneTexture(key: string): boolean {
+    return this.sceneTextures.has(key);
+  }
+
+  public drawSceneTiled(
+    key: string,
+    scrollY: number,
+    xOff = 0,
+    tileH = 600,
+    r = 1,
+    g = 1,
+    b = 1,
+    a = 1
+  ): boolean {
+    const tex = this.sceneTextures.get(key);
+    if (!tex) return false;
+    if (this.tex2 !== tex) {
+      this.flush();
+      this.tex2 = tex;
+      this.activeSceneKey = key;
+    }
+    const startY = ((Math.floor(scrollY) % tileH) + tileH) % tileH - tileH;
+    const x0 = xOff;
+    const x1 = xOff + this.viewW;
+    for (let y = startY; y < this.viewH + 2; y += tileH) {
+      const y1 = y + tileH;
+      this.pushRawQuad(x0, y, x1, y, x1, y1, x0, y1, 0, 0, 1, 1, r, g, b, a, 0, 2);
+    }
+    return true;
   }
 
   private pushRawQuad(

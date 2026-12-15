@@ -106,6 +106,15 @@ export class WebAdapter implements IPlatformAdapter {
     return { image, manifest };
   }
 
+  public loadImage(url: string): Promise<TexImageSource> {
+    return new Promise<HTMLImageElement>((resolve, reject) => {
+      const img = new Image();
+      img.onload = () => resolve(img);
+      img.onerror = (e) => reject(e);
+      img.src = url;
+    });
+  }
+
   public onPointer(cb: (ev: PointerSample) => void): void {
     const emit = (type: PointerSample['type'], e: PointerEvent) => {
       if (type === 'down') this.audio.unlock();

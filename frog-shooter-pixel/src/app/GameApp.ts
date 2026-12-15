@@ -2,7 +2,10 @@ import { ConfigRegistry, getBountyStageId, isBountyStageId } from '../config/Con
 import {
   formatStageMutatorsLabel,
   getCampaignChapterZone,
+  getPaintedSceneForTheme,
   getStageMutators,
+  getStageRuleMeta,
+  getStageRuleMode,
   STAGE_MUTATORS
 } from '../core/lore/NaiwaChronicles';
 import {
@@ -917,6 +920,8 @@ export class GameApp {
   private lastTs = 0;
   private animTime = 0;
   private roadScroll = 0;
+  private readonly loadingScenes = new Set<string>();
+  private readonly failedScenes = new Set<string>();
   private screenShake = 0;
   private hitStopTimer = 0;
   private fps = 60;
@@ -2574,6 +2579,24 @@ export class GameApp {
     this.screenMode = triggerPurifyCutscene ? 'purifying' : 'result';
   }
 
+  private ensurePaintedSceneLoaded(sceneKey: string): void {
+    if (this.batcher.hasSceneTexture(sceneKey) || this.loadingScenes.has(sceneKey) || this.failedScenes.has(sceneKey)) {
+      return;
+    }
+    if (!this.platform.loadImage) return;
+    this.loadingScenes.add(sceneKey);
+    this.platform
+      .loadImage(`./assets/scenes/${sceneKey}.jpg`)
+      .then((img) => {
+        this.loadingScenes.delete(sceneKey);
+        this.batcher.uploadSceneTexture(sceneKey, img);
+      })
+      .catch(() => {
+        this.loadingScenes.delete(sceneKey);
+        this.failedScenes.add(sceneKey);
+      });
+  }
+
   private syncSceneBgm(): void {
     if (this.paused || this.adOverlay.active) {
       this.platform.setBgm('none');
@@ -2585,8 +2608,14 @@ export class GameApp {
         desired = 'none';
       } else if (this.isBountyRun || this.isGoldRushRun) {
         desired = this.isBountyRun ? 'boss' : 'trials';
+      } else if (this.world.stageRuleMode === 'boss_rush') {
+        desired = 'boss_rush';
       } else if (this.world.boss.active) {
         desired = 'boss';
+      } else if (this.world.stageRuleMode === 'obstacle_vault' || this.world.stageRuleMode === 'timed_survival') {
+        desired = 'fun_carnival';
+      } else if (this.world.stageRuleMode === 'siege_towers' || this.world.stageRuleMode === 'narrow_bridge') {
+        desired = 'siege_march';
       } else {
         const ch = Math.ceil(this.world.stage.id / 10);
         desired = ch <= 3 ? 'battle_early' : ch <= 6 ? 'battle_mid' : 'battle_late';
@@ -3676,17 +3705,48 @@ export class GameApp {
     const shakeX = this.screenShake > 0.2 ? (Math.random() - 0.5) * this.screenShake : 0;
     const shakeY = this.screenShake > 0.2 ? (Math.random() - 0.5) * this.screenShake : 0;
 
-    // 1. Seamless Chapter Road Background across full viewH
+    // 1. High-Res AI-Painted Seamless 16-Bit Scene Background (with instant procedural tile fallback!)
     const activeStage =
       this.screenMode === 'lobby' ? ConfigRegistry.getStage(this.save.selectedStage) : this.world.stage;
-    const roadKey = this.resolveSprite(`road_${activeStage.themeId}`, 'road_lilypad');
-    const tileDrawW = 450;
-    const tileDrawH = 256;
-    const scrollOff = Math.floor(this.roadScroll) % tileDrawH;
-    for (let ty = -tileDrawH + scrollOff; ty < this.viewH + tileDrawH; ty += tileDrawH) {
-      b.drawSprite(roadKey, 225 + shakeX, ty + tileDrawH * 0.5 + shakeY, tileDrawW, tileDrawH);
+    const paintedScene = getPaintedSceneForTheme(activeStage.themeId);
+    this.ensurePaintedSceneLoaded(paintedScene.sceneKey);
+    if (b.hasSceneTexture(paintedScene.sceneKey)) {
+      b.drawSceneTiled(
+        paintedScene.sceneKey,
+        this.roadScroll + shakeY,
+        shakeX,
+        600,
+        paintedScene.tint[0],
+        paintedScene.tint[1],
+        paintedScene.tint[2],
+        1
+      );
+    } else {
+      const roadKey = this.resolveSprite(`road_${activeStage.themeId}`, 'road_lilypad');
+      const tileDrawW = 450;
+      const tileDrawH = 256;
+      const scrollOff = Math.floor(this.roadScroll) % tileDrawH;
+      for (let ty = -tileDrawH + scrollOff; ty < this.viewH + tileDrawH; ty += tileDrawH) {
+        b.drawSprite(roadKey, 225 + shakeX, ty + tileDrawH * 0.5 + shakeY, tileDrawW, tileDrawH);
+      }
     }
     this.renderMapFrameAndBossAura(activeStage.themeId, shakeX, shakeY);
+
+    // v6.0.0 Narrow Bridge Abyssal Chasm Margins & Hazard Guardrails!
+    if (this.screenMode !== 'lobby' && this.world.stageRuleMode === 'narrow_bridge') {
+      const leftWallW = Math.max(0, this.world.corridorMinX - 18);
+      const rightWallX = this.world.corridorMaxX + 18;
+      const rightWallW = Math.max(0, this.viewW - rightWallX);
+      b.drawRect(0, 0, leftWallW, this.viewH, 0.03, 0.04, 0.08, 0.82);
+      b.drawRect(rightWallX, 0, rightWallW, this.viewH, 0.03, 0.04, 0.08, 0.82);
+      b.drawRect(leftWallW - 4, 0, 5, this.viewH, 0.98, 0.54, 0.14, 0.92);
+      b.drawRect(rightWallX - 1, 0, 5, this.viewH, 0.98, 0.54, 0.14, 0.92);
+      const dashOff = Math.floor(this.roadScroll) % 40;
+      for (let dy = -40 + dashOff; dy < this.viewH + 40; dy += 40) {
+        b.drawRect(leftWallW - 10, dy, 6, 18, 0.98, 0.82, 0.18, 0.88);
+        b.drawRect(rightWallX + 4, dy, 6, 18, 0.98, 0.82, 0.18, 0.88);
+      }
+    }
 
     if (this.screenMode !== 'lobby') {
       this.renderBattleEntities(shakeX, shakeY);
@@ -3932,6 +3992,29 @@ export class GameApp {
         b.drawRect(bx0 + 3, by0 + 14, 26, 10, 0.16, 0.08, 0.08, 0.92);
         this.pushPropGlow('vfx_glow_orb', ox, oyPos, 46 * pulse, 46 * pulse, 0, 1.0, 0.42, 0.14, 0.54);
         b.drawLabel('爆桶', ox, oyPos, 13, '#FDE047');
+      } else if (ob.kind === 'enemy_tower') {
+        const flash = ob.hitFlash > 0 ? 1 : 0;
+        const isLaser = ob.towerKind === 'laser';
+        const isFlame = ob.towerKind === 'flame';
+        const cR = isLaser ? 0.2 : isFlame ? 1.0 : 0.96;
+        const cG = isLaser ? 0.92 : isFlame ? 0.52 : 0.28;
+        const cB = isLaser ? 1.0 : isFlame ? 0.14 : 0.34;
+        const bw = 54;
+        const bh = 54;
+        b.drawSprite('shadow_oval', ox, oyPos + 24, 60, 18, 0.5, 0.5, 0, 1, 1, 1, 0.62);
+        // Heavy riveted bunker base
+        b.drawRect(ox - bw * 0.5, oyPos - bh * 0.5, bw, bh, flash ? 0.95 : 0.16, flash ? 0.92 : 0.19, flash ? 0.88 : 0.26, 0.98);
+        b.drawRect(ox - bw * 0.5 + 4, oyPos - bh * 0.5 + 4, bw - 8, bh - 8, flash ? 1.0 : 0.26, flash ? 0.95 : 0.3, flash ? 0.8 : 0.4, 0.98);
+        // Core turret dome & barrel
+        b.drawRect(ox - 12, oyPos - 12, 24, 24, cR, cG, cB, 0.96);
+        b.drawRect(ox - 5, oyPos + 4, 10, 22, 0.12, 0.14, 0.2, 0.98);
+        const chargePulse = ob.fireTimer < 0.65 ? 1.0 : 0.55;
+        this.pushPropGlow('vfx_glow_orb', ox, oyPos, 66 * chargePulse, 66 * chargePulse, 0, cR, cG, cB, 0.55 * chargePulse);
+        // Crisp Tower HP bar
+        const hpRatio = Math.max(0, Math.min(1, ob.hp / Math.max(1, ob.maxHp)));
+        b.drawRect(ox - 28, oyPos - 36, 56, 7, 0.05, 0.06, 0.1, 0.94);
+        b.drawRect(ox - 27, oyPos - 35, Math.round(54 * hpRatio), 5, cR, cG, cB, 0.98);
+        b.drawLabel(isLaser ? '激光堡' : isFlame ? '喷火堡' : '机枪堡', ox, oyPos - 44, 13, '#FFF9DB');
       }
     }
 
@@ -5798,9 +5881,14 @@ export class GameApp {
     this.drawIconLabel('ui_map', bannerLabel, 225, cy + 21 + (pStageSel ? 1 : 0), titleFont, '#FFF9DB', 'center', titleFont + 2, 1, 276);
 
     const cycleMeta = getStageCycleMeta(this.save.selectedStage);
+    const ruleMeta = getStageRuleMeta(this.save.selectedStage);
+    const displayBadge =
+      ruleMeta.mode !== 'standard_push' && cycleMeta.role !== 'chapter_wall'
+        ? ruleMeta.badge
+        : cycleMeta.badge;
     const pwrColor =
-      cycleMeta.role === 'fun_obstacle' || cycleMeta.role === 'fun_gimmick'
-        ? cycleMeta.badgeColorHex
+      ruleMeta.mode !== 'standard_push' && cycleMeta.role !== 'chapter_wall'
+        ? ruleMeta.colorHex
         : cycleMeta.role === 'chapter_wall'
           ? '#FB7185'
           : power >= stg.recPower
@@ -5808,14 +5896,18 @@ export class GameApp {
             : power >= stg.recPower * 0.78
               ? '#FB923C'
               : '#FF6B6B';
-    b.drawLabel(`[${cycleMeta.badge}] 推荐战力 ${formatCompactNum(stg.recPower)}`, 225, cy + 46 + (pStageSel ? 1 : 0), 14, pwrColor, 'center', 1, 3, 280);
+    b.drawLabel(`[${displayBadge}] 推荐战力 ${formatCompactNum(stg.recPower)}`, 225, cy + 46 + (pStageSel ? 1 : 0), 14, pwrColor, 'center', 1, 3, 280);
 
-    // 2. Boss & Holy Purification Preview Banner (h = 52px) — Pos 6 previews Giant Golden Vault Chest Finale!
+    // 2. Boss & Mode Preview Banner (h = 52px) — Previews Pos 6 Vault, Timed Survival, Boss Rush, or Chapter Boss!
     const by = lay.bannerY;
     const bossCfg = ConfigRegistry.bundle.bosses[stg.bossId];
-    const isDarkHero = !cycleMeta.isVaultFinale && bossCfg.bossTier === 'dark_hero';
+    const isDarkHero = !cycleMeta.isVaultFinale && ruleMeta.mode !== 'timed_survival' && bossCfg.bossTier === 'dark_hero';
     b.drawNineSlice(
-      cycleMeta.isVaultFinale ? 'ui_panel_cyan' : isDarkHero ? 'ui_btn_purple' : 'ui_panel_dark',
+      cycleMeta.isVaultFinale || ruleMeta.mode === 'timed_survival'
+        ? 'ui_panel_cyan'
+        : isDarkHero || ruleMeta.mode === 'boss_rush'
+          ? 'ui_btn_purple'
+          : 'ui_panel_dark',
       10,
       by,
       430,
@@ -5830,6 +5922,20 @@ export class GameApp {
       b.drawSprite('eq_crate', 40, by + 26, 40, 40);
       this.drawIconLabel('ui_chest', `趣味关 · ${cycleMeta.badge}（终点大宝箱）`, 72, by + 16, 15, '#FDE047', 'left', 16, 1, 354);
       b.drawLabel('无常规魔王！蛇形绕路障吃金币串，终点狂轰黄金大宝箱！', 72, by + 37, 13, '#FFF9DB', 'left', 1, 3, 354);
+    } else if (ruleMeta.mode === 'timed_survival') {
+      const spPulse = 0.94 + Math.sin(this.animTime * 7) * 0.08;
+      b.drawSprite('vfx_shield_ring', 40, by + 26, 48 * spPulse, 48 * spPulse, 0.5, 0.5, this.animTime * 2.2, 0.98, 0.86, 0.22, 0.78);
+      this.drawPixelIcon('ui_bolt', 40, by + 26, 30);
+      this.drawIconLabel('ui_bolt', `特殊玩法 · ${ruleMeta.badge}（坚守 26 秒）`, 72, by + 16, 15, '#FDE047', 'left', 16, 1, 354);
+      b.drawLabel('扛住 26 秒高密精英怪潮即直接通关！全怪金币掉落 +35%！', 72, by + 37, 13, '#FFF9DB', 'left', 1, 3, 354);
+    } else if (ruleMeta.mode === 'boss_rush') {
+      const rushCnt = stg.id >= 101 ? 3 : 2;
+      const bossFrame = Math.floor(this.animTime * 4) % 2;
+      const bossSp = this.resolveBossSprite(stg.bossId, bossFrame);
+      b.drawSprite('vfx_shield_ring', 40, by + 26, 52, 52, 0.5, 0.5, this.animTime * 2.4, 0.96, 0.45, 0.72, 0.78);
+      b.drawSprite(bossSp, 40, by + 26, 44, 44);
+      this.drawIconLabel('ui_skull', `魔王车轮战 · 连续单挑 ${rushCnt} 位魔王`, 72, by + 16, 15, '#FDE047', 'left', 16, 1, 354);
+      b.drawLabel(`零杂兵开局即战！每斩一位立送护盾+怒气+战术三选一！`, 72, by + 37, 13, '#FFF9DB', 'left', 1, 3, 354);
     } else {
       const bossHex = parseInt(bossCfg.colorHex.slice(1), 16) || 0x22c55e;
       const bCr = ((bossHex >> 16) & 255) / 255;
@@ -7954,23 +8060,30 @@ export class GameApp {
     const isBounty = this.isBountyRun || w.isBountyMode;
     const bountyLimit = Math.max(1, w.bountyTimeLimit || 45);
     const bountyRemSec = Math.ceil(Math.max(0, bountyLimit - w.time));
+    const isSurvival = !isBounty && !this.isGoldRushRun && w.stageRuleMode === 'timed_survival';
+    const isBossRush = !isBounty && !this.isGoldRushRun && w.stageRuleMode === 'boss_rush';
+    const isSiege = !isBounty && !this.isGoldRushRun && w.stageRuleMode === 'siege_towers';
     const stgPct = isBounty
       ? Math.min(1, w.time / bountyLimit)
-      : w.boss.active
-        ? 1
-        : Math.min(1, w.time / Math.max(1, w.stage.duration));
+      : isSurvival
+        ? Math.min(1, (w.survivalDuration - w.survivalTimeLeft) / Math.max(1, w.survivalDuration))
+        : isBossRush
+          ? Math.min(1, (w.bossRushIndex + (w.boss.active ? 1 - w.boss.hp / Math.max(1, w.boss.maxHp) : 0)) / Math.max(1, w.bossRushTotal))
+          : w.boss.active
+            ? 1
+            : Math.min(1, w.time / Math.max(1, w.stage.duration));
 
     // 1. Top Edge-Flush STAGE PROGRESS Ribbon (y = topSafeY, h = 12px) with 2 Supply Milestone Markers & Boss Skull!
     b.drawRect(0, topSafeY, this.viewW, 12, 0.04, 0.07, 0.12, 0.84);
     const fillW = Math.max(8, this.viewW * stgPct);
-    const barR = isBounty ? 0.96 : this.isGoldRushRun ? 0.98 : w.boss.active ? 0.98 : 0.28;
-    const barG = isBounty ? 0.36 : this.isGoldRushRun ? 0.82 : w.boss.active ? 0.26 : 0.88;
-    const barB = isBounty ? 0.72 : this.isGoldRushRun ? 0.18 : w.boss.active ? 0.34 : 0.56;
+    const barR = isBounty || isBossRush ? 0.96 : this.isGoldRushRun || isSurvival ? 0.98 : w.boss.active ? 0.98 : 0.28;
+    const barG = isBounty || isBossRush ? 0.36 : this.isGoldRushRun || isSurvival ? 0.82 : w.boss.active ? 0.26 : 0.88;
+    const barB = isBounty || isBossRush ? 0.72 : this.isGoldRushRun || isSurvival ? 0.18 : w.boss.active ? 0.34 : 0.56;
     b.drawRect(0, topSafeY, fillW, 12, barR, barG, barB, 0.96);
     b.drawRect(0, topSafeY, fillW, 3, 1.0, 0.96, 0.55, 0.85);
 
     // Draw Supply Milestone markers along the top Stage Progress bar!
-    const milestones = isBounty ? [0.31, 0.62] : w.supplyMilestonePcts;
+    const milestones = isBounty ? [0.31, 0.62] : isBossRush ? [] : w.supplyMilestonePcts;
     for (let mi = 0; mi < milestones.length; mi++) {
       const mx = Math.round(this.viewW * milestones[mi]);
       const reached = stgPct >= milestones[mi];
@@ -7978,13 +8091,19 @@ export class GameApp {
       b.drawRect(mx - 2, topSafeY + 3, 4, 6, reached ? 1.0 : 0.95, reached ? 1.0 : 0.82, reached ? 0.72 : 0.32, 1);
     }
     // Right-end Boss Skull checkpoint icon
-    this.drawPixelIcon('ui_skull', this.viewW - 12, topSafeY + 6, 14);
+    this.drawPixelIcon(isSurvival ? 'ui_bolt' : 'ui_skull', this.viewW - 12, topSafeY + 6, 14);
     const topBarTag = isBounty
       ? `LV.${w.boss.demonTier} · ${['I', 'II', 'III', 'IV'][(w.boss.bountyPhase || 1) - 1]}`
-      : w.boss.active
-        ? 'BOSS 决战!'
-        : `关卡进度 ${Math.round(stgPct * 100)}%`;
-    b.drawLabel(topBarTag, 10, topSafeY + 6, 13, '#FFF9DB', 'left', 1, 3, 122);
+      : isSurvival
+        ? `生存倒计时 ${Math.ceil(w.survivalTimeLeft)}s`
+        : isBossRush
+          ? `魔王车轮 ${w.bossRushIndex + 1}/${w.bossRushTotal}`
+          : isSiege && !w.boss.active
+            ? `拆塔 ${w.towersDestroyed}/${w.towersTotal}`
+            : w.boss.active
+              ? 'BOSS 决战!'
+              : `关卡进度 ${Math.round(stgPct * 100)}%`;
+    b.drawLabel(topBarTag, 10, topSafeY + 6, 13, '#FFF9DB', 'left', 1, 3, 142);
 
     // 2. Single 44px Core Battle Row (y = topSafeY + 16)
     const rowY = topSafeY + 16;
@@ -8024,9 +8143,15 @@ export class GameApp {
       ? (midW < 180 ? `魔神试炼 ${bountyRemSec}s` : `大笑魔神试炼 · ${bountyRemSec}s`)
       : this.isGoldRushRun
         ? '黄金奶工矿洞'
-        : w.boss.active
-          ? '真假奶蛙决战'
-          : `第 ${w.stage.id} 关`;
+        : isSurvival
+          ? `定时生存 · ${Math.ceil(w.survivalTimeLeft)}s`
+          : isBossRush
+            ? `魔王车轮 · ${w.bossRushIndex + 1}/${w.bossRushTotal}`
+            : w.boss.active
+              ? '真假奶蛙决战'
+              : w.stageRuleMode !== 'standard_push'
+                ? `第${w.stage.id}关·${getStageRuleMeta(w.stage.id).badge}`
+                : `第 ${w.stage.id} 关`;
     const topMidIcon = isBounty ? 'ui_skull' : this.isGoldRushRun ? 'ui_coin' : w.boss.active ? 'ui_skull' : 'ui_map';
     const topMidColor = isBounty
       ? bountyRem <= 10
@@ -9835,7 +9960,9 @@ export class GameApp {
       const isCleared = stage < this.save.unlockedStage || Boolean(this.save.clearedStages[stage]);
       const isSelected = stage === this.save.selectedStage;
       const stMeta = getStageCycleMeta(stage);
+      const stRule = getStageRuleMode(stage);
       const isFunStage = stMeta.role === 'fun_obstacle' || stMeta.role === 'fun_gimmick';
+      const isSpecialRule = stRule !== 'standard_push' && !isFunStage;
       const isWallStage = stMeta.role === 'chapter_wall';
       const isBossStage = stage % 5 === 0;
 
@@ -9847,7 +9974,8 @@ export class GameApp {
         this.save.selectedStage = stage;
         this.persistSave();
         this.showStageSelectModal = false;
-        this.showToast(`已切换至第 ${stage} 关（${stMeta.badge}）！`);
+        const selBadge = stRule !== 'standard_push' && !isWallStage ? getStageRuleMeta(stage).badge : stMeta.badge;
+        this.showToast(`已切换至第 ${stage} 关（${selBadge}）！`);
       });
 
       const stBg = isSelected
@@ -9858,15 +9986,31 @@ export class GameApp {
             ? 'ui_btn_red'
             : isFunStage
               ? 'ui_panel_cyan'
-              : isBossStage
+              : stRule === 'boss_rush'
                 ? 'ui_btn_purple'
-                : 'ui_panel_card';
+                : isBossStage
+                  ? 'ui_btn_purple'
+                  : 'ui_panel_card';
       b.drawNineSlice(stBg, sx, sy + (pStg ? 1 : 0), stW, stH, 6, 1.5);
 
       const numColor = isSelected ? '#181425' : isLocked ? '#94A3B8' : '#FFF9DB';
       b.drawLabel(`${stage}`, sx + stW * 0.5, sy + 19 + (pStg ? 1 : 0), 17, numColor);
       if (isFunStage && !isLocked) {
         b.drawLabel(stMeta.pos === 6 ? '过障' : '机关', sx + stW * 0.5, sy + 41 + (pStg ? 1 : 0), 13, isSelected ? '#181425' : '#FDE047');
+        continue;
+      }
+      if (isSpecialRule && !isLocked) {
+        const shortTag =
+          stRule === 'narrow_bridge'
+            ? '窄桥'
+            : stRule === 'open_plaza'
+              ? '广场'
+              : stRule === 'siege_towers'
+                ? '拆塔'
+                : stRule === 'timed_survival'
+                  ? '生存'
+                  : '车轮';
+        b.drawLabel(shortTag, sx + stW * 0.5, sy + 41 + (pStg ? 1 : 0), 13, isSelected ? '#181425' : getStageRuleMeta(stage).colorHex);
         continue;
       }
       if (isWallStage && !isLocked) {

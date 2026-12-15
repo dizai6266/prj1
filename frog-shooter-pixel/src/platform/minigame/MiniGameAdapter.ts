@@ -66,6 +66,7 @@ interface MiniGameApi {
     onClose: (cb: (res?: { isEnded?: boolean }) => void) => void;
     offClose?: (cb: (res?: { isEnded?: boolean }) => void) => void;
   };
+  loadSubpackage?: (opts: { name: string; success?: () => void; fail?: (e: unknown) => void }) => void;
 }
 
 export class MiniGameAdapter implements IPlatformAdapter {
@@ -77,6 +78,7 @@ export class MiniGameAdapter implements IPlatformAdapter {
   private adInFlight = false;
   private activeInnerVoice: ReturnType<NonNullable<MiniGameApi['createInnerAudioContext']>> | null = null;
   private singletonAd: ReturnType<NonNullable<MiniGameApi['createRewardedVideoAd']>> | null = null;
+  private sceneSubpkgPromise: Promise<boolean> | null = null;
 
   constructor(platformId: 'wechat' | 'douyin', apiObj: unknown) {
     this.platformId = platformId;
@@ -139,6 +141,38 @@ export class MiniGameAdapter implements IPlatformAdapter {
       img.src = cleanPng;
     });
     return { image, manifest };
+  }
+
+  private ensureSceneSubpackage(): Promise<boolean> {
+    if (!this.sceneSubpkgPromise) {
+      this.sceneSubpkgPromise = new Promise<boolean>((resolve) => {
+        if (!this.api.loadSubpackage) {
+          resolve(true);
+          return;
+        }
+        this.api.loadSubpackage({
+          name: 'subpkg_scenes',
+          success: () => resolve(true),
+          fail: () => resolve(false)
+        });
+      });
+    }
+    return this.sceneSubpkgPromise;
+  }
+
+  public async loadImage(url: string): Promise<TexImageSource> {
+    let cleanPath = url.replace(/^\.\//, '');
+    if (cleanPath.startsWith('assets/scenes/')) {
+      const ok = await this.ensureSceneSubpackage();
+      if (!ok) throw new Error('Scene subpackage unavailable');
+      cleanPath = cleanPath.replace(/^assets\/scenes\//, 'subpkg_scenes/scenes/');
+    }
+    return new Promise<HTMLImageElement>((resolve, reject) => {
+      const img = this.api.createImage();
+      img.onload = () => resolve(img);
+      img.onerror = (e) => reject(e);
+      img.src = cleanPath;
+    });
   }
 
   public onPointer(cb: (ev: PointerSample) => void): void {

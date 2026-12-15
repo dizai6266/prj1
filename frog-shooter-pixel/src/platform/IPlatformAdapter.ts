@@ -10,6 +10,9 @@ export type BgmTrack =
   | 'battle_early'
   | 'battle_mid'
   | 'battle_late'
+  | 'fun_carnival'
+  | 'siege_march'
+  | 'boss_rush'
   | 'trials'
   | 'boss';
 
@@ -81,6 +84,7 @@ export interface IPlatformAdapter {
     pngUrl: string,
     jsonUrl: string
   ): Promise<{ image: TexImageSource; manifest: PixelAtlasManifest }>;
+  loadImage?(url: string): Promise<TexImageSource>;
   onPointer(cb: (ev: PointerSample) => void): void;
   onResize(cb: () => void): void;
   onLifecycle(cb: (state: 'foreground' | 'background') => void): void;

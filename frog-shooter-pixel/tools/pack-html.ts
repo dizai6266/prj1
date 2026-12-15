@@ -41,6 +41,17 @@ async function packSingleHtml(): Promise<void> {
     }
   }
 
+  const scenesDir = path.join(assetsDir, 'scenes');
+  const sceneUriMap: Record<string, string> = {};
+  if (fs.existsSync(scenesDir)) {
+    for (const file of fs.readdirSync(scenesDir)) {
+      if (file.endsWith('.jpg') || file.endsWith('.jpeg')) {
+        sceneUriMap[`assets/scenes/${file}`] =
+          'data:image/jpeg;base64,' + fs.readFileSync(path.join(scenesDir, file)).toString('base64');
+      }
+    }
+  }
+
   const fontFaceCss = fontTtfB64
     ? `@font-face {
         font-family: 'NaiwaPixel';
@@ -59,7 +70,7 @@ async function packSingleHtml(): Promise<void> {
       name="viewport"
       content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover"
     />
-    <title>百变奶蛙突击 v5.6.0</title>
+    <title>百变奶蛙突击 v6.0.0</title>
     <style>
       ${fontFaceCss}
       * {
@@ -107,6 +118,7 @@ async function packSingleHtml(): Promise<void> {
         var ATLAS_DATA_URI = "data:image/png;base64,${atlasPngB64}";
         var ATLAS_JSON = ${atlasJsonRaw};
         var AUDIO_B64 = ${JSON.stringify(audioMap)};
+        var SCENE_DATA_URIS = ${JSON.stringify(sceneUriMap)};
 
         function b64ToBytes(b64) {
           var bin = atob(b64);
@@ -116,7 +128,7 @@ async function packSingleHtml(): Promise<void> {
           return bytes;
         }
 
-        // Intercept Image.src for offline file:// combat_atlas.png
+        // Intercept Image.src for offline file:// combat_atlas.png & painted scenes/*.jpg
         var desc = Object.getOwnPropertyDescriptor(HTMLImageElement.prototype, "src");
         if (desc && desc.set) {
           var origSet = desc.set;
@@ -125,11 +137,19 @@ async function packSingleHtml(): Promise<void> {
             enumerable: desc.enumerable,
             get: desc.get,
             set: function (val) {
-              if (typeof val === "string" && val.indexOf("combat_atlas.png") !== -1) {
-                origSet.call(this, ATLAS_DATA_URI);
-              } else {
-                origSet.call(this, val);
+              if (typeof val === "string") {
+                if (val.indexOf("combat_atlas.png") !== -1) {
+                  origSet.call(this, ATLAS_DATA_URI);
+                  return;
+                }
+                for (var sk in SCENE_DATA_URIS) {
+                  if (val.indexOf(sk) !== -1) {
+                    origSet.call(this, SCENE_DATA_URIS[sk]);
+                    return;
+                  }
+                }
               }
+              origSet.call(this, val);
             }
           });
         }
@@ -172,7 +192,7 @@ async function packSingleHtml(): Promise<void> {
   const distHtml = path.join(outDir, 'index.html');
   fs.writeFileSync(distHtml, html, 'utf-8');
 
-  const releaseHtml = path.resolve(ROOT, '../百变奶蛙突击-v5.6.0.html');
+  const releaseHtml = path.resolve(ROOT, '../百变奶蛙突击-v6.0.0.html');
   fs.writeFileSync(releaseHtml, html, 'utf-8');
 
   const kb = (Buffer.byteLength(html, 'utf-8') / 1024).toFixed(1);

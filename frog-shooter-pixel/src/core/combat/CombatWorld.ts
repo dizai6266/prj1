@@ -42,7 +42,10 @@ import {
   getBossSpeciesQuip,
   getCampaignChapterZone,
   getStageMutators,
-  StageMutatorId
+  getStageRuleMeta,
+  getStageRuleMode,
+  StageMutatorId,
+  StageRuleMode
 } from '../lore/NaiwaChronicles';
 import { Mulberry32 } from '../math/Mulberry32';
 import { DualLaneBuckets } from '../spatial/DualLaneBuckets';
@@ -115,7 +118,7 @@ export interface StageCycleMeta {
 export interface RoadObstacleSlot {
   active: boolean;
   id: number;
-  kind: 'barricade' | 'saw_blade' | 'coin_orb' | 'boost_pad' | 'explosive_barrel' | 'turret_pad';
+  kind: 'barricade' | 'saw_blade' | 'coin_orb' | 'boost_pad' | 'explosive_barrel' | 'turret_pad' | 'enemy_tower';
   x: number;
   y: number;
   w: number;
@@ -131,6 +134,10 @@ export interface RoadObstacleSlot {
   hitFlash: number;
   /** 0 = left corridor safe, 1 = right corridor safe, 2 = both wings safe */
   safeLane: 0 | 1 | 2;
+  /** Siege Tower fields (used only when kind === 'enemy_tower') */
+  fireTimer: number;
+  towerKind: 'mg' | 'flame' | 'laser';
+  anchorY: number;
 }
 
 export interface FunVaultChestState {
@@ -698,6 +705,19 @@ export class CombatWorld {
   public liveDps = 0;
   public activeSuperEvos: ComboEvoId[] = [];
   public activeMutators: StageMutatorId[] = [];
+  // v6.0.0 8-Mode Main Campaign Stage Rules (narrow_bridge / open_plaza / siege_towers / timed_survival / boss_rush!)
+  public stageRuleMode: StageRuleMode = 'standard_push';
+  public corridorMinX = MIN_SQUAD_X;
+  public corridorMaxX = MAX_SQUAD_X;
+  public survivalDuration = 26;
+  public survivalTimeLeft = 0;
+  public bossRushQueue: BossId[] = [];
+  public bossRushTotal = 0;
+  public bossRushIndex = 0;
+  public towersTotal = 0;
+  public towersDestroyed = 0;
+  private towersSpawned = 0;
+  private ruleModeDirectorTimer = 2.0;
   public superEvoBannerTimer = 0;
   public superEvoBannerText = '';
   public boostPadTimer = 0;
@@ -972,7 +992,10 @@ export class CombatWorld {
         hp: 0,
         maxHp: 0,
         hitFlash: 0,
-        safeLane: 1
+        safeLane: 1,
+        fireTimer: 0,
+        towerKind: 'mg',
+        anchorY: 220
       });
     }
     for (let i = 0; i < 180; i++) {
@@ -1088,6 +1111,39 @@ export class CombatWorld {
     this.gearBonuses = computeArmoryBonuses(save.armory);
     this.lineupSynergy = computeLineupSynergies(save);
     this.activeMutators = this.isBountyMode || this.stage.id >= 9000 ? [] : getStageMutators(this.stage.id);
+    this.stageRuleMode = this.isBountyMode || this.stage.id >= 9000 ? 'standard_push' : getStageRuleMode(this.stage.id);
+    this.corridorMinX = this.stageRuleMode === 'narrow_bridge' ? ROAD_LEFT + 56 : MIN_SQUAD_X;
+    this.corridorMaxX = this.stageRuleMode === 'narrow_bridge' ? ROAD_RIGHT - 56 : MAX_SQUAD_X;
+    this.survivalDuration = 26;
+    this.survivalTimeLeft = this.stageRuleMode === 'timed_survival' ? this.survivalDuration : 0;
+    this.towersDestroyed = 0;
+    this.towersSpawned = 0;
+    this.towersTotal = this.stageRuleMode === 'siege_towers' ? (this.stage.id >= 60 ? 3 : 2) : 0;
+    this.ruleModeDirectorTimer =
+      this.stageRuleMode === 'siege_towers'
+        ? 2.2
+        : this.stageRuleMode === 'timed_survival'
+          ? 1.2
+          : this.stageRuleMode === 'narrow_bridge'
+            ? 4.4
+            : 3.0;
+    this.bossRushQueue = [];
+    this.bossRushTotal = 0;
+    this.bossRushIndex = 0;
+    if (this.stageRuleMode === 'boss_rush') {
+      const allBossIds = Object.keys(ConfigRegistry.bundle.bosses) as BossId[];
+      const count = this.stage.id >= 101 ? 3 : 2;
+      const picks: BossId[] = [];
+      for (let k = 0; k < count - 1; k++) {
+        const idx = (this.stage.id * 7 + k * 11 + 3) % allBossIds.length;
+        const cand = allBossIds[idx];
+        const chosen = cand === this.stage.bossId ? allBossIds[(idx + 5) % allBossIds.length] : cand;
+        if (!picks.includes(chosen)) picks.push(chosen);
+      }
+      picks.push(this.stage.bossId);
+      this.bossRushQueue = picks;
+      this.bossRushTotal = picks.length;
+    }
     const hasMut = (m: StageMutatorId) => this.activeMutators.includes(m);
     this.shieldCharges = Math.min(
       3,
@@ -1104,7 +1160,7 @@ export class CombatWorld {
     this.runHeroAuraMult = 1.0;
     this.runFinalDmgMult = 1.0;
     this.spreadLevel = this.gearBonuses.bonusPellets;
-    this.bonusPierce = hasMut('pierce_breeze') ? 1 : 0;
+    this.bonusPierce = (hasMut('pierce_breeze') ? 1 : 0) + (this.stageRuleMode === 'narrow_bridge' ? 1 : 0);
     this.bonusBounces = this.gearBonuses.bounceCount + (hasMut('ricochet_field') ? 1 : 0);
     this.rogueFrostStacks = 0;
     this.rogueThunderStacks = 0;
@@ -1255,7 +1311,7 @@ export class CombatWorld {
   }
 
   public setTargetX(x: number): void {
-    this.targetX = x < MIN_SQUAD_X ? MIN_SQUAD_X : x > MAX_SQUAD_X ? MAX_SQUAD_X : x;
+    this.targetX = x < this.corridorMinX ? this.corridorMinX : x > this.corridorMaxX ? this.corridorMaxX : x;
   }
 
   public setTargetY(y: number): void {
@@ -2765,7 +2821,9 @@ export class CombatWorld {
     for (const slot of this.monsters) {
       if (!slot.active) {
         const cx = this.laneCenterX(lane);
-        const x = Math.max(ROAD_LEFT + 22, Math.min(ROAD_RIGHT - 22, cx + xOffset));
+        const minSpawnX = this.stageRuleMode === 'narrow_bridge' ? this.corridorMinX + 6 : ROAD_LEFT + 22;
+        const maxSpawnX = this.stageRuleMode === 'narrow_bridge' ? this.corridorMaxX - 6 : ROAD_RIGHT - 22;
+        const x = Math.max(minSpawnX, Math.min(maxSpawnX, cx + xOffset));
         const effStg = this.stage.id >= 9000 ? this.save.unlockedStage : this.stage.id;
         const ch = Math.max(1, Math.min(10, Math.ceil(effStg / 10)));
         const cycleMobMult = this.stage.id < 9000 ? getStageCycleMeta(this.stage.id).mobMult : 1.0;
@@ -2790,7 +2848,15 @@ export class CombatWorld {
                           : 2.76 - (effStg - 200) * 0.0055) * cycleMobMult;
         const mutHpMult = this.hasMutator('armor_wall') ? 1.1 : 1.0;
         const mutCoinMult =
-          (this.hasMutator('gold_fever') ? 1.3 : 1.0) * (this.hasMutator('armor_wall') ? 1.2 : 1.0);
+          (this.hasMutator('gold_fever') ? 1.3 : 1.0) *
+          (this.hasMutator('armor_wall') ? 1.2 : 1.0) *
+          (this.stageRuleMode === 'timed_survival'
+            ? 1.35
+            : this.stageRuleMode === 'narrow_bridge'
+              ? 1.2
+              : this.stageRuleMode === 'open_plaza'
+                ? 1.18
+                : 1.0);
         const mutSpdMult = this.hasMutator('turbo_rush') ? 1.1 : 1.0;
         const hp = Math.max(1, Math.round(exactHp * this.tuners.monsterHpMult * mobTankBoost * mutHpMult));
         const baseDrop = Math.max(1, Math.round(spec.coins * 0.45 * stageCoinUnit * coinScale));
@@ -3090,7 +3156,9 @@ export class CombatWorld {
     vy: number,
     value: number,
     safeLane: 0 | 1 | 2,
-    hp = 0
+    hp = 0,
+    towerKind: 'mg' | 'flame' | 'laser' = 'mg',
+    anchorY = 220
   ): void {
     const ob = this.allocObstacle();
     if (!ob) return;
@@ -3111,6 +3179,36 @@ export class CombatWorld {
     ob.maxHp = hp;
     ob.hitFlash = 0;
     ob.safeLane = safeLane;
+    ob.fireTimer = 1.65;
+    ob.towerKind = towerKind;
+    ob.anchorY = anchorY;
+  }
+
+  private destroyEnemyTower(ob: RoadObstacleSlot): void {
+    if (!ob.active) return;
+    ob.active = false;
+    this.towersDestroyed++;
+    const payout = Math.max(12, Math.round(this.getStageCoinUnit() * 14 * this.lineupSynergy.coinMult));
+    this.runCoins += payout;
+    this.addUltCharge(18, true);
+    if (this.shieldCharges < 3) {
+      this.shieldCharges = Math.min(3, this.shieldCharges + 1);
+      this.events.push('SHIELD_GAINED', ob.x, ob.y, this.shieldCharges, true, 'angel');
+    }
+    this.events.push('EXPLOSION', ob.x, ob.y, 118, true, 'mecha');
+    this.events.push('COIN_PICKUP', ob.x, ob.y, payout, true, 'caishen');
+    this.events.push('GATE_UPGRADED', ob.x, ob.y - 22, payout, true, 'caishen', `碉堡摧毁! 护盾+1 怒气+18%`);
+    // Blast nearby monsters around destroyed bunker!
+    const baseAtk = this.getMetaBaseDamage() * this.getInRunDmgMult(true) * this.tuners.playerDmgMult;
+    const blastDmg = Math.max(40, baseAtk * 3.8);
+    for (const m of this.monsters) {
+      if (!m.active || m.hp <= 0) continue;
+      const dx = m.x - ob.x;
+      const dy = m.y - ob.y;
+      if (dx * dx + dy * dy <= 125 * 125) {
+        this.applyBulletHitEffects(m, blastDmg, true, 'mecha', true);
+      }
+    }
   }
 
   private detonateExplosiveBarrel(ob: RoadObstacleSlot, depth = 0): void {
@@ -3251,13 +3349,21 @@ export class CombatWorld {
     const meta = getStageCycleMeta(this.stage.id);
     if (this.isBountyMode || this.stage.id >= 9000) return;
 
-    // One-time tactical banner on Pos 6/7/10 OR any stage with Battlefield Mutators at t >= 0.35s!
+    // One-time tactical banner on Pos 6/7/10, special StageRuleMode, OR any stage with Battlefield Mutators at t >= 0.35s!
     if (!this.funIntroShown && this.time >= 0.35) {
-      const bannerTxt = meta.introBanner || (this.activeMutators.length > 0 ? `战场词条 · ${formatStageMutatorsLabel(this.stage.id)}` : '');
+      const ruleMeta = getStageRuleMeta(this.stage.id);
+      const rulePrefix =
+        this.stageRuleMode !== 'standard_push' && meta.funMode === 'none'
+          ? `[${ruleMeta.badge}] ${ruleMeta.desc}`
+          : '';
+      const bannerTxt =
+        rulePrefix ||
+        meta.introBanner ||
+        (this.activeMutators.length > 0 ? `战场词条 · ${formatStageMutatorsLabel(this.stage.id)}` : '');
       if (bannerTxt) {
         this.funIntroShown = true;
         this.midEventBannerText = bannerTxt;
-        this.midEventBannerTimer = 2.6;
+        this.midEventBannerTimer = 2.8;
       } else {
         this.funIntroShown = true;
       }
@@ -3361,12 +3467,12 @@ export class CombatWorld {
         this.spawnMonster('golden_thief', ln, baseHp, 0, -56, 1.35);
       }
     } else if (mode === 'laser_gauntlet') {
-      this.obstacleDirectorTimer = 2.45;
+      this.obstacleDirectorTimer = 2.55;
       const laneIdx = idx % 2;
       const dangerX = this.laneCenterX(laneIdx as 0 | 1);
       const safeX = this.laneCenterX((1 - laneIdx) as 0 | 1);
       // Telegraphed vertical laser corridor on one lane + safe-lane standee turret pad / boost pad & coins on the other!
-      this.spawnEnemyHazard('laser_col', dangerX, 0, 82, 0, 1, 1.15, 0.55);
+      this.spawnEnemyHazard('laser_col', dangerX, 0, 72, 0, 1, 1.2, 0.45);
       if (idx % 3 === 1) {
         this.spawnRoadObstacle('turret_pad', safeX, -42, 60, 44, 28, 0, 116, coinUnit * 2, (1 - laneIdx) as 0 | 1);
       } else if (idx % 2 === 0) {
@@ -3376,9 +3482,7 @@ export class CombatWorld {
           this.spawnRoadObstacle('coin_orb', safeX, -24 - c * 36, 24, 24, 15, 0, 116, coinUnit, (1 - laneIdx) as 0 | 1);
         }
       }
-      if (idx % 3 === 0) {
-        this.spawnRoadObstacle('barricade', dangerX, -58, 128, 26, 22, 0, 114, coinUnit * 2, (1 - laneIdx) as 0 | 1);
-      } else if (idx % 3 === 2) {
+      if (idx % 2 === 0) {
         this.spawnRoadObstacle('explosive_barrel', dangerX, -76, 36, 40, 22, 0, 108, coinUnit * 2, (1 - laneIdx) as 0 | 1, barrelHp);
       }
     } else if (mode === 'meteor_dodge_frenzy') {
@@ -3403,10 +3507,127 @@ export class CombatWorld {
     }
   }
 
+  /**
+   * v6.0.0 8-Mode Main-Campaign Rule Director:
+   * - narrow_bridge: periodic center-bridge biogas barrels for thrilling pierce chain blasts!
+   * - open_plaza: left & right wing flank skirmisher waves (+18% coins)!
+   * - siege_towers: deploys 2-3 armored enemy bunkers (mg/flame/laser) onto the road with big shield/ult drops!
+   * - timed_survival: 26s dense elite & treasure survival blitz (+35% coins, instant clear on timer 0)!
+   */
+  private updateStageRuleDirector(dt: number): void {
+    if (this.isBountyMode || this.stage.id >= 9000 || this.bossVictoryDelayTimer > 0) return;
+
+    if (this.stageRuleMode === 'timed_survival') {
+      this.survivalTimeLeft = Math.max(0, this.survivalTimeLeft - dt);
+      if (this.survivalTimeLeft <= 0) {
+        for (const bp of this.bossProjectiles) bp.active = false;
+        for (const eh of this.enemyHazards) eh.active = false;
+        for (const m of this.monsters) {
+          if (m.active && m.hp > 0) {
+            m.active = false;
+            this.events.push('MONSTER_KILLED', m.x, m.y, 0, false);
+          }
+        }
+        const bonus = Math.max(24, Math.round(this.stage.clearBonus * 0.35 * this.lineupSynergy.coinMult));
+        this.runCoins += bonus;
+        this.events.push('EXPLOSION', ROAD_CENTER, 340, 180, true, 'caishen');
+        this.events.push('COIN_PICKUP', ROAD_CENTER, 340, bonus, true, 'caishen');
+        this.events.push('GATE_UPGRADED', ROAD_CENTER, 280, bonus, true, 'caishen', `坚守成功! 生存赏金 +${bonus}`);
+        this.bossVictoryDelayTimer = 0.9;
+        return;
+      }
+      this.ruleModeDirectorTimer -= dt;
+      if (this.ruleModeDirectorTimer <= 0 && this.survivalTimeLeft > 1.8) {
+        this.ruleModeDirectorTimer = 2.05;
+        const baseHp = Math.max(22, this.stage.summonHp * 0.95);
+        const waveIdx = Math.floor((this.survivalDuration - this.survivalTimeLeft) / 2);
+        const pool: readonly MonsterId[] = ['slime', 'beetle', 'shroom', 'crab', 'void_cultist', 'golden_thief'];
+        const mType = pool[(this.stage.id + waveIdx) % pool.length];
+        for (let k = 0; k < 4; k++) {
+          const lane = (k % 2) as 0 | 1;
+          this.spawnMonster(mType, lane, baseHp, (k - 1.5) * 32, -26 - k * 22);
+        }
+        if (waveIdx % 3 === 1) {
+          const barrelHp = Math.max(18, Math.round(this.getMetaBaseDamage() * 2.0));
+          const coinUnit = Math.max(3, Math.round(this.getStageCoinUnit() * 1.4));
+          this.spawnRoadObstacle('explosive_barrel', ROAD_CENTER, -44, 36, 40, 22, 0, 108, coinUnit * 2, 2, barrelHp);
+        } else if (waveIdx % 4 === 2) {
+          const coinUnit = Math.max(3, Math.round(this.getStageCoinUnit() * 1.4));
+          this.spawnRoadObstacle('turret_pad', waveIdx % 8 === 2 ? ROAD_LEFT + 76 : ROAD_RIGHT - 76, -44, 60, 44, 28, 0, 114, coinUnit * 2, 2);
+        }
+      }
+      return;
+    }
+
+    if (this.boss.active || this.funVaultChest.active || this.bossSpawnTime > 0) return;
+
+    if (this.stageRuleMode === 'siege_towers') {
+      this.ruleModeDirectorTimer -= dt;
+      if (this.ruleModeDirectorTimer <= 0 && this.towersSpawned < this.towersTotal && this.time < this.stage.duration - 4.0) {
+        this.ruleModeDirectorTimer = 7.6;
+        const idx = this.towersSpawned++;
+        const xs = this.towersTotal === 3 ? [ROAD_LEFT + 78, ROAD_RIGHT - 78, ROAD_CENTER] : [ROAD_LEFT + 82, ROAD_RIGHT - 82];
+        const ys = [235, 270, 215];
+        const kinds: readonly ('mg' | 'flame' | 'laser')[] = ['mg', 'flame', 'laser'];
+        const tx = xs[idx % xs.length];
+        const anchorY = ys[idx % ys.length];
+        const tKind = kinds[(this.stage.id + idx) % kinds.length];
+        const towerHp = Math.max(85, Math.round(this.stage.summonHp * 2.2 * this.tuners.monsterHpMult));
+        this.spawnRoadObstacle('enemy_tower', tx, -52, 58, 58, 34, 0, 165, 0, 2, towerHp, tKind, anchorY);
+        this.events.push('GATE_UPGRADED', tx, 130, 0, true, 'mecha', tKind === 'laser' ? '敌方激光碉堡部署!' : tKind === 'flame' ? '敌方喷火碉堡部署!' : '敌方机枪碉堡部署!');
+      }
+    } else if (this.stageRuleMode === 'narrow_bridge') {
+      this.ruleModeDirectorTimer -= dt;
+      if (this.ruleModeDirectorTimer <= 0 && this.time < this.stage.duration - 2.6) {
+        this.ruleModeDirectorTimer = 5.4;
+        const barrelHp = Math.max(18, Math.round(this.getMetaBaseDamage() * 2.0));
+        const coinUnit = Math.max(3, Math.round(this.getStageCoinUnit() * 1.4));
+        const bx = ROAD_CENTER + (this.rng.nextFloat() < 0.5 ? -36 : 36);
+        this.spawnRoadObstacle('explosive_barrel', bx, -42, 36, 40, 22, 0, 112, coinUnit * 2, 2, barrelHp);
+      }
+    } else if (this.stageRuleMode === 'open_plaza') {
+      this.ruleModeDirectorTimer -= dt;
+      if (this.ruleModeDirectorTimer <= 0 && this.time < this.stage.duration - 2.6) {
+        this.ruleModeDirectorTimer = 3.8;
+        const baseHp = Math.max(20, this.stage.summonHp * 0.85);
+        const flankType: MonsterId = this.stage.id >= 25 ? 'monkey_imp' : 'beetle';
+        this.spawnMonster(flankType, 0, baseHp, -72, -18);
+        this.spawnMonster(flankType, 1, baseHp, 72, -18);
+      }
+    }
+  }
+
   private updateRoadObstacles(dt: number): void {
     for (let i = 0; i < this.obstacles.length; i++) {
       const ob = this.obstacles[i];
       if (!ob.active) continue;
+      if (ob.kind === 'enemy_tower') {
+        if (ob.hitFlash > 0) ob.hitFlash = Math.max(0, ob.hitFlash - dt);
+        if (ob.y < ob.anchorY) {
+          ob.y = Math.min(ob.anchorY, ob.y + ob.vy * dt);
+        } else {
+          ob.rot = Math.atan2(this.squadY - ob.y, this.squadX - ob.x);
+          ob.fireTimer -= dt;
+          if (ob.fireTimer <= 0) {
+            ob.fireTimer = ob.towerKind === 'laser' ? 3.2 : 2.55;
+            if (ob.towerKind === 'laser') {
+              this.spawnEnemyHazard('laser_col', ob.x, 420, 38, 0, 1, 0.95, 0.34);
+            } else if (ob.towerKind === 'flame') {
+              for (let k = -1; k <= 1; k++) {
+                const ang = Math.atan2(this.squadY - ob.y, this.squadX - ob.x) + k * 0.24;
+                this.fireBossProjectile(ob.x, ob.y + 18, ob.x + Math.cos(ang) * 200, ob.y + 18 + Math.sin(ang) * 200, 210, 8, 0, 'heavy', 1, 0, 0, true);
+              }
+            } else {
+              for (let k = -1; k <= 1; k++) {
+                const ang = Math.atan2(this.squadY - ob.y, this.squadX - ob.x) + k * 0.16;
+                this.fireBossProjectile(ob.x, ob.y + 18, ob.x + Math.cos(ang) * 200, ob.y + 18 + Math.sin(ang) * 200, 235, 7, 0, 'orb', 1, 0, 0, true);
+              }
+            }
+          }
+        }
+        continue;
+      }
+
       ob.y += ob.vy * dt;
       ob.x += ob.vx * dt;
       if (ob.kind === 'saw_blade') {
@@ -3745,6 +3966,23 @@ export class CombatWorld {
 
   private spawnTimelineEvents(): void {
     const evs = this.stage.events;
+    if (this.stageRuleMode === 'boss_rush') {
+      // Zero trash waves on Boss Rush — launch Boss #1 immediately after opening beat!
+      this.nextEventIdx = evs.length;
+      if (!this.boss.active && this.bossSpawnTime === 0 && this.time >= 0.65 && this.bossRushQueue.length > 0) {
+        // Opening Boss-Rush Tactical Supply (compensates for zero pre-Boss gates!)
+        if (this.totalFrogCount < 8) {
+          this.addFrogs('basic', Math.min(4, 8 - this.totalFrogCount), true);
+        }
+        this.shieldCharges = Math.min(3, this.shieldCharges + 1);
+        this.ultCharge = Math.max(this.ultCharge, 75);
+        this.runAtkMult += 0.25;
+        this.rollRogueDraftChoices();
+        const hpScale = this.bossRushTotal >= 3 ? 0.26 : 0.34;
+        this.spawnBossById(this.bossRushQueue[0], hpScale, 2);
+      }
+      return;
+    }
     const mapLane = (ln: 0 | 1): 0 | 1 => (this.laneMirror ? (ln === 0 ? 1 : 0) : ln);
     while ((!this.boss.active || this.isBountyMode) && this.nextEventIdx < evs.length && this.time >= evs[this.nextEventIdx].timeSec) {
       const ev = evs[this.nextEventIdx++];
@@ -3869,9 +4107,12 @@ export class CombatWorld {
     }
 
     const cycleMeta = getStageCycleMeta(this.stage.id);
-    const shouldSpawnBoss = this.isBountyMode
-      ? !this.boss.active && this.bossSpawnTime === 0 && this.time >= 0.8
-      : !this.boss.active && !this.funVaultChest.active && this.bossSpawnTime === 0 && this.time >= this.stage.duration;
+    const shouldSpawnBoss =
+      this.stageRuleMode === 'timed_survival'
+        ? false
+        : this.isBountyMode
+          ? !this.boss.active && this.bossSpawnTime === 0 && this.time >= 0.8
+          : !this.boss.active && !this.funVaultChest.active && this.bossSpawnTime === 0 && this.time >= this.stage.duration;
 
     if (shouldSpawnBoss && cycleMeta.isVaultFinale && !this.isBountyMode) {
       // Pos 6 Fun Obstacle Finale (Option A): Giant Golden Vault Chest Pinata instead of regular Boss!
@@ -3889,106 +4130,118 @@ export class CombatWorld {
       vc.hitFlash = 0;
       vc.cracked = false;
       for (const ob of this.obstacles) {
-        if (ob.kind === 'barricade' || ob.kind === 'saw_blade') ob.active = false;
+        if (ob.kind === 'barricade' || ob.kind === 'saw_blade' || ob.kind === 'enemy_tower') ob.active = false;
       }
       this.midEventBannerText = '终点黄金大宝箱降临！8.5秒全火力狂轰爆金！';
       this.midEventBannerTimer = 2.6;
       this.events.push('GATE_UPGRADED', ROAD_CENTER, 175, 0, true, 'caishen', '终点黄金大宝箱！狂轰爆金！');
     } else if (shouldSpawnBoss) {
+      this.spawnBossById(this.stage.bossId, 1.0);
+    }
+  }
+
+  private spawnBossById(bossId: BossId, rushHpMult = 1.0, maxPhasesCap?: 1 | 2 | 3 | 4): void {
+    const cycleMeta = getStageCycleMeta(this.stage.id);
+    if (this.bossSpawnTime === 0) {
       this.bossSpawnTime = this.time;
       this.bossEntryDps = this.estimateSingleTargetDps();
-      const bCfg = ConfigRegistry.bundle.bosses[this.stage.bossId];
-      const chapter = this.isBountyMode
-        ? Math.max(1, Math.min(30, this.stage.id - 9100))
-        : Math.max(
-            1,
-            Math.min(30, Math.ceil((this.stage.id >= 9000 ? this.save.unlockedStage : this.stage.id) / 10))
-          );
-      const isDark = bCfg.bossTier === 'dark_hero';
-      const sId = this.stage.id;
-      const baseBossBoost =
-        sId === 1
-          ? 0.80
-          : sId === 2
-            ? 1.15
-            : sId === 3
-              ? 1.38
-              : sId <= 10
-                ? 1.55 + (sId - 3) * 0.16
-                : sId <= 50
-                  ? 2.67 + (sId - 10) * 0.026
-                  : sId <= 100
-                    ? 3.85 + (sId - 50) * 0.008
-                    : sId <= 200
-                      ? 4.25 - (sId - 100) * 0.010
-                      : 3.25 - (sId - 200) * 0.010;
-      const cycleBossMult = this.isBountyMode || sId >= 9000 ? 1.0 : cycleMeta.bossMult;
-      const bossTankBoost = this.isBountyMode ? 1.0 : baseBossBoost * cycleBossMult * (isDark && sId >= 5 ? 1.14 : 1.0);
-      const hp = this.isBountyMode
-        ? 999_999_999
-        : Math.max(100, Math.round(this.stage.bossHp * this.tuners.bossHpMult * bossTankBoost));
-      // Boss species-specific 《奶蛙学》 deadpan intro quip (zero repetitive Pos-based script loop!)
-      if (!this.isBountyMode) {
-        this.bossSpeechText = getBossSpeciesQuip(bCfg.id, 'intro');
-        this.bossSpeechTimer = 2.7;
-      }
-      const baseWeave = bCfg.bossTier === 'dark_hero' ? 96 : 82;
-      const stageBoost = Math.min(26, Math.floor((this.isBountyMode ? this.save.unlockedStage : this.stage.id) * 0.22));
-      const weaveSpd = Math.min(126, baseWeave + stageBoost);
-      const targetY = this.isBountyMode ? 148 : 155;
-      // v5.1 Flexible 1/2/3/4-Phase Boss Ecology:
-      // 1-phase quick fights (S1 & early slimes/shrooms), 2-phase classic enrage, 3-phase Overlords, 4-phase Apex Laughing Demon Kings!
-      const computedMaxPhases: 1 | 2 | 3 | 4 = this.isBountyMode
-        ? 4
-        : this.stage.id === 1
-          ? 1
-          : bCfg.maxPhases === 4
-            ? 4
-            : bCfg.maxPhases === 1
-              ? 1
-              : chapter >= 11 && isDark
-                ? (Math.max(3, bCfg.maxPhases) as 1 | 2 | 3 | 4)
-                : bCfg.maxPhases;
-      // Cleanly clear lingering road traps (barricades/saws/stage lasers) as the Boss arena opens!
-      for (const ob of this.obstacles) {
-        if (ob.kind === 'barricade' || ob.kind === 'saw_blade') ob.active = false;
-      }
-      for (const eh of this.enemyHazards) eh.active = false;
-      this.bossEntered = false;
-      this.bossMarchY = targetY;
-      this.boss.active = true;
-      this.boss.id = this.nextEntityId++;
-      this.boss.bossId = bCfg.id;
-      this.boss.name = this.isBountyMode ? `LV.${chapter} ${bCfg.name}` : bCfg.name;
-      this.boss.x = ROAD_CENTER;
-      this.boss.y = -85;
-      this.boss.targetY = targetY;
-      this.boss.vx = (this.rng.nextFloat() < 0.5 ? -1 : 1) * weaveSpd;
-      this.boss.hp = hp;
-      this.boss.maxHp = hp;
-      this.boss.speed = this.isBountyMode ? 0 : bCfg.speed;
-      this.boss.radius = bCfg.radius;
-      this.boss.enraged = false;
-      this.boss.hitFlash = 0;
-      this.boss.burnTimer = 0;
-      this.boss.chillTimer = 0;
-      this.boss.summonTimer = bCfg.summonInterval;
-      this.boss.attackTimer = this.isBountyMode ? 1.15 : Math.min(1.25, bCfg.attackInterval);
-      this.boss.telegraphTimer = 0;
-      this.boss.aimX = this.squadX;
-      this.boss.aimY = this.squadY;
-      this.boss.attackCycle = 0;
-      this.boss.bountyPhase = 1;
-      this.boss.phaseArmorTimer = 0;
-      this.boss.phaseLocksTriggered = 0;
-      this.boss.maxPhases = computedMaxPhases;
-      this.boss.weakShieldHp = 0;
-      this.boss.weakShieldMaxHp = 0;
-      this.boss.weakShieldTimer = 0;
-      this.boss.stunVulnerabilityTimer = 0;
-      this.boss.demonTier = chapter;
-      this.events.push('BOSS_WARNING', ROAD_CENTER, targetY, hp);
     }
+    const bCfg = ConfigRegistry.bundle.bosses[bossId] ?? ConfigRegistry.bundle.bosses[this.stage.bossId];
+    const chapter = this.isBountyMode
+      ? Math.max(1, Math.min(30, this.stage.id - 9100))
+      : Math.max(
+          1,
+          Math.min(30, Math.ceil((this.stage.id >= 9000 ? this.save.unlockedStage : this.stage.id) / 10))
+        );
+    const isDark = bCfg.bossTier === 'dark_hero';
+    const sId = this.stage.id;
+    const baseBossBoost =
+      sId === 1
+        ? 0.80
+        : sId === 2
+          ? 1.15
+          : sId === 3
+            ? 1.38
+            : sId <= 10
+              ? 1.55 + (sId - 3) * 0.16
+              : sId <= 50
+                ? 2.67 + (sId - 10) * 0.026
+                : sId <= 100
+                  ? 3.85 + (sId - 50) * 0.008
+                  : sId <= 200
+                    ? 4.25 - (sId - 100) * 0.010
+                    : 3.25 - (sId - 200) * 0.010;
+    const cycleBossMult = this.isBountyMode || sId >= 9000 ? 1.0 : cycleMeta.bossMult;
+    const bossTankBoost = this.isBountyMode ? 1.0 : baseBossBoost * cycleBossMult * (isDark && sId >= 5 ? 1.14 : 1.0) * rushHpMult;
+    const hp = this.isBountyMode
+      ? 999_999_999
+      : Math.max(100, Math.round(this.stage.bossHp * this.tuners.bossHpMult * bossTankBoost));
+    if (!this.isBountyMode) {
+      this.bossSpeechText = getBossSpeciesQuip(bCfg.id, 'intro');
+      this.bossSpeechTimer = 2.7;
+    }
+    const baseWeave = bCfg.bossTier === 'dark_hero' ? 96 : 82;
+    const stageBoost = Math.min(26, Math.floor((this.isBountyMode ? this.save.unlockedStage : this.stage.id) * 0.22));
+    const weaveSpd = Math.min(126, baseWeave + stageBoost);
+    const targetY = this.isBountyMode ? 148 : 155;
+    let computedMaxPhases: 1 | 2 | 3 | 4 = this.isBountyMode
+      ? 4
+      : this.stage.id === 1
+        ? 1
+        : bCfg.maxPhases === 4
+          ? 4
+          : bCfg.maxPhases === 1
+            ? 1
+            : chapter >= 11 && isDark
+              ? (Math.max(3, bCfg.maxPhases) as 1 | 2 | 3 | 4)
+              : bCfg.maxPhases;
+    if (maxPhasesCap !== undefined && computedMaxPhases > maxPhasesCap) {
+      computedMaxPhases = maxPhasesCap;
+    }
+    for (const ob of this.obstacles) {
+      if (ob.kind === 'barricade' || ob.kind === 'saw_blade' || ob.kind === 'enemy_tower') ob.active = false;
+    }
+    for (const eh of this.enemyHazards) eh.active = false;
+    this.bossEntered = false;
+    this.bossMarchY = targetY;
+    this.bossPhase = 1;
+    this.boss.active = true;
+    this.boss.id = this.nextEntityId++;
+    this.boss.bossId = bCfg.id;
+    this.boss.name =
+      this.stageRuleMode === 'boss_rush'
+        ? `[${this.bossRushIndex + 1}/${this.bossRushTotal}] ${bCfg.name}`
+        : this.isBountyMode
+          ? `LV.${chapter} ${bCfg.name}`
+          : bCfg.name;
+    this.boss.x = ROAD_CENTER;
+    this.boss.y = -85;
+    this.boss.targetY = targetY;
+    this.boss.vx = (this.rng.nextFloat() < 0.5 ? -1 : 1) * weaveSpd;
+    this.boss.hp = hp;
+    this.boss.maxHp = hp;
+    this.boss.speed = this.isBountyMode ? 0 : bCfg.speed;
+    this.boss.radius = bCfg.radius;
+    this.boss.enraged = false;
+    this.boss.hitFlash = 0;
+    this.boss.burnTimer = 0;
+    this.boss.chillTimer = 0;
+    this.boss.summonTimer = bCfg.summonInterval;
+    this.boss.attackTimer = this.isBountyMode ? 1.15 : Math.min(1.25, bCfg.attackInterval);
+    this.boss.telegraphTimer = 0;
+    this.boss.aimX = this.squadX;
+    this.boss.aimY = this.squadY;
+    this.boss.attackCycle = 0;
+    this.boss.bountyPhase = 1;
+    this.boss.phaseArmorTimer = 0;
+    this.boss.phaseLocksTriggered = 0;
+    this.boss.maxPhases = computedMaxPhases;
+    this.boss.weakShieldHp = 0;
+    this.boss.weakShieldMaxHp = 0;
+    this.boss.weakShieldTimer = 0;
+    this.boss.stunVulnerabilityTimer = 0;
+    this.boss.demonTier = chapter;
+    this.events.push('BOSS_WARNING', ROAD_CENTER, targetY, hp);
   }
 
   private allocBullet(): BulletSlot | null {
@@ -4754,7 +5007,10 @@ export class CombatWorld {
 
     this.spawnTimelineEvents();
     this.updateFunStageDirector(dt);
-    this.updateAntiDeadAirDirector(dt);
+    this.updateStageRuleDirector(dt);
+    if (this.stageRuleMode !== 'boss_rush') {
+      this.updateAntiDeadAirDirector(dt);
+    }
     this.updateRoadObstacles(dt);
     this.updateStandeeTurrets(dt);
     this.updateFunVaultChest(dt);
@@ -5014,19 +5270,28 @@ export class CombatWorld {
         continue;
       }
 
-      // Pos 6/7 Pressurized Biogas Explosive Barrels (shoot to chain-detonate entire row!)
+      // Pos 6/7 Pressurized Biogas Explosive Barrels & Siege Enemy Towers!
       let hitExpBarrel = false;
       for (let oi = 0; oi < this.obstacles.length; oi++) {
         const ob = this.obstacles[oi];
-        if (!ob.active || ob.kind !== 'explosive_barrel') continue;
+        if (!ob.active || (ob.kind !== 'explosive_barrel' && ob.kind !== 'enemy_tower')) continue;
         const rad = ob.radius + b.radius;
         const dx = b.x - ob.x;
         const dy = b.y - ob.y;
         if (dx * dx + dy * dy <= rad * rad) {
-          ob.hp -= b.dmg;
+          const dealt = ob.kind === 'enemy_tower' ? Math.max(1, b.dmg * 1.35 * this.getEffectiveBossDmgMult()) : b.dmg;
+          this.recordLiveDamage(Math.min(ob.hp, dealt));
+          ob.hp -= dealt;
           ob.hitFlash = 0.08;
+          if (ob.kind === 'enemy_tower') {
+            this.events.push('ENTITY_DAMAGED', ob.x, ob.y - 6, Math.round(dealt), b.isCrit, b.kind);
+          }
           if (ob.hp <= 0) {
-            this.detonateExplosiveBarrel(ob, 0);
+            if (ob.kind === 'enemy_tower') {
+              this.destroyEnemyTower(ob);
+            } else {
+              this.detonateExplosiveBarrel(ob, 0);
+            }
           }
           hitExpBarrel = true;
           break;
@@ -5592,6 +5857,24 @@ export class CombatWorld {
         const isDark = bCfg.bossTier === 'dark_hero';
         this.events.push('EXPLOSION', bs.x, bs.y, 140, true, 'mecha');
         this.events.push('BOSS_DEFEATED', bs.x, bs.y, bossCoinDrop, isDark, 'basic', bs.bossId);
+
+        // v6.0.0 Boss Rush Gauntlet: advance to next Boss with instant shield + ult + 3-card draft!
+        if (this.stageRuleMode === 'boss_rush' && this.bossRushIndex + 1 < this.bossRushTotal) {
+          this.bossRushIndex++;
+          if (this.shieldCharges < 3) {
+            this.shieldCharges = Math.min(3, this.shieldCharges + 1);
+            this.events.push('SHIELD_GAINED', this.squadX, this.squadY, this.shieldCharges, true, 'angel');
+          }
+          this.addUltCharge(45, false);
+          this.rollRogueDraftChoices();
+          const hpScale = this.bossRushTotal >= 3 ? 0.28 : 0.36;
+          const nextBossId = this.bossRushQueue[this.bossRushIndex];
+          this.midEventBannerText = `车轮战进度 ${this.bossRushIndex + 1}/${this.bossRushTotal} · 下一位魔王登场!`;
+          this.midEventBannerTimer = 2.4;
+          this.spawnBossById(nextBossId, hpScale, 2);
+          return;
+        }
+
         // Tightly sync 1.85s buffer with bossDeathFx.duration = 1.85s (zero awkward empty tail!)
         this.bossVictoryDelayTimer = 1.85;
         return;

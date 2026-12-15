@@ -1,4 +1,187 @@
-import { BossId } from '../../config/schema';
+import { BossId, ThemeId } from '../../config/schema';
+
+export type StageRuleMode =
+  | 'standard_push'
+  | 'narrow_bridge'
+  | 'open_plaza'
+  | 'siege_towers'
+  | 'obstacle_vault'
+  | 'trap_gauntlet'
+  | 'timed_survival'
+  | 'boss_rush';
+
+export interface StageRuleMeta {
+  mode: StageRuleMode;
+  badge: string;
+  colorHex: string;
+  desc: string;
+}
+
+export const STAGE_RULE_DEFS: Record<StageRuleMode, StageRuleMeta> = {
+  standard_push: {
+    mode: 'standard_push',
+    badge: '常规推进',
+    colorHex: '#4ADE80',
+    desc: '经典双道穿门推进，迎战关底魔王'
+  },
+  narrow_bridge: {
+    mode: 'narrow_bridge',
+    badge: '窄桥高压',
+    colorHex: '#F97316',
+    desc: '独木窄桥走位受限，穿透与爆桶威力翻倍'
+  },
+  open_plaza: {
+    mode: 'open_plaza',
+    badge: '广场围剿',
+    colorHex: '#A78BFA',
+    desc: '全宽广场两翼包抄，360°风筝清潮+18%币'
+  },
+  siege_towers: {
+    mode: 'siege_towers',
+    badge: '拆塔攻城',
+    colorHex: '#FB7185',
+    desc: '强拆敌方机枪/激光碉堡，拆塔爆箱掉护盾'
+  },
+  obstacle_vault: {
+    mode: 'obstacle_vault',
+    badge: '过障淘金',
+    colorHex: '#38BDF8',
+    desc: '绕路障炸爆桶，终点狂轰黄金大宝箱'
+  },
+  trap_gauntlet: {
+    mode: 'trap_gauntlet',
+    badge: '机关试炼',
+    colorHex: '#67E8F9',
+    desc: '穿激光/流星预警阵，踩立牌机关炮反制'
+  },
+  timed_survival: {
+    mode: 'timed_survival',
+    badge: '定时生存',
+    colorHex: '#FDE047',
+    desc: '扛住 26 秒高密精英怪潮即胜，金币+35%'
+  },
+  boss_rush: {
+    mode: 'boss_rush',
+    badge: '魔王车轮',
+    colorHex: '#F472B6',
+    desc: '零杂兵连挑多位魔王，每斩一位立刻三选一'
+  }
+};
+
+/**
+ * 8 类主线关卡玩法形态非重复排布（对标《弓箭传说 2》《弹壳》《Mob Control》）：
+ * - S1–S5：清爽新手教学期（全部 standard_push）
+ * - Pos 6：过障淘金；Pos 7：机关试炼；Pos 10：十关大坎；Pos 1：开章缓冲
+ * - Pos 2/3/4/5/8/9：按章节动态错位轮换「窄桥高压 / 广场围剿 / 拆塔攻城 / 定时生存 / 魔王车轮战」，绝不死板循环！
+ */
+export function getStageRuleMode(stageId: number): StageRuleMode {
+  if (stageId <= 5 || stageId >= 9000) return 'standard_push';
+  const chapter = Math.floor((stageId - 1) / 10) + 1;
+  const pos = ((stageId - 1) % 10) + 1;
+  if (pos === 6) return 'obstacle_vault';
+  if (pos === 7) return 'trap_gauntlet';
+  if (pos === 1 || pos === 10) return 'standard_push';
+
+  // Chapter 1 (S8=拆塔攻城, S9=定时生存) introduces new modes immediately!
+  if (chapter === 1) {
+    if (pos === 8) return 'siege_towers';
+    if (pos === 9) return 'timed_survival';
+    return 'standard_push';
+  }
+  // Chapter 2 showcases the remaining modes right away (S12 窄桥, S13 广场, S14 魔王车轮, S18 拆塔, S19 生存)!
+  if (chapter === 2) {
+    if (pos === 2) return 'narrow_bridge';
+    if (pos === 3) return 'open_plaza';
+    if (pos === 4) return 'boss_rush';
+    if (pos === 8) return 'siege_towers';
+    if (pos === 9) return 'timed_survival';
+    return 'standard_push';
+  }
+
+  // Ch.3–30: Non-repeating rotated tactical schedules per chapter!
+  const templates: readonly (readonly StageRuleMode[])[] = [
+    ['narrow_bridge', 'standard_push', 'siege_towers', 'boss_rush', 'open_plaza', 'timed_survival'],
+    ['open_plaza', 'siege_towers', 'standard_push', 'timed_survival', 'narrow_bridge', 'boss_rush'],
+    ['siege_towers', 'narrow_bridge', 'timed_survival', 'standard_push', 'boss_rush', 'open_plaza'],
+    ['standard_push', 'open_plaza', 'boss_rush', 'narrow_bridge', 'timed_survival', 'siege_towers'],
+    ['timed_survival', 'boss_rush', 'narrow_bridge', 'siege_towers', 'standard_push', 'open_plaza']
+  ];
+  const slotMap: Record<number, number> = { 2: 0, 3: 1, 4: 2, 5: 3, 8: 4, 9: 5 };
+  const slotIdx = slotMap[pos];
+  if (slotIdx === undefined) return 'standard_push';
+  const tpl = templates[(chapter - 3) % templates.length];
+  return tpl[slotIdx];
+}
+
+export function getStageRuleMeta(stageId: number): StageRuleMeta {
+  return STAGE_RULE_DEFS[getStageRuleMode(stageId)];
+}
+
+/**
+ * 10 张 AI 精绘 16-bit 高清无缝场景图映射全部 30 章（附带各章专属色调微调，确保 30 章既高清精致又互不雷同）
+ */
+export interface PaintedSceneMapping {
+  sceneKey: string;
+  tint: readonly [number, number, number];
+}
+
+export const PAINTED_SCENE_KEYS: readonly string[] = [
+  'scene_lilypad',
+  'scene_night_market',
+  'scene_volcano',
+  'scene_pirate_deck',
+  'scene_cyber',
+  'scene_temple',
+  'scene_frost_port',
+  'scene_blood_castle',
+  'scene_mushroom',
+  'scene_cosmos_temple'
+];
+
+export function getPaintedSceneForTheme(themeId: ThemeId | string): PaintedSceneMapping {
+  switch (themeId) {
+    case 'lilypad':        return { sceneKey: 'scene_lilypad',      tint: [1.0, 1.0, 1.0] };
+    case 'cloud_bamboo':   return { sceneKey: 'scene_lilypad',      tint: [0.84, 1.04, 0.96] };
+    case 'naitopia_edge':  return { sceneKey: 'scene_lilypad',      tint: [1.06, 0.92, 1.08] };
+
+    case 'night_market':   return { sceneKey: 'scene_night_market', tint: [1.0, 1.0, 1.0] };
+    case 'shadow_village': return { sceneKey: 'scene_night_market', tint: [0.84, 0.82, 1.06] };
+    case 'hive_fortress':  return { sceneKey: 'scene_night_market', tint: [1.08, 0.96, 0.72] };
+
+    case 'volcano':        return { sceneKey: 'scene_volcano',      tint: [1.0, 1.0, 1.0] };
+    case 'dragon_lair':    return { sceneKey: 'scene_volcano',      tint: [1.08, 0.82, 0.84] };
+    case 'chaos_forge':    return { sceneKey: 'scene_volcano',      tint: [0.96, 0.84, 1.08] };
+
+    case 'pirate_deck':    return { sceneKey: 'scene_pirate_deck',  tint: [1.0, 1.0, 1.0] };
+    case 'clocktower':     return { sceneKey: 'scene_pirate_deck',  tint: [1.06, 0.94, 0.82] };
+    case 'fossil_pit':     return { sceneKey: 'scene_pirate_deck',  tint: [1.08, 0.88, 0.78] };
+
+    case 'cyber':          return { sceneKey: 'scene_cyber',        tint: [1.0, 1.0, 1.0] };
+    case 'disco_floor':    return { sceneKey: 'scene_cyber',        tint: [1.12, 0.88, 1.1] };
+    case 'mecha_citadel':  return { sceneKey: 'scene_cyber',        tint: [1.08, 0.84, 0.9] };
+    case 'thunder_plant':  return { sceneKey: 'scene_cyber',        tint: [1.06, 1.04, 0.86] };
+    case 'fourier_sea':    return { sceneKey: 'scene_cyber',        tint: [0.82, 1.08, 1.02] };
+
+    case 'temple':         return { sceneKey: 'scene_temple',       tint: [1.0, 1.0, 1.0] };
+    case 'peach_vault':    return { sceneKey: 'scene_temple',       tint: [1.08, 1.02, 0.82] };
+    case 'galactic_hall':  return { sceneKey: 'scene_temple',       tint: [0.92, 0.96, 1.1] };
+
+    case 'frost_port':     return { sceneKey: 'scene_frost_port',   tint: [1.0, 1.0, 1.0] };
+    case 'tide_dome':      return { sceneKey: 'scene_frost_port',   tint: [0.9, 0.94, 1.12] };
+    case 'lunar_base':     return { sceneKey: 'scene_frost_port',   tint: [0.88, 0.92, 1.0] };
+
+    case 'blood_castle':   return { sceneKey: 'scene_blood_castle', tint: [1.0, 1.0, 1.0] };
+    case 'time_corridor':  return { sceneKey: 'scene_blood_castle', tint: [0.84, 1.04, 0.98] };
+
+    case 'mushroom':       return { sceneKey: 'scene_mushroom',     tint: [1.0, 1.0, 1.0] };
+    case 'void_rift':      return { sceneKey: 'scene_mushroom',     tint: [0.96, 0.84, 1.12] };
+    case 'dark_matter':    return { sceneKey: 'scene_mushroom',     tint: [0.88, 0.8, 1.08] };
+
+    case 'star_ring':      return { sceneKey: 'scene_cosmos_temple', tint: [0.86, 0.98, 1.12] };
+    case 'cosmos_temple':
+    default:               return { sceneKey: 'scene_cosmos_temple', tint: [1.0, 1.0, 1.0] };
+  }
+}
 
 /**
  * 对标《向僵尸开炮》长线耐玩度引擎：

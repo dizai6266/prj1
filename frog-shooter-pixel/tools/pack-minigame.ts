@@ -82,10 +82,20 @@ async function packAll(): Promise<void> {
       legalComments: 'none'
     });
 
+    const scenesSrc = path.join(srcAssets, 'scenes');
     fs.cpSync(srcAssets, path.join(t.outDir, 'assets'), {
       recursive: true,
-      filter: (src) => !src.endsWith('.woff2')
+      filter: (src) => !src.endsWith('.woff2') && !src.startsWith(scenesSrc)
     });
+
+    const subpkgDir = path.join(t.outDir, 'subpkg_scenes');
+    let subpkgKb = '0.0';
+    if (fs.existsSync(scenesSrc)) {
+      fs.mkdirSync(path.join(subpkgDir, 'scenes'), { recursive: true });
+      fs.cpSync(scenesSrc, path.join(subpkgDir, 'scenes'), { recursive: true });
+      fs.writeFileSync(path.join(subpkgDir, 'game.js'), '// v6.0.0 Painted scene textures subpackage\n');
+      subpkgKb = (dirTotalBytes(subpkgDir) / 1024).toFixed(1);
+    }
 
     fs.writeFileSync(
       path.join(t.outDir, 'game.json'),
@@ -96,7 +106,10 @@ async function packAll(): Promise<void> {
           networkTimeout: {
             request: 10000,
             downloadFile: 10000
-          }
+          },
+          subpackages: fs.existsSync(subpkgDir)
+            ? [{ name: 'subpkg_scenes', root: 'subpkg_scenes/' }]
+            : []
         },
         null,
         2
@@ -105,9 +118,13 @@ async function packAll(): Promise<void> {
 
     fs.writeFileSync(path.join(t.outDir, t.projectFile), JSON.stringify(t.projectJson, null, 2));
 
-    const totalKb = (dirTotalBytes(t.outDir) / 1024).toFixed(1);
+    const totalBytes = dirTotalBytes(t.outDir);
+    const subpkgBytes = fs.existsSync(subpkgDir) ? dirTotalBytes(subpkgDir) : 0;
+    const mainKb = ((totalBytes - subpkgBytes) / 1024).toFixed(1);
     const jsKb = (fs.statSync(path.join(t.outDir, 'game.js')).size / 1024).toFixed(1);
-    console.log(`[pack-minigame] ${t.id.padEnd(6)} -> ${t.outDir} | game.js=${jsKb} KB | total=${totalKb} KB (< 4096 KB main pkg limit)`);
+    console.log(
+      `[pack-minigame] ${t.id.padEnd(6)} -> ${t.outDir} | game.js=${jsKb} KB | mainPkg=${mainKb} KB (< 4096 KB) | subpkg_scenes=${subpkgKb} KB`
+    );
   }
 }
 
