@@ -595,7 +595,7 @@ function findMaskBounds(width: number, height: number, mask: Uint8Array): {
  */
 function buildAuthenticMemeUltGifs(rawDir: string): RawSprite[] {
   const out: RawSprite[] = [];
-  const box = 42; // +2px outline = 44x44 chunky 16-bit retro pixel art frames (crisp & compact < 400KB!)
+  const box = 40; // +2px outline = 42x42 chunky 16-bit retro pixel art frames (crisp & compact < 400KB!)
 
   const drawImpactLines = (sp: RawSprite, side: 'left' | 'right', cy: number) => {
     const gold = hexToRgba('#FACC15');
@@ -2337,20 +2337,20 @@ function buildAllNaiwaVillains(rawDir: string): RawSprite[] {
     }
   }
 
-  // 3. All 12 Radically Differentiated Dark Corrupted Hero Bosses (unified 98~104px height band!)
+  // 3. All 12 Radically Differentiated Dark Corrupted Hero Bosses (unified 94~100px height band!)
   const darkHeroSpecs: { file: string; key: string; w: number; h: number }[] = [
-    { file: 'hero_angel.png', key: 'boss_dark_angel', w: 112, h: 102 },
-    { file: 'hero_devil.png', key: 'boss_dark_devil', w: 116, h: 100 },
-    { file: 'hero_wukong.png', key: 'boss_dark_wukong', w: 110, h: 104 },
-    { file: 'hero_chef.png', key: 'boss_dark_chef', w: 102, h: 102 },
-    { file: 'hero_agent.png', key: 'boss_dark_agent', w: 110, h: 98 },
-    { file: 'hero_pirate.png', key: 'boss_dark_pirate', w: 104, h: 102 },
-    { file: 'hero_wizard.png', key: 'boss_dark_wizard', w: 100, h: 102 },
-    { file: 'hero_pharaoh.png', key: 'boss_dark_pharaoh', w: 102, h: 100 },
-    { file: 'hero_astro.png', key: 'boss_dark_astro', w: 100, h: 100 },
-    { file: 'hero_mecha.png', key: 'boss_dark_mecha', w: 106, h: 102 },
-    { file: 'hero_abyss_dragon.png', key: 'boss_dark_abyss_dragon', w: 118, h: 102 },
-    { file: 'hero_cosmos_god.png', key: 'boss_dark_cosmos_god', w: 108, h: 104 }
+    { file: 'hero_angel.png', key: 'boss_dark_angel', w: 108, h: 98 },
+    { file: 'hero_devil.png', key: 'boss_dark_devil', w: 112, h: 96 },
+    { file: 'hero_wukong.png', key: 'boss_dark_wukong', w: 106, h: 100 },
+    { file: 'hero_chef.png', key: 'boss_dark_chef', w: 98, h: 98 },
+    { file: 'hero_agent.png', key: 'boss_dark_agent', w: 106, h: 94 },
+    { file: 'hero_pirate.png', key: 'boss_dark_pirate', w: 100, h: 98 },
+    { file: 'hero_wizard.png', key: 'boss_dark_wizard', w: 96, h: 98 },
+    { file: 'hero_pharaoh.png', key: 'boss_dark_pharaoh', w: 98, h: 96 },
+    { file: 'hero_astro.png', key: 'boss_dark_astro', w: 96, h: 96 },
+    { file: 'hero_mecha.png', key: 'boss_dark_mecha', w: 102, h: 98 },
+    { file: 'hero_abyss_dragon.png', key: 'boss_dark_abyss_dragon', w: 114, h: 98 },
+    { file: 'hero_cosmos_god.png', key: 'boss_dark_cosmos_god', w: 104, h: 100 }
   ];
   for (const ds of darkHeroSpecs) {
     let p = path.join(rawDir, ds.file);
@@ -7118,28 +7118,28 @@ function main() {
 
   // All 11 Authentic Naiwa Heroes (4 Expressive Frames _0.._3 Each = 44 Hero Frames!)
   const chromaSpecs: { file: string; key: string; w: number; h: number; fallbackFrom?: string }[] = [
-    // Unified Marmot Body-Height Normalization: every hero's actual marmot body (ears-to-feet)
-    // lands on the EXACT same ~46px scale; generous maxW lets wings/rifles/tridents/hammers extend freely without shrinking the body!
-    { file: 'hero_basic.png', key: 'hero_basic', w: 56, h: 52 },
-    { file: 'hero_angel.png', key: 'hero_angel', w: 68, h: 60, fallbackFrom: 'hero_basic.png' },
-    { file: 'hero_devil.png', key: 'hero_devil', w: 68, h: 55, fallbackFrom: 'hero_basic.png' },
-    { file: 'hero_wukong.png', key: 'hero_wukong', w: 68, h: 60, fallbackFrom: 'hero_basic.png' },
-    { file: 'hero_chef.png', key: 'hero_chef', w: 60, h: 58, fallbackFrom: 'hero_basic.png' },
-    { file: 'hero_agent.png', key: 'hero_agent', w: 64, h: 53, fallbackFrom: 'hero_basic.png' },
-    { file: 'hero_pirate.png', key: 'hero_pirate', w: 60, h: 56, fallbackFrom: 'hero_basic.png' },
-    { file: 'hero_wizard.png', key: 'hero_wizard', w: 60, h: 58, fallbackFrom: 'hero_basic.png' },
-    { file: 'hero_pharaoh.png', key: 'hero_pharaoh', w: 58, h: 54, fallbackFrom: 'hero_basic.png' },
-    { file: 'hero_astro.png', key: 'hero_astro', w: 56, h: 53, fallbackFrom: 'hero_basic.png' },
-    { file: 'hero_mecha.png', key: 'hero_mecha', w: 60, h: 54, fallbackFrom: 'hero_basic.png' },
-    { file: 'hero_caishen.png', key: 'hero_caishen', w: 64, h: 56, fallbackFrom: 'hero_basic.png' },
-    { file: 'hero_kungfu.png', key: 'hero_kungfu', w: 60, h: 54, fallbackFrom: 'hero_basic.png' },
-    { file: 'hero_dj.png', key: 'hero_dj', w: 58, h: 54, fallbackFrom: 'hero_basic.png' },
-    { file: 'hero_thor.png', key: 'hero_thor', w: 68, h: 57, fallbackFrom: 'hero_mecha.png' },
-    { file: 'hero_dino.png', key: 'hero_dino', w: 58, h: 54, fallbackFrom: 'hero_devil.png' },
-    { file: 'hero_neko_astro.png', key: 'hero_neko_astro', w: 56, h: 53, fallbackFrom: 'hero_astro.png' },
-    { file: 'hero_reaper.png', key: 'hero_reaper', w: 66, h: 55, fallbackFrom: 'hero_wizard.png' },
-    { file: 'hero_abyss_dragon.png', key: 'hero_abyss_dragon', w: 72, h: 56, fallbackFrom: 'hero_devil.png' },
-    { file: 'hero_cosmos_god.png', key: 'hero_cosmos_god', w: 66, h: 60, fallbackFrom: 'hero_angel.png' }
+    // Unified F1 Shadiao Marmot Body-Height Normalization: every hero's actual marmot body (ears-to-feet)
+    // lands on the EXACT same ~44px scale; generous maxW lets wings/rifles/tridents/hammers extend freely without shrinking the body!
+    { file: 'hero_basic.png', key: 'hero_basic', w: 54, h: 50 },
+    { file: 'hero_angel.png', key: 'hero_angel', w: 66, h: 58, fallbackFrom: 'hero_basic.png' },
+    { file: 'hero_devil.png', key: 'hero_devil', w: 66, h: 53, fallbackFrom: 'hero_basic.png' },
+    { file: 'hero_wukong.png', key: 'hero_wukong', w: 66, h: 58, fallbackFrom: 'hero_basic.png' },
+    { file: 'hero_chef.png', key: 'hero_chef', w: 58, h: 56, fallbackFrom: 'hero_basic.png' },
+    { file: 'hero_agent.png', key: 'hero_agent', w: 62, h: 51, fallbackFrom: 'hero_basic.png' },
+    { file: 'hero_pirate.png', key: 'hero_pirate', w: 58, h: 54, fallbackFrom: 'hero_basic.png' },
+    { file: 'hero_wizard.png', key: 'hero_wizard', w: 58, h: 56, fallbackFrom: 'hero_basic.png' },
+    { file: 'hero_pharaoh.png', key: 'hero_pharaoh', w: 56, h: 52, fallbackFrom: 'hero_basic.png' },
+    { file: 'hero_astro.png', key: 'hero_astro', w: 54, h: 51, fallbackFrom: 'hero_basic.png' },
+    { file: 'hero_mecha.png', key: 'hero_mecha', w: 58, h: 52, fallbackFrom: 'hero_basic.png' },
+    { file: 'hero_caishen.png', key: 'hero_caishen', w: 62, h: 54, fallbackFrom: 'hero_basic.png' },
+    { file: 'hero_kungfu.png', key: 'hero_kungfu', w: 58, h: 52, fallbackFrom: 'hero_basic.png' },
+    { file: 'hero_dj.png', key: 'hero_dj', w: 56, h: 52, fallbackFrom: 'hero_basic.png' },
+    { file: 'hero_thor.png', key: 'hero_thor', w: 66, h: 55, fallbackFrom: 'hero_mecha.png' },
+    { file: 'hero_dino.png', key: 'hero_dino', w: 56, h: 52, fallbackFrom: 'hero_devil.png' },
+    { file: 'hero_neko_astro.png', key: 'hero_neko_astro', w: 54, h: 51, fallbackFrom: 'hero_astro.png' },
+    { file: 'hero_reaper.png', key: 'hero_reaper', w: 64, h: 53, fallbackFrom: 'hero_wizard.png' },
+    { file: 'hero_abyss_dragon.png', key: 'hero_abyss_dragon', w: 70, h: 54, fallbackFrom: 'hero_devil.png' },
+    { file: 'hero_cosmos_god.png', key: 'hero_cosmos_god', w: 64, h: 58, fallbackFrom: 'hero_angel.png' }
   ];
 
   for (const spec of chromaSpecs) {
