@@ -1,7 +1,7 @@
 <?xml version='1.0' encoding='utf-8'?>
 <resources>
-    <string name="app_name">百变奶蛙突击</string>
-    <string name="title_activity_main">百变奶蛙突击</string>
-    <string name="package_name">com.naiwa.pixelassault</string>
-    <string name="custom_url_scheme">com.naiwa.pixelassault</string>
+    <string name="app_name">鼠鼠开炮</string>
+    <string name="title_activity_main">鼠鼠开炮</string>
+    <string name="package_name">com.marmot.pixelassault</string>
+    <string name="custom_url_scheme">com.marmot.pixelassault</string>
 </resources>

@@ -44,18 +44,18 @@ export const ULTIMATE_MEME_ORDER: readonly UltimateMemeId[] = [
 export const ULTIMATE_MEME_DEFS: Record<UltimateMemeId, UltimateMemeDef> = {
   laugh: {
     id: 'laugh',
-    name: '捧腹大笑',
-    shout: '众宾欢也·弹幕笑反！',
+    name: '山头尖叫·啊啊啊',
+    shout: '山头齐吼·弹幕震反！',
     tag: '弹反护盾',
-    desc: '将全场Boss弹幕反弹成追踪金弹 + 3道实体扩散声波环 + 圣盾与爆币',
+    desc: '将全场Boss弹幕震反成追踪金弹 + 3道实体扩散声波环 + 圣盾与爆币',
     spriteKey: 'ult_laugh',
     accentHex: '#FACC15',
     unlockClearStage: 0
   },
   boxing: {
     id: 'boxing',
-    name: '摆架势·奶蛙拳',
-    shout: '摆出架势·四记重拳破防！',
+    name: '地洞猛冲·土拨拳',
+    shout: '摆出架势·四记土拨重拳破防！',
     tag: '实体重拳',
     desc: '左右双道发射4记实体重拳横扫冲锋 · 3倍破锁2.2倍破盾击退',
     spriteKey: 'ult_boxing',
@@ -64,7 +64,7 @@ export const ULTIMATE_MEME_DEFS: Record<UltimateMemeId, UltimateMemeDef> = {
   },
   glance: {
     id: 'glance',
-    name: '惊鸿一瞥',
+    name: '草原死亡凝视',
     shout: '惊鸿一瞥·定身点射处决！',
     tag: '锁头处决',
     desc: '定身敌群3.2秒 + 锁头狙击5道精准贯穿雷光 · 2.6倍斩杀杂兵',
@@ -74,8 +74,8 @@ export const ULTIMATE_MEME_DEFS: Record<UltimateMemeId, UltimateMemeDef> = {
   },
   stare: {
     id: 'stare',
-    name: '抱胸审视',
-    shout: '死亡凝视·八连冰锥落雷！',
+    name: '抱爪审视',
+    shout: '高冷审视·八连冰锥落雷！',
     tag: '寒霜冰锥',
     desc: '5秒全屏65%极寒减速 + 精准召唤8枚实体冰锥钉击敌群与Boss',
     spriteKey: 'ult_stare',
@@ -84,30 +84,30 @@ export const ULTIMATE_MEME_DEFS: Record<UltimateMemeId, UltimateMemeDef> = {
   },
   rare_beam: {
     id: 'rare_beam',
-    name: '奶蛋·安迪',
-    shout: '安迪降临·五连星陨轰炸！',
+    name: '彩虹金萝卜陨石',
+    shout: '巨型萝卜降临·五连星陨轰炸！',
     tag: '轨道星陨',
-    desc: '精准锁头空投5颗巨型彩虹奶蛋陨石砸地重震 · 2倍破盾 + 6秒过载',
+    desc: '精准锁头空投5根巨型彩虹金萝卜陨石砸地重震 · 2倍破盾 + 6秒过载',
     spriteKey: 'ult_rare_beam',
     accentHex: '#F472B6',
     unlockClearStage: 20
   },
   naishi: {
     id: 'naishi',
-    name: '黄金小堆·奶屎',
-    shout: '黄金小堆空投·嘲讽引爆！',
+    name: '黄金土堆·地洞炸弹',
+    shout: '黄金土堆空投·嘲讽引爆！',
     tag: '实体嘲讽',
-    desc: '战场实投3座实体黄金奶屎嘲讽拉怪3.2秒 · 倒计时连环引爆 + 圣盾',
+    desc: '战场实投3座实体黄金土堆嘲讽拉怪3.2秒 · 倒计时连环引爆 + 圣盾',
     spriteKey: 'ult_naishi',
     accentHex: '#F59E0B',
     unlockClearStage: 10
   },
   naishu: {
     id: 'naishu',
-    name: '奶鼠旋风·聚怪',
-    shout: '六只魔性奶鼠·冲锋撕咬！',
+    name: '土拨鼠旋风·聚怪',
+    shout: '六只小土拨鼠·冲锋撕咬！',
     tag: '实体鼠群',
-    desc: '召唤6只实体像素奶鼠全屏追咬4秒 · 强力向中心聚怪并收尾聚爆',
+    desc: '召唤6只实体小土拨鼠全屏追咬4秒 · 强力向中心聚怪并收尾聚爆',
     spriteKey: 'ult_naishu',
     accentHex: '#38BDF8',
     unlockClearStage: 16
@@ -237,13 +237,13 @@ export function getUnlockedArmorySlots(save: Readonly<SaveSnapshot>): EquipSlotT
 export function getStageMilestoneUnlockNotices(clearedStageId: number): string[] {
   const notices: string[] = [];
   if (clearedStageId === 1) notices.push('科技【火力升级】已解锁');
-  if (clearedStageId === 3) notices.push('大招【摆架势·奶蛙拳】、科技【射速强化】与【弹药芯】已解锁');
+  if (clearedStageId === 3) notices.push('大招【地洞猛冲·土拨拳】、科技【射速强化】与【弹药芯】已解锁');
   if (clearedStageId === 5) notices.push('科技【开局人数】已解锁');
-  if (clearedStageId === 7) notices.push('大招【惊鸿一瞥】已解锁');
+  if (clearedStageId === 7) notices.push('大招【草原死亡凝视】已解锁');
   if (clearedStageId === 10) notices.push('兵工厂【幸运符】槽位已解锁');
-  if (clearedStageId === 12) notices.push('大招【抱胸审视】已解锁');
+  if (clearedStageId === 12) notices.push('大招【抱爪审视】已解锁');
   if (clearedStageId === 15) notices.push('兵工厂【表情包核】槽位已解锁');
-  if (clearedStageId === 20) notices.push('至强大招【奶蛋·安迪】已解锁');
+  if (clearedStageId === 20) notices.push('至强大招【彩虹金萝卜陨石】已解锁');
   return notices;
 }
 
@@ -311,7 +311,7 @@ export interface SaveSnapshot {
   totalFlyersSent: number;
   /** v5.3: one-time 100-flyer grand prize claimed flag */
   claimedFlyer100Reward: boolean;
-  /** v5.1: claimed 10-tier Naiwa Merit Milestones (奶学功勋) */
+  /** v5.1: claimed 10-tier Prairie Fame Milestones (山头声望碑) */
   claimedMilestones: string[];
   /** v5.5: Villain Codex kill counts keyed by `mob:<id>` or `boss:<id>` */
   codexKills: Record<string, number>;
@@ -552,7 +552,7 @@ export const BOUNTY_RANK_TIERS: readonly BountyRankTier[] = [
   { index: 1, name: '白银猎手', colorHex: '#CBD5E1', powerMult: 24, coinMult: 2.5, crates: 1 },
   { index: 2, name: '黄金破魔', colorHex: '#FACC15', powerMult: 48, coinMult: 4.0, crates: 2 },
   { index: 3, name: '钻石战神', colorHex: '#38BDF8', powerMult: 82, coinMult: 6.0, crates: 2 },
-  { index: 4, name: '王者蛙神', colorHex: '#F43F5E', powerMult: 130, coinMult: 9.0, crates: 3 }
+  { index: 4, name: '王者鼠神', colorHex: '#F43F5E', powerMult: 130, coinMult: 9.0, crates: 3 }
 ];
 
 export const ALL_HERO_IDS: readonly HeroId[] = [
@@ -1519,8 +1519,8 @@ export function resolveSummonGateHero(
 export const MAX_STARTING_SQUAD = 4;
 
 /**
- * 局外「开局编队」Lv.5~10 不再挤占局内 10 蛙扩编空间，转为全军「精锐编队光环」：
- * - Lv.1~4：开局上阵 1~4 只主力百变奶蛙
+ * 局外「开局编队」Lv.5~10 不再挤占局内 10 鼠扩编空间，转为全军「精锐编队光环」：
+ * - Lv.1~4：开局上阵 1~4 只主力土拨鼠英雄
  * - Lv.5~10：每级提供 +8% 全军基础伤害（最高 +48%）
  * - Lv.8+：开局额外自带 +1 层圣盾
  */
@@ -1743,7 +1743,7 @@ export function getTechVisualTier(lv: number, maxLv: number): 1 | 2 | 3 | 4 {
 
 const TECH_TIER_LABELS: Record<'atk' | 'squad' | 'rate', readonly [string, string, string, string]> = {
   atk: ['火药单弹', '穿甲双联弹', '重型烈焰弹', '轨道离子炮'],
-  squad: ['轻步小旗', '先锋战旗', '金狮骑盾', '王者奶蛙大纛'],
+  squad: ['轻步小旗', '先锋战旗', '金狮骑盾', '王者土拨大纛'],
   rate: ['单铜齿轮', '双涡轮发条', '蓝焰喷射机', '量子超频核']
 };
 
@@ -1827,7 +1827,7 @@ export function getAdHeroProgress(
 }
 
 /**
- * 同步解锁所有已同时满足「前置通关关卡 + 全局累计传单数」的同好传单奶蛙（绝不丢失、绝不冲突归零）。
+ * 同步解锁所有已同时满足「前置通关关卡 + 全局累计喊麦数」的山头喊麦土拨鼠（绝不丢失、绝不冲突归零）。
  */
 export function syncCumulativeAdHeroUnlocks(save: SaveSnapshot): HeroId[] {
   const newlyUnlocked: HeroId[] = [];
@@ -1961,7 +1961,7 @@ export function claimFlyer100GrandReward(save: SaveSnapshot): {
 }
 
 // ============================================================================
-// v5.1 10-Tier「奶学功勋」Long-Term Campaign Milestones (S10 -> S300)
+// v5.1 10-Tier「山头声望碑」Long-Term Campaign Milestones (S10 -> S300)
 // ============================================================================
 
 export interface NaiwaMilestoneDef {
@@ -1976,16 +1976,16 @@ export interface NaiwaMilestoneDef {
 }
 
 export const NAIWA_MILESTONES: readonly NaiwaMilestoneDef[] = [
-  { id: 'ms_s10', reqClearStage: 10, title: '池塘发声·我是奶蛙', citizenBadge: '无证大笑见习生', coins: 600, crates: 2, rewardNote: '600币 + 2奶盒' },
-  { id: 'ms_s30', reqClearStage: 30, title: '街头派单·意义不明', citizenBadge: '路边发传单专员', coins: 1800, crates: 3, rewardNote: '1.8K币 + 3奶盒' },
-  { id: 'ms_s60', reqClearStage: 60, title: '黄桃战备·糖水入魂', citizenBadge: '黄桃罐头品鉴官', coins: 4500, crates: 4, rewardNote: '4.5K币 + 4奶盒' },
-  { id: 'ms_s100', reqClearStage: 100, title: '百关笑穿·绝不叛变', citizenBadge: '世蛙会编外元老', coins: 12000, crates: 5, allStarUp: true, rewardNote: '12K币 + 5奶盒 + 全队★+1' },
-  { id: 'ms_s130', reqClearStage: 130, title: '深渊蹦迪·别笑超频', citizenBadge: '捧腹奥义研究员', coins: 22000, crates: 5, rewardNote: '22K币 + 5奶盒' },
-  { id: 'ms_s160', reqClearStage: 160, title: '胶带封嘴·物理静音', citizenBadge: '银胶带纪律委员', coins: 36000, crates: 6, rewardNote: '36K币 + 6奶盒' },
-  { id: 'ms_s200', reqClearStage: 200, title: '二卷屠神·小七吃撑', citizenBadge: '深渊安迪大师兄', coins: 65000, crates: 6, allStarUp: true, rewardNote: '65K币 + 6奶盒 + 全队★+1' },
-  { id: 'ms_s240', reqClearStage: 240, title: '星海化缘·流动立牌', citizenBadge: '奶托邦街头先知', coins: 95000, crates: 7, rewardNote: '95K币 + 7奶盒' },
-  { id: 'ms_s270', reqClearStage: 270, title: '五重战神·今夜星光', citizenBadge: '五重战神大祭司', coins: 140000, crates: 7, rewardNote: '140K币 + 7奶盒' },
-  { id: 'ms_s300', reqClearStage: 300, title: '终焉大笑·真我奶蛙', citizenBadge: '创世捧腹至尊蛙', coins: 250000, crates: 8, allStarUp: true, rewardNote: '250K币 + 8奶盒 + 全队★+1' }
+  { id: 'ms_s10', reqClearStage: 10, title: '山头发声·啊啊啊', citizenBadge: '无证尖叫见习鼠', coins: 600, crates: 2, rewardNote: '600币 + 2盲盒' },
+  { id: 'ms_s30', reqClearStage: 30, title: '大喇叭喊麦·震慑草坡', citizenBadge: '山头喊麦专员', coins: 1800, crates: 3, rewardNote: '1.8K币 + 3盲盒' },
+  { id: 'ms_s60', reqClearStage: 60, title: '脆萝卜战备·地洞囤粮', citizenBadge: '萝卜罐头品鉴官', coins: 4500, crates: 4, rewardNote: '4.5K币 + 4盲盒' },
+  { id: 'ms_s100', reqClearStage: 100, title: '百关吼穿·绝不静音', citizenBadge: '草原地洞编外元老', coins: 12000, crates: 5, allStarUp: true, rewardNote: '12K币 + 5盲盒 + 全队★+1' },
+  { id: 'ms_s130', reqClearStage: 130, title: '深渊蹦迪·声波超频', citizenBadge: '高音尖叫研究员', coins: 22000, crates: 5, rewardNote: '22K币 + 5盲盒' },
+  { id: 'ms_s160', reqClearStage: 160, title: '胶带反封·恶霸闭嘴', citizenBadge: '银胶带纪律委员', coins: 36000, crates: 6, rewardNote: '36K币 + 6盲盒' },
+  { id: 'ms_s200', reqClearStage: 200, title: '二卷屠神·萝卜吃撑', citizenBadge: '深渊囤粮大师兄', coins: 65000, crates: 6, allStarUp: true, rewardNote: '65K币 + 6盲盒 + 全队★+1' },
+  { id: 'ms_s240', reqClearStage: 240, title: '星海巡逻·流动立牌', citizenBadge: '大草原星际先知', coins: 95000, crates: 7, rewardNote: '95K币 + 7盲盒' },
+  { id: 'ms_s270', reqClearStage: 270, title: '五重战神·今夜星光', citizenBadge: '五重战神大祭司', coins: 140000, crates: 7, rewardNote: '140K币 + 7盲盒' },
+  { id: 'ms_s300', reqClearStage: 300, title: '终焉齐吼·真我鼠皇', citizenBadge: '创世尖叫至尊鼠', coins: 250000, crates: 8, allStarUp: true, rewardNote: '250K币 + 8盲盒 + 全队★+1' }
 ];
 
 export function isMilestoneReached(save: Readonly<SaveSnapshot>, ms: NaiwaMilestoneDef): boolean {
@@ -2210,7 +2210,7 @@ export function getNextHookBanner(save: Readonly<SaveSnapshot>): {
     if (canClaimChapterChest(save, curCh, tier)) {
       const rw = getChapterChestReward(curCh, tier);
       return {
-        text: `第${curCh}章 ${tier}关${rw.label}可领！+${rw.coins}币 +${rw.crates}奶盒`,
+        text: `第${curCh}章 ${tier}关${rw.label}可领！+${rw.coins}币 +${rw.crates}盲盒`,
         accentHex: '#FDE047',
         claimableChest: { chapter: curCh, tier }
       };
@@ -2230,8 +2230,8 @@ export function getNextHookBanner(save: Readonly<SaveSnapshot>): {
   if (pos === 7) {
     return {
       text: curCh % 2 === 1
-        ? '本关激光机关冲刺！过关即开本章7关银箱(+2奶盒)！'
-        : '本关流星雨身法挑战！过关即开本章7关银箱(+2奶盒)！',
+        ? '本关激光机关冲刺！过关即开本章7关银箱(+2盲盒)！'
+        : '本关流星雨身法挑战！过关即开本章7关银箱(+2盲盒)！',
       accentHex: '#67E8F9'
     };
   }
@@ -2240,8 +2240,8 @@ export function getNextHookBanner(save: Readonly<SaveSnapshot>): {
     const purifyHero = bCfg?.purifyHeroId ? ConfigRegistry.bundle.heroes[bCfg.purifyHeroId]?.name : null;
     return {
       text: purifyHero
-        ? `第十关大坎！攻克即净化【${purifyHero}】+ 开本章金箱(+3奶盒)！`
-        : `第十关大坎！攻克享 +35% 赏金 + 开本章10关金箱(+3奶盒)！`,
+        ? `第十关大坎！攻克即净化【${purifyHero}】+ 开本章金箱(+3盲盒)！`
+        : `第十关大坎！攻克享 +35% 赏金 + 开本章10关金箱(+3盲盒)！`,
       accentHex: '#FB7185'
     };
   }
@@ -2270,7 +2270,7 @@ export function getNextHookBanner(save: Readonly<SaveSnapshot>): {
     }
     if (p === 10 && dist > 0) {
       return {
-        text: `再过 ${dist} 关 → 第${s}关【章底大坎】开金箱领 +3 奶盒！`,
+        text: `再过 ${dist} 关 → 第${s}关【章底大坎】开金箱领 +3 盲盒！`,
         accentHex: '#FB923C'
       };
     }
@@ -2282,7 +2282,7 @@ export function getNextHookBanner(save: Readonly<SaveSnapshot>): {
   const need = Math.max(1, nextTier - cleared);
   const rw = getChapterChestReward(curCh, nextTier);
   return {
-    text: `再通 ${need} 关 → 解锁本章 ${nextTier}关${rw.label} (+${rw.crates}奶盒)！`,
+    text: `再通 ${need} 关 → 解锁本章 ${nextTier}关${rw.label} (+${rw.crates}盲盒)！`,
     accentHex: '#4ADE80'
   };
 }

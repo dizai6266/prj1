@@ -344,6 +344,7 @@ function processChromaPng(
       }
     }
   }
+  denoisePixelSprite(baseCore);
 
   const copyPxFromBase = (dst: RawSprite, dx: number, dy: number, sx: number, sy: number) => {
     if (sx < 0 || sx >= padW || sy < 0 || sy >= padH) return;
@@ -466,142 +467,8 @@ function processChromaPng(
 }
 
 /**
- * Border-seeded BFS background extractor for clean white/studio-gray original Naiwa meme photos.
- * Preserves interior white teeth & cream belly (enclosed by body), removes outer white studio BG,
- * soft pale-gray bottom floor shadow, and optional left-edge pink arrow artifact (`stripLeftPink`).
- */
-function extractWhiteBgForegroundMask(
-  width: number,
-  height: number,
-  data: Buffer,
-  stripLeftPink = false
-): Uint8Array {
-  const total = width * height;
-  const isBg = new Uint8Array(total);
-  const queue = new Int32Array(total);
-  let head = 0;
-  let tail = 0;
-
-  const isStudioBg = (x: number, y: number, r: number, g: number, b: number, a: number): boolean => {
-    if (a <= 128) return true;
-    const maxC = Math.max(r, g, b);
-    const minC = Math.min(r, g, b);
-    const sat = maxC - minC;
-    // Pure white & light studio gray background
-    if (minC >= 220 && sat <= 22) return true;
-    // Soft neutral studio floor shadow in bottom 16% of frame (grayish/off-white, never touches dark olive feet)
-    if (y >= height * 0.82 && minC >= 165 && sat <= 26) return true;
-    // Strip tiny pink triangle arrow on extreme left margin of uploaded boxing screenshot
-    if (stripLeftPink && x < width * 0.11 && y > height * 0.42 && y < height * 0.72) return true;
-    return false;
-  };
-
-  for (let y = 0; y < height; y++) {
-    for (let x = 0; x < width; x++) {
-      const isBorder = x === 0 || x === width - 1 || y === 0 || y === height - 1;
-      if (!isBorder) continue;
-      const i = y * width + x;
-      if (isStudioBg(x, y, data[i * 4], data[i * 4 + 1], data[i * 4 + 2], data[i * 4 + 3])) {
-        isBg[i] = 1;
-        queue[tail++] = i;
-      }
-    }
-  }
-
-  while (head < tail) {
-    const cur = queue[head++];
-    const cx = cur % width;
-    const cy = (cur / width) | 0;
-    const neighbors = [
-      cx > 0 ? cur - 1 : -1,
-      cx < width - 1 ? cur + 1 : -1,
-      cy > 0 ? cur - width : -1,
-      cy < height - 1 ? cur + width : -1
-    ];
-    for (const ni of neighbors) {
-      if (ni < 0 || isBg[ni]) continue;
-      const nx = ni % width;
-      const ny = (ni / width) | 0;
-      if (isStudioBg(nx, ny, data[ni * 4], data[ni * 4 + 1], data[ni * 4 + 2], data[ni * 4 + 3])) {
-        isBg[ni] = 1;
-        queue[tail++] = ni;
-      }
-    }
-  }
-
-  const mask = new Uint8Array(total);
-  for (let i = 0; i < total; i++) mask[i] = isBg[i] ? 0 : 1;
-
-  // Erode 1 pass of anti-aliased pale-gray border fringe touching background
-  const nextMask = new Uint8Array(mask);
-  for (let y = 1; y < height - 1; y++) {
-    for (let x = 1; x < width - 1; x++) {
-      const i = y * width + x;
-      if (!mask[i]) continue;
-      const touchesBg = !mask[i - 1] || !mask[i + 1] || !mask[i - width] || !mask[i + width];
-      if (touchesBg) {
-        const r = data[i * 4];
-        const g = data[i * 4 + 1];
-        const b = data[i * 4 + 2];
-        const sat = Math.max(r, g, b) - Math.min(r, g, b);
-        if (Math.min(r, g, b) > 195 && sat < 24) {
-          nextMask[i] = 0;
-        }
-      }
-    }
-  }
-  mask.set(nextMask);
-  return mask;
-}
-
-// Tight 17-Color 16-Bit Cel-Shaded Naiwa Meme Palette (matches hero_basic.png pure golden-yellow harmony!)
-const MEME_PIXEL_PALETTE_HEX = [
-  '#0D0D12', // pure black pupil / deep ink
-  '#181425', // pixel outline / shadow
-  '#FFFFFF', // crisp white teeth & sparkle
-  '#FFF9DB', // bright cream belly
-  '#F3E2BA', // warm shaded cream belly
-  '#FEF08A', // bright yellow highlight
-  '#FACC15', // signature Naiwa yellow
-  '#F59E0B', // rich golden mid-shadow (zero orange sunburn!)
-  '#CA8A04', // deep golden crease
-  '#86EFAC', // signature mint-green eye ring
-  '#4ADE80', // deeper mint-green eye shade
-  '#7A6B48', // olive-brown hands & feet
-  '#52472E', // dark olive hands & feet
-  '#991B1B', // roaring mouth crimson interior
-  '#450A0A', // deep mouth dark
-  '#22D3EE'  // cyan sparkle accent
-];
-
-const MEME_PIXEL_PALETTE_RGB: [number, number, number][] = MEME_PIXEL_PALETTE_HEX.map((hex) => [
-  parseInt(hex.slice(1, 3), 16),
-  parseInt(hex.slice(3, 5), 16),
-  parseInt(hex.slice(5, 7), 16)
-]);
-
-function snapToMemePixelPalette(r: number, g: number, b: number): [number, number, number] {
-  // Boost saturation slightly & clamp warm-orange cast so 3D photos convert into punchy cel-shaded pixel art!
-  let bestIdx = 0;
-  let bestDist = Infinity;
-  for (let i = 0; i < MEME_PIXEL_PALETTE_RGB.length; i++) {
-    const [pr, pg, pb] = MEME_PIXEL_PALETTE_RGB[i];
-    const rMean = (r + pr) * 0.5;
-    const dr = r - pr;
-    const dg = g - pg;
-    const db = b - pb;
-    const dist = (2 + rMean / 256) * dr * dr + 4 * dg * dg + (2 + (255 - rMean) / 256) * db * db;
-    if (dist < bestDist) {
-      bestDist = dist;
-      bestIdx = i;
-    }
-  }
-  return MEME_PIXEL_PALETTE_RGB[bestIdx];
-}
-
-/**
  * 1-pass pixel-art island cleanup: replaces isolated 1px speckles surrounded by >= 3 identical 4-neighbors
- * while strictly protecting tiny dark pupils, white teeth, and mint-green eyes!
+ * while strictly protecting tiny dark pupils, white teeth, and crisp eyes!
  */
 function denoisePixelSprite(sp: RawSprite): void {
   const copy = new Uint8Array(sp.rgba);
@@ -689,7 +556,7 @@ function sampleMaskedPngFrame(
       const sy = Math.min(height - 1, Math.max(0, Math.floor(bounds.minY + v * cropH)));
       const si = sy * width + sx;
       if (mask[si]) {
-        const [sr, sg, sb] = snapToMemePixelPalette(data[si * 4], data[si * 4 + 1], data[si * 4 + 2]);
+        const [sr, sg, sb] = snapToPalette(data[si * 4], data[si * 4 + 1], data[si * 4 + 2]);
         setPx(core, ox, oy, [sr, sg, sb, 255]);
       }
     }
@@ -728,7 +595,7 @@ function findMaskBounds(width: number, height: number, mask: Uint8Array): {
  */
 function buildAuthenticMemeUltGifs(rawDir: string): RawSprite[] {
   const out: RawSprite[] = [];
-  const box = 46; // +2px outline = 48x48 chunky 16-bit retro pixel art frames (matching hero sprite density!)
+  const box = 42; // +2px outline = 44x44 chunky 16-bit retro pixel art frames (crisp & compact < 400KB!)
 
   const drawImpactLines = (sp: RawSprite, side: 'left' | 'right', cy: number) => {
     const gold = hexToRgba('#FACC15');
@@ -744,11 +611,11 @@ function buildAuthenticMemeUltGifs(rawDir: string): RawSprite[] {
     }
   };
 
-  // 1) ult_laugh_0..3: Authentic Roaring Big-Teeth Belly-Slap Laugh 16-bit Pixel GIF (meme_orig_laugh.png)
+  // 1) ult_laugh_0..3: Roaring Screaming Marmot 16-bit Pixel GIF (meme_orig_laugh.png)
   const laughPath = path.join(rawDir, 'meme_orig_laugh.png');
   if (fs.existsSync(laughPath)) {
     const png = PNG.sync.read(fs.readFileSync(laughPath));
-    const mask = extractWhiteBgForegroundMask(png.width, png.height, png.data);
+    const mask = extractChromaForegroundMask(png.width, png.height, png.data);
     const bounds = findMaskBounds(png.width, png.height, mask);
     const base0 = sampleMaskedPngFrame(png, mask, bounds, 'ult_laugh_0', box, box, {
       zoom: 0.94,
@@ -815,11 +682,11 @@ function buildAuthenticMemeUltGifs(rawDir: string): RawSprite[] {
     });
   }
 
-  // 2) ult_boxing_0..3: Authentic Bare-Handed Horse-Stance Wing-Chun 16-bit Pixel GIF (meme_orig_boxing.png)
+  // 2) ult_boxing_0..3: Marmot Boxing Punch 16-bit Pixel GIF (meme_orig_boxing.png)
   const boxPath = path.join(rawDir, 'meme_orig_boxing.png');
   if (fs.existsSync(boxPath)) {
     const png = PNG.sync.read(fs.readFileSync(boxPath));
-    const mask = extractWhiteBgForegroundMask(png.width, png.height, png.data, true);
+    const mask = extractChromaForegroundMask(png.width, png.height, png.data);
     const bounds = findMaskBounds(png.width, png.height, mask);
 
     const b0 = sampleMaskedPngFrame(png, mask, bounds, 'ult_boxing_0', box, box, {
@@ -859,11 +726,11 @@ function buildAuthenticMemeUltGifs(rawDir: string): RawSprite[] {
     });
   }
 
-  // 3) ult_glance_0..3: Authentic "惊鸿一瞥/二瞥/三瞥/万瞥" 16-bit Pixel Zoom GIF (meme_orig_glance.png)
+  // 3) ult_glance_0..3: Marmot Bombastic Side-Eye Zoom GIF (meme_orig_glance.png)
   const glancePath = path.join(rawDir, 'meme_orig_glance.png');
   if (fs.existsSync(glancePath)) {
     const png = PNG.sync.read(fs.readFileSync(glancePath));
-    const mask = extractWhiteBgForegroundMask(png.width, png.height, png.data);
+    const mask = extractChromaForegroundMask(png.width, png.height, png.data);
     const bounds = findMaskBounds(png.width, png.height, mask);
 
     const zooms = [
@@ -894,11 +761,11 @@ function buildAuthenticMemeUltGifs(rawDir: string): RawSprite[] {
     });
   }
 
-  // 4) ult_stare_0..3: Authentic Arms-Crossed Soul-Piercing 16-bit Pixel Loom GIF (meme_orig_stare.png)
+  // 4) ult_stare_0..3: Marmot Arms-Crossed Soul-Piercing Loom GIF (meme_orig_stare.png)
   const starePath = path.join(rawDir, 'meme_orig_stare.png');
   if (fs.existsSync(starePath)) {
     const png = PNG.sync.read(fs.readFileSync(starePath));
-    const mask = extractWhiteBgForegroundMask(png.width, png.height, png.data);
+    const mask = extractChromaForegroundMask(png.width, png.height, png.data);
     const bounds = findMaskBounds(png.width, png.height, mask);
 
     const steps = [
@@ -921,11 +788,11 @@ function buildAuthenticMemeUltGifs(rawDir: string): RawSprite[] {
     });
   }
 
-  // 5) ult_rare_beam_0..3: 《奶概》至强者「奶蛋·安迪(俺无敌)」— Chunky 16-bit Pixel Egg + Cycling Rainbow Ring GIF!
+  // 5) ult_rare_beam_0..3: Rainbow Golden Carrot Meteor + Cycling Rainbow Ring GIF (meme_orig_naidan.png)
   const naidanPath = path.join(rawDir, 'meme_orig_naidan.png');
   if (fs.existsSync(naidanPath)) {
     const png = PNG.sync.read(fs.readFileSync(naidanPath));
-    const mask = extractWhiteBgForegroundMask(png.width, png.height, png.data);
+    const mask = extractChromaForegroundMask(png.width, png.height, png.data);
     const bounds = findMaskBounds(png.width, png.height, mask);
     const rainbowCols: [number, number, number][] = [
       [255, 77, 79],
@@ -995,11 +862,11 @@ function buildAuthenticMemeUltGifs(rawDir: string): RawSprite[] {
     });
   }
 
-  // 6) ult_naishi_0..3: Authentic User-Uploaded 奶屎 / 黄金小堆 4-Frame Bouncy Golden Swirl GIF (meme_orig_naishi.png)
+  // 6) ult_naishi_0..3: Golden Burrow Mound Bomb 4-Frame Bouncy GIF (meme_orig_naishi.png)
   const naishiPath = path.join(rawDir, 'meme_orig_naishi.png');
   if (fs.existsSync(naishiPath)) {
     const png = PNG.sync.read(fs.readFileSync(naishiPath));
-    const mask = extractWhiteBgForegroundMask(png.width, png.height, png.data);
+    const mask = extractChromaForegroundMask(png.width, png.height, png.data);
     const bounds = findMaskBounds(png.width, png.height, mask);
     const poses = [
       { zoom: 0.92, dx: 0, dy: 0, flipX: false },
@@ -1024,11 +891,11 @@ function buildAuthenticMemeUltGifs(rawDir: string): RawSprite[] {
     });
   }
 
-  // 7) ult_naishu_0..3: Authentic User-Uploaded 奶鼠 4-Frame Vortex Wave GIF (meme_orig_naishu.png)
+  // 7) ult_naishu_0..3: Prairie Marmot Whirlwind Swarm 4-Frame GIF (meme_orig_naishu.png)
   const naishuPath = path.join(rawDir, 'meme_orig_naishu.png');
   if (fs.existsSync(naishuPath)) {
     const png = PNG.sync.read(fs.readFileSync(naishuPath));
-    const mask = extractWhiteBgForegroundMask(png.width, png.height, png.data);
+    const mask = extractChromaForegroundMask(png.width, png.height, png.data);
     const bounds = findMaskBounds(png.width, png.height, mask);
     const poses = [
       { zoom: 0.94, dx: 0, dy: 0, flipX: false },
@@ -1051,7 +918,7 @@ function buildAuthenticMemeUltGifs(rawDir: string): RawSprite[] {
     });
   }
 
-  // 8) v4.9 《奶蛙学》Iconic Pixel Props: 黄桃罐头 (vfx_peach_can), 银胶带沉默 (vfx_duct_tape), 「无了」吃瘪蛙 (ui_wule_frog)
+  // 8) Prairie Marmot Iconic Pixel Props: 脆萝卜罐头 (vfx_peach_can), 银胶带沉默 (vfx_duct_tape), 尖叫土拨鼠图标 (ui_wule_frog)
   out.push(
     paintPixelGrid(
       'vfx_peach_can',
@@ -1061,11 +928,11 @@ function buildAuthenticMemeUltGifs(rawDir: string): RawSprite[] {
         '...SWWWWWWWWS...',
         '...SSCCCCCCSS...',
         '..SCGGGGGGGGCS..',
+        '..SCGGLLLLGGCS..',
         '..SCGOOOOOOGCS..',
-        '..SCGOYYYYOGCS..',
         '..SCGOYWWYOGCS..',
-        '..SCGOYYYYOGCS..',
         '..SCGOOOOOOGCS..',
+        '..SCGGOOOOGGCS..',
         '..SCGGGGGGGGCS..',
         '..SSCCCCCCCCSS..',
         '...SSSSSSSSSS...',
@@ -1078,9 +945,10 @@ function buildAuthenticMemeUltGifs(rawDir: string): RawSprite[] {
         S: '#CBD5E1',
         D: '#64748B',
         C: '#67E8F9',
-        G: '#FACC15',
-        O: '#FB923C',
-        Y: '#FEF08A'
+        G: '#15803D',
+        L: '#4ADE80',
+        O: '#F97316',
+        Y: '#FACC15'
       }
     )
   );
@@ -1116,31 +984,31 @@ function buildAuthenticMemeUltGifs(rawDir: string): RawSprite[] {
     paintPixelGrid(
       'ui_wule_frog',
       [
-        '......YYYY......',
-        '....YYYYYYYY....',
-        '...YYGGGGGGYY...',
-        '..YYGWWGGWWGYY..',
-        '..YYGWKGGKWGYY..',
-        '..YYYYYYYYYYYY..',
-        '.BYYYYRRRRYYYYB.',
-        '.BYYYRRRRRRYYYB.',
-        '.BYYYYYYYYYYYYB.',
-        '..YYYYCCCCYYYY..',
-        '..YYYCCCCCCYYY..',
-        '..YYYCCCCCCYYY..',
-        '...YYYYYYYYYY...',
-        '...YYBB..BBYY...',
-        '...BBB....BBB...',
+        '...DD......DD...',
+        '..DBBD....DBBD..',
+        '..DBBBBBBBBBBD..',
+        '.DBBBMMMMMMBBBD.',
+        '.DBMWKMMMMKWMBD.',
+        '.DBBMMMMMMMMBBD.',
+        '.DBBMMWWWWMMBBD.',
+        '.DBBMMRRRRMMBBD.',
+        '.DBBMMRRRRMMBBD.',
+        '..DBBCCCCCCBBD..',
+        '..DBCCCCCCCCBD..',
+        '..DBCCCCCCCCBD..',
+        '...DBBBBBBBBD...',
+        '...DBDD..DDBD...',
+        '...DDD....DDD...',
         '................'
       ],
       {
-        Y: '#FACC15',
-        G: '#86EFAC',
+        D: '#5C3A21',
+        B: '#A46422',
+        M: '#D99B52',
         W: '#FFFFFF',
         K: '#0D0D12',
         R: '#991B1B',
-        C: '#FFF9DB',
-        B: '#7A6B48'
+        C: '#FFF5D6'
       }
     )
   );
@@ -1203,8 +1071,8 @@ function processDarkCorruptedHeroBoss(
     // Strict mint-green Naiwa eye ring detector (avoids cyan glass / turquoise gems where b >= g)
     const isStrictEyeMint = g > r + 12 && g > b + 12 && g > 120 && ny < 0.34;
     const isUpperPupil = r < 52 && g < 52 && b < 62 && ny > 0.08 && ny < 0.36;
-    const isWhiteOrCream = r > 210 && g > 200 && b > 155;
-    const isYellowSkin = r > 165 && g > 115 && b < 140;
+    const isWhiteOrCream = r > 210 && g > 195 && b > 150;
+    const isYellowSkin = (r > 130 && g > 80 && b < 135 && r > b + 28) || (r > 165 && g > 115 && b < 140);
     const lum = (r + g) / 510;
 
     if (bossKey === 'boss_dark_angel') {
@@ -1230,7 +1098,7 @@ function processDarkCorruptedHeroBoss(
       // ARCHETYPE 2: Magma Inferno Overlord (Charred Volcanic Basalt + Glowing Molten Lava Belly Fissures!)
       if (isEyeMint) return [253, 224, 71];
       if (isUpperPupil && ny > 0.14) return [255, 255, 255];
-      const lavaCrack = ny > 0.38 && ny < 0.78 && Math.abs(((px * 3 + py * 2) % 13) - 6) <= 1;
+      const lavaCrack = ny > 0.44 && ny < 0.74 && Math.abs(((px * 3 + py * 2) % 19) - 9) === 0;
       if (lavaCrack) return (px + py) % 2 === 0 ? [253, 224, 71] : [249, 115, 22];
       if (isWhiteOrCream) {
         return (px + py * 2) % 7 === 0 ? [253, 224, 71] : [234, 88, 12];
@@ -1534,6 +1402,7 @@ function processDarkCorruptedHeroBoss(
       }
     }
   }
+  denoisePixelSprite(baseCore);
 
   // Paint Custom Silhouette-Differentiating Boss Props onto each of the 10 Dark Overlords!
   const cx = Math.round(padW * 0.5);
@@ -1863,6 +1732,7 @@ function processVillainVariantPng(
       }
     }
   }
+  denoisePixelSprite(baseCore);
 
   if (postPaint) {
     postPaint(baseCore, outW, outH);

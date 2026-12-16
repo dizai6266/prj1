@@ -70,9 +70,9 @@ export const SLOT_META: Record<
 > = {
   blaster: {
     slotLabel: '主武器',
-    baseName: '激射蛙炮',
+    baseName: '激射鼠炮',
     spriteKey: 'eq_blaster',
-    tierNames: ['小水枪', '突击蛙步枪', '双管加特林', '星际离子巨炮']
+    tierNames: ['萝卜水枪', '突击鼠步枪', '双管加特林', '星际离子巨炮']
   },
   ammo: {
     slotLabel: '弹药芯',
@@ -82,9 +82,9 @@ export const SLOT_META: Record<
   },
   charm: {
     slotLabel: '幸运符',
-    baseName: '四叶蛙符',
+    baseName: '四叶鼠符',
     spriteKey: 'eq_charm',
-    tierNames: ['嫩芽蛙符', '翡翠圣蛙符', '黄金星月徽', '宇宙王冠圣符']
+    tierNames: ['嫩芽鼠符', '翡翠圣鼠符', '黄金星月徽', '宇宙王冠圣符']
   },
   ult: {
     slotLabel: '表情包核',
@@ -462,7 +462,7 @@ export function recycleRedundantGridItems(
 }
 
 /**
- * 在 3x4 工作台生成一件装备；前 2 次必定掉落同款激射蛙炮以确保新手 100% 体验首次拖拽合成！
+ * 在 3x4 工作台生成一件装备；前 2 次必定掉落同款激射鼠炮以确保新手 100% 体验首次拖拽合成！
  * 集成章节保底自动提阶 + 满格自动合成/跨槽升阶/冗余熔炼腾格保护，确保 100% 零死锁永不返回 null。
  */
 export function spawnArmoryItem(

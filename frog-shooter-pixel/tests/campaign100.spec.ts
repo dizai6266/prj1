@@ -295,8 +295,8 @@ describe('v4.0 100-Stage Campaign, Anti-Inflation Math, 20-Boss Variety & Max-Ga
     expect(appSrc).not.toContain('提前解锁');
     expect(appSrc).toContain('未获取');
     expect(appSrc).toContain('历练副本');
-    expect(appSrc).toContain('黄金奶工矿洞');
-    expect(appSrc).toContain('大笑魔神试炼');
+    expect(appSrc).toContain('黄金萝卜矿洞');
+    expect(appSrc).toContain('静音魔神试炼');
 
     // 2. Zero duplicate icons between Armory Gear, Tech Lab, and Roguelike Draft Skills
     const atlasJsonPath = path.resolve(process.cwd(), 'public/assets/combat_atlas.json');
@@ -515,10 +515,10 @@ describe('v4.0 100-Stage Campaign, Anti-Inflation Math, 20-Boss Variety & Max-Ga
     expect(isTechUpgradeUnlocked(save, 'rate')).toBe(true);
     expect(isTechUpgradeUnlocked(save, 'squad')).toBe(true);
     expect(getUnlockedArmorySlots(save).length).toBe(4);
+    const synthSrc = fs.readFileSync(path.resolve(process.cwd(), 'src/platform/AudioSynth.ts'), 'utf-8');
     for (const id of ULTIMATE_MEME_ORDER) {
       expect(isUltimateMemeUnlocked(save, id)).toBe(true);
-      const mp3Path = path.resolve(process.cwd(), `public/assets/audio/ult_${id}.mp3`);
-      expect(fs.existsSync(mp3Path), `Missing meme audio clip ${mp3Path}`).toBe(true);
+      expect(synthSrc).toContain(`'${id}'`);
     }
 
     // 5. All 5 swappable meme ultimates play cut-in FIRST (0.72s freeze), THEN detonate distinct effects!
@@ -616,7 +616,7 @@ describe('v4.0 100-Stage Campaign, Anti-Inflation Math, 20-Boss Variety & Max-Ga
     const metaNoComments = metaSrc.replace(/\/\/.*$/gm, '').replace(/\/\*[\s\S]*?\*\//g, '');
     expect([...appNoComments.matchAll(/\p{Extended_Pictographic}/gu)]).toEqual([]);
     expect([...metaNoComments.matchAll(/\p{Extended_Pictographic}/gu)]).toEqual([]);
-    expect(appSrc).toContain('奶蛙图鉴');
+    expect(appSrc).toContain('旱獭全谱');
     expect(appSrc).not.toContain('衣橱');
 
     // 4. Full-width zero-bypass gates & synchronized sliding divider (zero overlap even when oscillating!)
@@ -925,8 +925,9 @@ describe('v4.0 100-Stage Campaign, Anti-Inflation Math, 20-Boss Variety & Max-Ga
     expect(atlas.frames['vfx_duct_tape']).toBeDefined();
     expect(atlas.frames['ui_wule_frog']).toBeDefined();
     expect(fs.existsSync(path.resolve(process.cwd(), 'public/assets/fonts/naiwa-pixel-mini.ttf'))).toBe(true);
-    expect(fs.existsSync(path.resolve(process.cwd(), 'public/assets/audio/ult_naishi.mp3'))).toBe(true);
-    expect(fs.existsSync(path.resolve(process.cwd(), 'public/assets/audio/ult_naishu.mp3'))).toBe(true);
+    // 《鼠鼠开炮》 v1.0.0: 100% procedural WebAudio SFX — zero legacy third-party ult_*.mp3!
+    expect(fs.existsSync(path.resolve(process.cwd(), 'public/assets/audio/ult_naishi.mp3'))).toBe(false);
+    expect(fs.existsSync(path.resolve(process.cwd(), 'public/assets/audio/ult_naishu.mp3'))).toBe(false);
 
     // 6. v4.9.2: Starting squad caps at 4 core heroes (leaving 4->10 growth room!) & 10/10 overflow promotes basic->hero then stars up ★1->★2->★3!
     const lateSave = createInitialSave();

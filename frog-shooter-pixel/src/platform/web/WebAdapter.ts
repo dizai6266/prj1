@@ -213,27 +213,12 @@ export class WebAdapter implements IPlatformAdapter {
   }
 
   public playMemeUltAudio(memeId: UltimateMemeId): void {
+    // 100% original procedural WebAudio marmot scream & comedy sting (zero external copyrighted MP3s!)
     this.audio.playMemeUltSting(memeId);
-    const url = `./assets/audio/ult_${memeId}.mp3`;
-    this.audio.playDecodedClip(
-      `ult_${memeId}`,
-      () =>
-        fetch(url).then((r) => {
-          if (!r.ok) throw new Error(`HTTP ${r.status}`);
-          return r.arrayBuffer();
-        }),
-      0.92
-    );
   }
 
-  public preloadMemeUltAudio(memeId: UltimateMemeId): void {
-    const url = `./assets/audio/ult_${memeId}.mp3`;
-    this.audio.preloadClip(`ult_${memeId}`, () =>
-      fetch(url).then((r) => {
-        if (!r.ok) throw new Error(`HTTP ${r.status}`);
-        return r.arrayBuffer();
-      })
-    );
+  public preloadMemeUltAudio(_memeId: UltimateMemeId): void {
+    // No external MP3 fetch needed — procedural AudioSynth plays with 0ms latency!
   }
 
   public setMuted(muted: boolean): void {

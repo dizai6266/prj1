@@ -56,7 +56,7 @@ const BGM_PATTERNS: Record<Exclude<BgmTrack, 'none'>, BgmPattern> = {
     ]
   },
 
-  // 2) 奶蛙图鉴: Playful cozy music-box gallery theme in F major
+  // 2) 旱獭全谱: Playful cozy music-box gallery theme in F major
   codex: {
     bpm: 106,
     stepsPerBeat: 2,
@@ -790,7 +790,7 @@ export class AudioSynth {
   }
 
   /**
-   * Bespoke comedic layered impact SFX for each of the 5 Meme Ultimates (paired with the real MP3 voice clip!).
+   * 100% Original Procedural WebAudio Marmot Scream & Comedy Ultimate SFX (Zero external third-party MP3 samples!)
    */
   public playMemeUltSting(memeId: UltimateMemeId): void {
     if (this.muted || this.suspended) return;
@@ -799,45 +799,95 @@ export class AudioSynth {
     this.duckBgm(1.85);
 
     if (memeId === 'laugh') {
-      // 3 bouncy golden sonic shockwave pops
-      this.tone(320, 620, 0.14, 'triangle', 0.11, 0);
-      this.tone(420, 820, 0.14, 'triangle', 0.11, 0.14);
-      this.tone(520, 1040, 0.2, 'triangle', 0.12, 0.28);
+      // 仰天咆哮·啊——！Formant-filtered hilarious prairie marmot "AAAAH!!" vocal scream + 3 golden shockwaves!
+      const now = this.ctx.currentTime;
+      const osc = this.ctx.createOscillator();
+      const vib = this.ctx.createOscillator();
+      const vibGain = this.ctx.createGain();
+      const bp1 = this.ctx.createBiquadFilter();
+      const bp2 = this.ctx.createBiquadFilter();
+      const env = this.ctx.createGain();
+
+      osc.type = 'sawtooth';
+      osc.frequency.setValueAtTime(490, now);
+      osc.frequency.linearRampToValueAtTime(640, now + 0.14);
+      osc.frequency.setValueAtTime(620, now + 0.45);
+      osc.frequency.exponentialRampToValueAtTime(440, now + 0.72);
+
+      vib.type = 'sine';
+      vib.frequency.setValueAtTime(22, now);
+      vibGain.gain.setValueAtTime(18, now);
+      vib.connect(vibGain);
+      vibGain.connect(osc.frequency);
+
+      // Vowel "AAAH" formant pair (F1 ~820Hz, F2 ~1380Hz)
+      bp1.type = 'bandpass';
+      bp1.frequency.setValueAtTime(840, now);
+      bp1.Q.setValueAtTime(3.2, now);
+      bp2.type = 'peaking';
+      bp2.frequency.setValueAtTime(1420, now);
+      bp2.gain.setValueAtTime(8, now);
+
+      env.gain.setValueAtTime(0.001, now);
+      env.gain.linearRampToValueAtTime(0.22, now + 0.045);
+      env.gain.setValueAtTime(0.2, now + 0.52);
+      env.gain.exponentialRampToValueAtTime(0.001, now + 0.75);
+
+      osc.connect(bp1);
+      bp1.connect(bp2);
+      bp2.connect(env);
+      env.connect(this.masterOut ?? this.ctx.destination);
+      osc.start(now);
+      vib.start(now);
+      osc.stop(now + 0.78);
+      vib.stop(now + 0.78);
+
+      // 3 golden sonic wave booms
+      this.tone(320, 660, 0.14, 'triangle', 0.12, 0.05);
+      this.tone(420, 860, 0.14, 'triangle', 0.12, 0.2);
+      this.tone(520, 1080, 0.22, 'triangle', 0.13, 0.36);
     } else if (memeId === 'boxing') {
-      // 5 rapid kung-fu Wing-Chun palm cracks & punch booms!
+      // 扒洞乱拳·咏春鼠: 5 rapid burrow-punch wind whips + crisp woody martial-arts impacts!
       for (let i = 0; i < 5; i++) {
         this.tone(240 - i * 16, 65, 0.08, 'square', 0.12, i * 0.085);
         this.tone(720 + i * 70, 220, 0.055, 'sawtooth', 0.07, i * 0.085);
+        this.noiseBurst(0.045, 'bandpass', 1750 + i * 180, 0.065, i * 0.085);
       }
     } else if (memeId === 'glance') {
-      // Iconic dramatic Vine-Boom + psychic freeze chime!
-      this.tone(135, 34, 0.45, 'sine', 0.24, 0);
-      this.tone(96, 30, 0.45, 'triangle', 0.14, 0);
-      this.tone(1320, 1760, 0.28, 'sine', 0.08, 0.05);
-      this.tone(135, 34, 0.38, 'sine', 0.18, 0.34);
+      // 死亡斜视·就这？Dramatic Vine-Boom + icy deadpan glare chime!
+      this.tone(135, 34, 0.45, 'sine', 0.25, 0);
+      this.tone(96, 30, 0.45, 'triangle', 0.15, 0);
+      this.tone(1320, 1760, 0.28, 'sine', 0.09, 0.05);
+      this.tone(135, 34, 0.38, 'sine', 0.2, 0.34);
     } else if (memeId === 'stare') {
-      // Deep ominous double Vine-Boom + icy gravity drone
-      this.tone(110, 28, 0.55, 'sine', 0.25, 0);
-      this.tone(82, 42, 0.65, 'sawtooth', 0.06, 0.02);
-      this.tone(105, 26, 0.5, 'sine', 0.2, 0.42);
+      // 抱爪审视·真下头: Deep ominous double Vine-Boom + frosty crystal freeze!
+      this.tone(110, 28, 0.55, 'sine', 0.26, 0);
+      this.tone(82, 42, 0.65, 'sawtooth', 0.065, 0.02);
+      this.noiseBurst(0.18, 'highpass', 3600, 0.05, 0.08);
+      this.tone(105, 26, 0.5, 'sine', 0.22, 0.42);
     } else if (memeId === 'naishi') {
-      // 黄金小堆·奶屎: Bouncy comic boing + triple golden blast chime!
-      this.tone(190, 520, 0.14, 'triangle', 0.16, 0);
-      this.tone(520, 260, 0.14, 'triangle', 0.14, 0.12);
-      this.tone(150, 48, 0.36, 'sawtooth', 0.15, 0.25);
-      this.tone(660, 880, 0.2, 'square', 0.08, 0.32);
+      // 草坪土堆·地洞嘲讽: Bouncy burrow pop-out "boing!" + comic squeak + detonation!
+      this.tone(190, 560, 0.14, 'triangle', 0.17, 0);
+      this.tone(560, 280, 0.14, 'triangle', 0.15, 0.12);
+      this.tone(880, 1240, 0.08, 'sine', 0.11, 0.22);
+      this.tone(150, 48, 0.36, 'sawtooth', 0.15, 0.3);
+      this.noiseBurst(0.16, 'lowpass', 780, 0.09, 0.3);
     } else if (memeId === 'naishu') {
-      // 奶鼠旋风·聚怪: Rapid squeaky vortex spiral sweep!
-      [660, 880, 1046, 1318, 1568].forEach((hz, i) => {
-        this.tone(hz, hz * 1.18, 0.09, 'sine', 0.11, i * 0.05);
+      // 六鼠旋风·挖地冲锋: Rapid cute marmot "squeak-squeak!" vortex spiral sweep!
+      [740, 960, 1180, 1420, 1680, 1920].forEach((hz, i) => {
+        this.tone(hz, hz * 1.24, 0.08, 'sine', 0.11, i * 0.05);
       });
+      this.noiseBurst(0.26, 'bandpass', 1500, 0.06, 0.12);
       this.tone(320, 960, 0.38, 'sawtooth', 0.08, 0.18);
-    } else {
-      // rare_beam (奶蛋·安迪): Heavenly divine ascending chord + rainbow meteor blast!
+    } else if (memeId === 'rare_beam') {
+      // rare_beam (巨型黄金脆萝卜): Crisp carrot crunch + divine ascending chord + meteor boom!
+      this.noiseBurst(0.06, 'bandpass', 2400, 0.12, 0);
+      this.noiseBurst(0.05, 'highpass', 3200, 0.09, 0.06);
       [523.25, 659.25, 783.99, 987.77, 1046.5, 1318.5].forEach((hz, i) => {
-        this.tone(hz, hz * 1.02, 0.26, 'triangle', 0.095, i * 0.045);
+        this.tone(hz, hz * 1.02, 0.26, 'triangle', 0.095, 0.06 + i * 0.045);
       });
-      this.tone(220, 55, 0.48, 'sawtooth', 0.11, 0.24);
+      this.tone(220, 52, 0.48, 'sawtooth', 0.12, 0.28);
+      this.noiseBurst(0.24, 'lowpass', 620, 0.12, 0.28);
     }
   }
 

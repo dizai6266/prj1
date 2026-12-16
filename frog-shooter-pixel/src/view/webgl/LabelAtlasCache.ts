@@ -9,7 +9,7 @@ export interface CachedLabelEntry {
 
 /**
  * 静态/低频中文 UI 文本离线图集缓存器：
- * 首次遇到某段中文文案（如 "第1关·翡翠荷叶道" / "原皮奶蛙 Lv.1"）时在离屏 Canvas 光栅化 1 次并上传至 GPU 子矩形，
+ * 首次遇到某段中文文案（如 "第1关·土拨鼠草坡" / "原皮土拨鼠 Lv.1"）时在离屏 Canvas 光栅化 1 次并上传至 GPU 子矩形，
  * 后续每帧均作为纯 WebGL 矩形随精灵合批绘制（0 DOM、0 逐帧 fillText 开销！）
  */
 export class LabelAtlasCache {

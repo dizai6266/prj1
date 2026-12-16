@@ -295,7 +295,7 @@ const peakHeroLv = Math.max(...ALL_HERO_IDS.map((h) => (careerSave.heroes[h].unl
 const peakAscTier = getHeroAscensionTier(peakHeroLv);
 const elapsedMs = Math.round(performance.now() - t0);
 console.log(
-  `\n✅ 三百关生涯总结: 通关 ${clearedCount}/300 关 | 单关最高尝试 ${maxTriesOnAnyStage} 局 | 已解锁特化奶蛙 ${unlockedSpecialCount}/${SPECIAL_HERO_IDS.length} 款 | 最高英雄 Lv.${peakHeroLv} (${peakAscTier}阶) | 毕业战力 ${formatCompactNum(
+  `\n✅ 三百关生涯总结: 通关 ${clearedCount}/300 关 | 单关最高尝试 ${maxTriesOnAnyStage} 局 | 已解锁特化土拨鼠 ${unlockedSpecialCount}/${SPECIAL_HERO_IDS.length} 款 | 最高英雄 Lv.${peakHeroLv} (${peakAscTier}阶) | 毕业战力 ${formatCompactNum(
     calcCombatPower(careerSave)
   )} (Atk:${careerSave.upgrades.atk} Sq:${careerSave.upgrades.squad} Rate:${careerSave.upgrades.rate})`
 );

@@ -13,7 +13,7 @@
   "heroes": {
     "basic": {
       "id": "basic",
-      "name": "原皮奶蛙",
+      "name": "原皮土拨鼠",
       "roleTag": "均衡连射",
       "colorHex": "#FACC15",
       "unlockedByDefault": true,
@@ -39,11 +39,11 @@
       "chainTargets": 0,
       "chainMult": 0,
       "shieldCooldown": 0,
-      "desc": "黄皮绿大眼梨形大肚原皮奶蛙·端枪高速均衡连射"
+      "desc": "肥圆大门牙草原土拨鼠·端枪高速均衡连射边打边吼"
     },
     "angel": {
       "id": "angel",
-      "name": "天使奶蛙",
+      "name": "圣光天使鼠",
       "roleTag": "圣盾辅助",
       "colorHex": "#FFD43B",
       "unlockedByDefault": false,
@@ -73,7 +73,7 @@
     },
     "devil": {
       "id": "devil",
-      "name": "恶魔奶蛙",
+      "name": "炎魔辣椒鼠",
       "roleTag": "穿透爆燃",
       "colorHex": "#FF4D4F",
       "unlockedByDefault": false,
@@ -103,7 +103,7 @@
     },
     "wukong": {
       "id": "wukong",
-      "name": "齐天大圣蛙",
+      "name": "齐天大圣鼠",
       "roleTag": "破甲气刃",
       "colorHex": "#F59E0B",
       "unlockedByDefault": false,
@@ -133,7 +133,7 @@
     },
     "chef": {
       "id": "chef",
-      "name": "小当家厨神蛙",
+      "name": "小当家厨神鼠",
       "roleTag": "爆辣红油",
       "colorHex": "#FB923C",
       "unlockedByDefault": false,
@@ -163,7 +163,7 @@
     },
     "agent": {
       "id": "agent",
-      "name": "西装特工蛙",
+      "name": "墨镜特工鼠",
       "roleTag": "破桶狙神",
       "colorHex": "#22B8CF",
       "unlockedByDefault": false,
@@ -193,7 +193,7 @@
     },
     "pirate": {
       "id": "pirate",
-      "name": "海盗船长蛙",
+      "name": "加勒比海盗鼠",
       "roleTag": "子母重炮",
       "colorHex": "#38BDF8",
       "unlockedByDefault": false,
@@ -223,7 +223,7 @@
     },
     "wizard": {
       "id": "wizard",
-      "name": "奇葩大法师蛙",
+      "name": "雷霆大法师鼠",
       "roleTag": "跨道雷链",
       "colorHex": "#AE3EC9",
       "unlockedByDefault": false,
@@ -249,11 +249,11 @@
       "chainTargets": 3,
       "chainMult": 0.72,
       "shieldCooldown": 0,
-      "desc": "奥术法球触发3连跳紫电链·隔道电翻全场怪物"
+      "desc": "奥术法球触发3连跳紫电链·隔道电翻全场反派"
     },
     "pharaoh": {
       "id": "pharaoh",
-      "name": "黄金法老蛙",
+      "name": "黄金法老鼠",
       "roleTag": "往返光轮",
       "colorHex": "#EAB308",
       "unlockedByDefault": false,
@@ -283,7 +283,7 @@
     },
     "astro": {
       "id": "astro",
-      "name": "月球宇航员蛙",
+      "name": "星际宇航鼠",
       "roleTag": "黑洞聚怪",
       "colorHex": "#67E8F9",
       "unlockedByDefault": false,
@@ -313,7 +313,7 @@
     },
     "mecha": {
       "id": "mecha",
-      "name": "赛博高达蛙",
+      "name": "赤红高达鼠",
       "roleTag": "追踪充能",
       "colorHex": "#F43F5E",
       "unlockedByDefault": false,
@@ -343,7 +343,7 @@
     },
     "caishen": {
       "id": "caishen",
-      "name": "财神奶蛙",
+      "name": "招财进宝鼠",
       "roleTag": "招财爆币",
       "colorHex": "#FDE047",
       "unlockedByDefault": false,
@@ -369,11 +369,11 @@
       "chainTargets": 0,
       "chainMult": 0,
       "shieldCooldown": 0,
-      "desc": "抛掷双发闪亮金元宝穿透聚财·命中飞爆黄桃金币"
+      "desc": "抛掷双发闪亮金元宝穿透聚财·命中飞爆脆萝卜金币"
     },
     "kungfu": {
       "id": "kungfu",
-      "name": "功夫双截棍蛙",
+      "name": "李小鼠功夫王",
       "roleTag": "极速连击",
       "colorHex": "#F97316",
       "unlockedByDefault": false,
@@ -403,7 +403,7 @@
     },
     "dj": {
       "id": "dj",
-      "name": "电音DJ奶蛙",
+      "name": "赛博电音鼠",
       "roleTag": "音浪节拍",
       "colorHex": "#22D3EE",
       "unlockedByDefault": false,
@@ -433,7 +433,7 @@
     },
     "thor": {
       "id": "thor",
-      "name": "雷神战甲蛙",
+      "name": "维京雷神鼠",
       "roleTag": "天降雷锤",
       "colorHex": "#38BDF8",
       "unlockedByDefault": false,
@@ -463,7 +463,7 @@
     },
     "dino": {
       "id": "dino",
-      "name": "暴龙战甲蛙",
+      "name": "暴龙战甲鼠",
       "roleTag": "烈焰龙息",
       "colorHex": "#FB7185",
       "unlockedByDefault": false,
@@ -489,11 +489,11 @@
       "chainTargets": 0,
       "chainMult": 0,
       "shieldCooldown": 0,
-      "desc": "喷吐双股炽焰龙息穿透灼烧·传单趣味清杂副手"
+      "desc": "喷吐双股炽焰龙息穿透灼烧·喊麦趣味清杂副手"
     },
     "neko_astro": {
       "id": "neko_astro",
-      "name": "星际招财猫蛙",
+      "name": "星猫宇航鼠",
       "roleTag": "星爪护体",
       "colorHex": "#F472B6",
       "unlockedByDefault": false,
@@ -523,7 +523,7 @@
     },
     "reaper": {
       "id": "reaper",
-      "name": "暗夜死神镰刀蛙",
+      "name": "幽冥死神鼠",
       "roleTag": "残血斩杀",
       "colorHex": "#C084FC",
       "unlockedByDefault": false,
@@ -553,7 +553,7 @@
     },
     "abyss_dragon": {
       "id": "abyss_dragon",
-      "name": "深渊龙皇奶蛙",
+      "name": "深渊龙皇鼠",
       "roleTag": "破盾龙威",
       "colorHex": "#EF4444",
       "unlockedByDefault": false,
@@ -583,7 +583,7 @@
     },
     "cosmos_god": {
       "id": "cosmos_god",
-      "name": "星海创世奶蛙",
+      "name": "创世星神鼠",
       "roleTag": "全系星神",
       "colorHex": "#FEF08A",
       "unlockedByDefault": false,
@@ -637,7 +637,7 @@
   "monsters": {
     "slime": {
       "id": "slime",
-      "name": "侏儒缩水蛙",
+      "name": "静音小地鼠",
       "baseHp": 26,
       "speed": 104,
       "radius": 13,
@@ -646,7 +646,7 @@
     },
     "shroom": {
       "id": "shroom",
-      "name": "歪头小菇蛙",
+      "name": "迷糊毒蘑菇",
       "baseHp": 44,
       "speed": 90,
       "radius": 14,
@@ -655,7 +655,7 @@
     },
     "crab": {
       "id": "crab",
-      "name": "巨螯铁盾蛙",
+      "name": "重甲铁钳蟹",
       "baseHp": 128,
       "speed": 68,
       "radius": 21,
@@ -664,7 +664,7 @@
     },
     "beetle": {
       "id": "beetle",
-      "name": "趴地爬行蛙",
+      "name": "暴走刺猬球",
       "baseHp": 34,
       "speed": 146,
       "radius": 13,
@@ -673,7 +673,7 @@
     },
     "monkey_imp": {
       "id": "monkey_imp",
-      "name": "矮脚猴妖蛙",
+      "name": "窜天小野猴",
       "baseHp": 42,
       "speed": 124,
       "radius": 13,
@@ -682,7 +682,7 @@
     },
     "chili_puffer": {
       "id": "chili_puffer",
-      "name": "双头连体火蛙",
+      "name": "双头爆火蜥",
       "baseHp": 76,
       "speed": 92,
       "radius": 19,
@@ -691,7 +691,7 @@
     },
     "cyber_drone": {
       "id": "cyber_drone",
-      "name": "机械巨臂盾蛙",
+      "name": "机甲铁臂盾兵",
       "baseHp": 96,
       "speed": 96,
       "radius": 19,
@@ -700,7 +700,7 @@
     },
     "pirate_bandit": {
       "id": "pirate_bandit",
-      "name": "独眼巨螯海盗蛙",
+      "name": "独眼海盗蟹",
       "baseHp": 104,
       "speed": 84,
       "radius": 20,
@@ -709,7 +709,7 @@
     },
     "frost_crystal": {
       "id": "frost_crystal",
-      "name": "冰晶趴地蛙",
+      "name": "冰晶刺猬兵",
       "baseHp": 54,
       "speed": 98,
       "radius": 14,
@@ -718,7 +718,7 @@
     },
     "sand_mummy": {
       "id": "sand_mummy",
-      "name": "绷带骨盾畸蛙",
+      "name": "绷带骨盾兵",
       "baseHp": 122,
       "speed": 74,
       "radius": 20,
@@ -727,7 +727,7 @@
     },
     "golden_thief": {
       "id": "golden_thief",
-      "name": "四足背金财迷蛙",
+      "name": "偷萝卜财迷狐",
       "baseHp": 92,
       "speed": 108,
       "radius": 19,
@@ -736,7 +736,7 @@
     },
     "void_cultist": {
       "id": "void_cultist",
-      "name": "歪脖邪徒蛙",
+      "name": "歪脖静音教徒",
       "baseHp": 58,
       "speed": 112,
       "radius": 14,
@@ -745,7 +745,7 @@
     },
     "vamp_frog": {
       "id": "vamp_frog",
-      "name": "啃瓜吸血蛙",
+      "name": "暗夜吸血蝙蝠",
       "baseHp": 108,
       "speed": 86,
       "radius": 18,
@@ -754,7 +754,7 @@
     },
     "jester_frog": {
       "id": "jester_frog",
-      "name": "滑步小丑蛙",
+      "name": "滑步小丑狐",
       "baseHp": 74,
       "speed": 116,
       "radius": 16,
@@ -763,7 +763,7 @@
     },
     "healer_frog": {
       "id": "healer_frog",
-      "name": "奶盾传道士",
+      "name": "静音牧师大鹅",
       "baseHp": 112,
       "speed": 78,
       "radius": 19,
@@ -772,7 +772,7 @@
     },
     "mosquito_frog": {
       "id": "mosquito_frog",
-      "name": "蚊蝇飞蛙群",
+      "name": "草原毒蚊蜂群",
       "baseHp": 38,
       "speed": 162,
       "radius": 13,
@@ -781,7 +781,7 @@
     },
     "bomb_chili_frog": {
       "id": "bomb_chili_frog",
-      "name": "爆辣自爆桶蛙",
+      "name": "自爆红辣椒精",
       "baseHp": 82,
       "speed": 102,
       "radius": 17,
@@ -790,7 +790,7 @@
     },
     "ice_thrower": {
       "id": "ice_thrower",
-      "name": "冰沙投石蛙",
+      "name": "冰沙投球雪人",
       "baseHp": 88,
       "speed": 82,
       "radius": 17,
@@ -799,7 +799,7 @@
     },
     "twin_shield_cart": {
       "id": "twin_shield_cart",
-      "name": "双联护盾车",
+      "name": "保安野猪盾车",
       "baseHp": 156,
       "speed": 64,
       "radius": 22,
@@ -808,7 +808,7 @@
     },
     "stealth_frog": {
       "id": "stealth_frog",
-      "name": "墨镜潜行蛙",
+      "name": "暗影黑鼬刺客",
       "baseHp": 68,
       "speed": 136,
       "radius": 15,
@@ -819,7 +819,7 @@
   "bosses": {
     "mutant_slime": {
       "id": "mutant_slime",
-      "name": "趴地巨口蛤蟆暴君",
+      "name": "静音物业大胖熊",
       "bossTier": "regular",
       "colorHex": "#22C55E",
       "radius": 53,
@@ -844,7 +844,7 @@
     },
     "mutant_glutton": {
       "id": "mutant_glutton",
-      "name": "双头饕餮连体蛙王",
+      "name": "双头荒原魔熊王",
       "bossTier": "regular",
       "colorHex": "#F97316",
       "radius": 55,
@@ -869,7 +869,7 @@
     },
     "mutant_lava": {
       "id": "mutant_lava",
-      "name": "狂暴恶犬猎手奶蛙",
+      "name": "草原恶霸藏獒王",
       "bossTier": "regular",
       "colorHex": "#EF4444",
       "radius": 55,
@@ -894,7 +894,7 @@
     },
     "mutant_anchor": {
       "id": "mutant_anchor",
-      "name": "六足深海蛛蟹蛙王",
+      "name": "深海霸王巨蟹王",
       "bossTier": "regular",
       "colorHex": "#06B6D4",
       "radius": 56,
@@ -919,7 +919,7 @@
     },
     "mutant_armor": {
       "id": "mutant_armor",
-      "name": "重装加特林机兵蛙",
+      "name": "重装加特林机兵",
       "bossTier": "regular",
       "colorHex": "#64748B",
       "radius": 56,
@@ -944,7 +944,7 @@
     },
     "mutant_mummy": {
       "id": "mutant_mummy",
-      "name": "六足黄金蝎甲蛙王",
+      "name": "黄金蝎甲巨蟹王",
       "bossTier": "regular",
       "colorHex": "#EAB308",
       "radius": 56,
@@ -969,7 +969,7 @@
     },
     "mutant_ape": {
       "id": "mutant_ape",
-      "name": "獠牙狂犬巨猿蛙王",
+      "name": "獠牙狂犬恶霸王",
       "bossTier": "regular",
       "colorHex": "#D97706",
       "radius": 55,
@@ -994,7 +994,7 @@
     },
     "mutant_shroom": {
       "id": "mutant_shroom",
-      "name": "双头毒菌奇美拉蛙",
+      "name": "双头毒菌奇美拉",
       "bossTier": "regular",
       "colorHex": "#A855F7",
       "radius": 54,
@@ -1019,7 +1019,7 @@
     },
     "mutant_golem": {
       "id": "mutant_golem",
-      "name": "远古符文晶石巨蛙",
+      "name": "远古符文晶石王",
       "bossTier": "regular",
       "colorHex": "#38BDF8",
       "radius": 57,
@@ -1044,7 +1044,7 @@
     },
     "mutant_starship": {
       "id": "mutant_starship",
-      "name": "母舰歼星机械巨蛙",
+      "name": "母舰歼星机械王",
       "bossTier": "regular",
       "colorHex": "#F43F5E",
       "radius": 57,
@@ -1069,7 +1069,7 @@
     },
     "dark_angel": {
       "id": "dark_angel",
-      "name": "堕落血翼天使蛙",
+      "name": "黑化血翼天使鼠",
       "bossTier": "dark_hero",
       "purifyHeroId": "angel",
       "colorHex": "#F43F5E",
@@ -1095,7 +1095,7 @@
     },
     "dark_devil": {
       "id": "dark_devil",
-      "name": "熔岩炼狱恶魔蛙",
+      "name": "黑化炼狱辣椒鼠",
       "bossTier": "dark_hero",
       "purifyHeroId": "devil",
       "colorHex": "#F97316",
@@ -1121,7 +1121,7 @@
     },
     "dark_wukong": {
       "id": "dark_wukong",
-      "name": "六耳魔猿黑化大圣蛙",
+      "name": "黑化六耳大圣鼠",
       "bossTier": "dark_hero",
       "purifyHeroId": "wukong",
       "colorHex": "#A855F7",
@@ -1147,7 +1147,7 @@
     },
     "dark_chef": {
       "id": "dark_chef",
-      "name": "饕餮毒汤暗黑厨神蛙",
+      "name": "黑化毒汤厨神鼠",
       "bossTier": "dark_hero",
       "purifyHeroId": "chef",
       "colorHex": "#84CC16",
@@ -1173,7 +1173,7 @@
     },
     "dark_agent": {
       "id": "dark_agent",
-      "name": "终结者半机械特工蛙",
+      "name": "黑化机械特工鼠",
       "bossTier": "dark_hero",
       "purifyHeroId": "agent",
       "colorHex": "#22D3EE",
@@ -1199,7 +1199,7 @@
     },
     "dark_pirate": {
       "id": "dark_pirate",
-      "name": "深海幽灵黑胡子船长蛙",
+      "name": "黑化幽灵海盗鼠",
       "bossTier": "dark_hero",
       "purifyHeroId": "pirate",
       "colorHex": "#2DD4BF",
@@ -1225,7 +1225,7 @@
     },
     "dark_wizard": {
       "id": "dark_wizard",
-      "name": "幽冥死灵大法师蛙",
+      "name": "黑化死灵法师鼠",
       "bossTier": "dark_hero",
       "purifyHeroId": "wizard",
       "colorHex": "#10B981",
@@ -1251,7 +1251,7 @@
     },
     "dark_pharaoh": {
       "id": "dark_pharaoh",
-      "name": "冥界阿努比斯法老蛙",
+      "name": "黑化冥界法老鼠",
       "bossTier": "dark_hero",
       "purifyHeroId": "pharaoh",
       "colorHex": "#FACC15",
@@ -1277,7 +1277,7 @@
     },
     "dark_astro": {
       "id": "dark_astro",
-      "name": "深空奇点黑洞宇航蛙",
+      "name": "黑化奇点宇航鼠",
       "bossTier": "dark_hero",
       "purifyHeroId": "astro",
       "colorHex": "#C084FC",
@@ -1303,7 +1303,7 @@
     },
     "dark_mecha": {
       "id": "dark_mecha",
-      "name": "终焉暴走赤红高达蛙",
+      "name": "黑化终焉高达鼠",
       "bossTier": "dark_hero",
       "purifyHeroId": "mecha",
       "colorHex": "#FF0055",
@@ -1329,7 +1329,7 @@
     },
     "dark_abyss_dragon": {
       "id": "dark_abyss_dragon",
-      "name": "深渊灭世黑龙皇蛙",
+      "name": "黑化灭世龙皇鼠",
       "bossTier": "dark_hero",
       "purifyHeroId": "abyss_dragon",
       "colorHex": "#DC2626",
@@ -1355,7 +1355,7 @@
     },
     "dark_cosmos_god": {
       "id": "dark_cosmos_god",
-      "name": "终焉暗星创世神蛙",
+      "name": "黑化暗星创世鼠",
       "bossTier": "dark_hero",
       "purifyHeroId": "cosmos_god",
       "colorHex": "#A855F7",
@@ -1381,7 +1381,7 @@
     },
     "mutant_vamp_lord": {
       "id": "mutant_vamp_lord",
-      "name": "深渊嗜血蝠蛙领主",
+      "name": "暗夜吸血蝠王",
       "bossTier": "regular",
       "colorHex": "#BE123C",
       "radius": 58,
@@ -1406,7 +1406,7 @@
     },
     "mutant_jester_king": {
       "id": "mutant_jester_king",
-      "name": "疯癫马戏小丑蛙王",
+      "name": "疯癫马戏小丑猫王",
       "bossTier": "regular",
       "colorHex": "#C026D3",
       "radius": 58,
@@ -1431,7 +1431,7 @@
     },
     "mutant_ice_titan": {
       "id": "mutant_ice_titan",
-      "name": "极寒冰霜巨像蛙皇",
+      "name": "极寒冰霜巨像皇",
       "bossTier": "regular",
       "colorHex": "#0EA5E9",
       "radius": 60,
@@ -1456,7 +1456,7 @@
     },
     "mutant_hive_queen": {
       "id": "mutant_hive_queen",
-      "name": "千翼蚊蝇蜂后蛙王",
+      "name": "黄金千翼巨蜂女皇",
       "bossTier": "regular",
       "colorHex": "#EAB308",
       "radius": 58,
@@ -1481,7 +1481,7 @@
     },
     "mutant_phantom_ninja": {
       "id": "mutant_phantom_ninja",
-      "name": "幽影双刃忍蛙尊者",
+      "name": "幽影双刃黑影尊者",
       "bossTier": "regular",
       "colorHex": "#7C3AED",
       "radius": 58,
@@ -1531,7 +1531,7 @@
     },
     "mutant_chili_emperor": {
       "id": "mutant_chili_emperor",
-      "name": "爆辣火锅熔核暴君",
+      "name": "爆辣火锅牛魔王",
       "bossTier": "regular",
       "colorHex": "#EA580C",
       "radius": 60,
@@ -1583,7 +1583,7 @@
   "upgrades": {
     "atk": {
       "id": "atk",
-      "name": "蛙群火力",
+      "name": "鼠群火力",
       "baseCost": 50,
       "costGrowth": 1.066,
       "maxLv": 120,
@@ -1624,7 +1624,7 @@
     {
       "id": 1,
       "name": "第1关·荷塘初遇",
-      "designGoal": "新手首战·红门逆转教学与金色天使蛙试用桶",
+      "designGoal": "新手首战·红门逆转教学与金色天使鼠试用桶",
       "tierTag": "normal",
       "recPower": 100,
       "clearBonus": 38,
@@ -1712,7 +1712,7 @@
           "reward": {
             "type": "trial_hero",
             "heroId": "angel",
-            "label": "试用:天使蛙"
+            "label": "试用:天使鼠"
           },
           "guard": {
             "monsterId": "crab",
@@ -1881,7 +1881,7 @@
     {
       "id": 2,
       "name": "第2关·堕羽圣莲台",
-      "designGoal": "首战黑化大魔王·净化解锁【天使奶蛙】",
+      "designGoal": "首战黑化大魔王·净化解锁【天使土拨鼠】",
       "tierTag": "tactical",
       "recPower": 165,
       "clearBonus": 48,
@@ -2152,7 +2152,7 @@
     {
       "id": 3,
       "name": "第3关·迷雾紫菇洲",
-      "designGoal": "验证天使圣羽战力·抢夺金色恶魔蛙试用木桶",
+      "designGoal": "验证天使圣羽战力·抢夺金色恶魔鼠试用木桶",
       "tierTag": "normal",
       "recPower": 235,
       "clearBonus": 58,
@@ -2240,7 +2240,7 @@
           "reward": {
             "type": "trial_hero",
             "heroId": "devil",
-            "label": "试用:恶魔蛙"
+            "label": "试用:恶魔鼠"
           },
           "guard": {
             "monsterId": "crab",
@@ -2425,7 +2425,7 @@
     {
       "id": 4,
       "name": "第4关·铁桶拦江坝",
-      "designGoal": "初见巨螯铁盾蛙正面盾与横移摆动红门破锁教学",
+      "designGoal": "初见巨螯铁盾鼠正面盾与横移摆动红门破锁教学",
       "tierTag": "tactical",
       "recPower": 315,
       "clearBonus": 72,
@@ -2694,7 +2694,7 @@
     {
       "id": 5,
       "name": "第5关·赤焰恶魔滩",
-      "designGoal": "半章黑化魔王大考·净化解锁【恶魔奶蛙】",
+      "designGoal": "半章黑化魔王大考·净化解锁【恶魔土拨鼠】",
       "tierTag": "hard",
       "recPower": 410,
       "clearBonus": 95,
@@ -2964,7 +2964,7 @@
     {
       "id": 6,
       "name": "第6关·花果微风溪",
-      "designGoal": "解压爆币爽关·体验金色齐天大圣蛙试用木桶",
+      "designGoal": "解压爆币爽关·体验金色齐天大圣鼠试用木桶",
       "tierTag": "relief",
       "recPower": 450,
       "clearBonus": 120,
@@ -3052,7 +3052,7 @@
           "reward": {
             "type": "trial_hero",
             "heroId": "wukong",
-            "label": "试用:大圣蛙"
+            "label": "试用:大圣鼠"
           },
           "guard": {
             "monsterId": "monkey_imp",
@@ -3186,7 +3186,7 @@
     {
       "id": 7,
       "name": "第7关·暴食荷叶锅",
-      "designGoal": "双头连体火蛙分裂初见·讨伐双头饕餮连体蛙王",
+      "designGoal": "双头连体火鼠分裂初见·讨伐双头饕餮连体鼠王",
       "tierTag": "tactical",
       "recPower": 560,
       "clearBonus": 115,
@@ -3455,7 +3455,7 @@
     {
       "id": 8,
       "name": "第8关·狂犬芦苇荡",
-      "designGoal": "狂暴恶犬猎手奶蛙突袭·重盾防线与装甲锁链×2倍增门检定",
+      "designGoal": "狂暴恶犬猎手土拨鼠突袭·重盾防线与装甲锁链×2倍增门检定",
       "tierTag": "hard",
       "recPower": 690,
       "clearBonus": 132,
@@ -3733,7 +3733,7 @@
     {
       "id": 9,
       "name": "第9关·铁锚淘金湾",
-      "designGoal": "一章决战前淘金爽关·四足背金财迷蛙狂欢蓄力",
+      "designGoal": "一章决战前淘金爽关·四足背金财迷鼠狂欢蓄力",
       "tierTag": "relief",
       "recPower": 660,
       "clearBonus": 148,
@@ -3964,7 +3964,7 @@
     {
       "id": 10,
       "name": "第10关·魔猿大圣崖",
-      "designGoal": "一章终极大魔王·净化收编【齐天大圣蛙】",
+      "designGoal": "一章终极大魔王·净化收编【齐天大圣鼠】",
       "tierTag": "super_hard",
       "recPower": 1050,
       "clearBonus": 170,
@@ -5275,7 +5275,7 @@
     {
       "id": 15,
       "name": "第15关·血羽夜宴台",
-      "designGoal": "夜市半章魔王战·再次净化免费升星【天使奶蛙】",
+      "designGoal": "夜市半章魔王战·再次净化免费升星【天使土拨鼠】",
       "tierTag": "hard",
       "recPower": 1430,
       "clearBonus": 200,
@@ -5573,7 +5573,7 @@
     {
       "id": 16,
       "name": "第16关·财迷淘金市",
-      "designGoal": "霓虹夜市狂欢淘金爽关·偷金财迷蛙喷泉爆币1.35倍赏金",
+      "designGoal": "霓虹夜市狂欢淘金爽关·偷金财迷鼠喷泉爆币1.35倍赏金",
       "tierTag": "relief",
       "recPower": 1140,
       "clearBonus": 260,
@@ -6637,7 +6637,7 @@
     {
       "id": 20,
       "name": "第20关·暗黑魔厨决战",
-      "designGoal": "二章终极大魔王·净化收编【小当家厨神蛙】",
+      "designGoal": "二章终极大魔王·净化收编【小当家厨神鼠】",
       "tierTag": "super_hard",
       "recPower": 2150,
       "clearBonus": 230,
@@ -8001,7 +8001,7 @@
     {
       "id": 25,
       "name": "第25关·炼狱魔焰坛",
-      "designGoal": "火山半章魔王战·再次净化免费升星【恶魔奶蛙】",
+      "designGoal": "火山半章魔王战·再次净化免费升星【恶魔土拨鼠】",
       "tierTag": "hard",
       "recPower": 2680,
       "clearBonus": 270,
@@ -8317,7 +8317,7 @@
     {
       "id": 26,
       "name": "第26关·流金火晶矿",
-      "designGoal": "赤焰火山狂欢淘金爽关·偷金财迷蛙喷泉爆币1.35倍赏金",
+      "designGoal": "赤焰火山狂欢淘金爽关·偷金财迷鼠喷泉爆币1.35倍赏金",
       "tierTag": "relief",
       "recPower": 2110,
       "clearBonus": 360,
@@ -9405,7 +9405,7 @@
     {
       "id": 30,
       "name": "第30关·半机械特工战",
-      "designGoal": "三章终极大魔王·净化收编【西装特工蛙】",
+      "designGoal": "三章终极大魔王·净化收编【西装特工鼠】",
       "tierTag": "super_hard",
       "recPower": 3700,
       "clearBonus": 310,
@@ -10712,7 +10712,7 @@
     {
       "id": 35,
       "name": "第35关·魔猿破浪台",
-      "designGoal": "怒海半章魔王战·再次净化免费升星【齐天大圣蛙】",
+      "designGoal": "怒海半章魔王战·再次净化免费升星【齐天大圣鼠】",
       "tierTag": "hard",
       "recPower": 4400,
       "clearBonus": 360,
@@ -11010,7 +11010,7 @@
     {
       "id": 36,
       "name": "第36关·黄金藏宝舱",
-      "designGoal": "怒涛海盗船狂欢淘金爽关·偷金财迷蛙喷泉爆币1.35倍赏金",
+      "designGoal": "怒涛海盗船狂欢淘金爽关·偷金财迷鼠喷泉爆币1.35倍赏金",
       "tierTag": "relief",
       "recPower": 3430,
       "clearBonus": 480,
@@ -12073,7 +12073,7 @@
     {
       "id": 40,
       "name": "第40关·幽灵黑胡子战",
-      "designGoal": "四章终极大魔王·净化收编【海盗船长蛙】",
+      "designGoal": "四章终极大魔王·净化收编【海盗船长鼠】",
       "tierTag": "super_hard",
       "recPower": 5800,
       "clearBonus": 420,
@@ -13379,7 +13379,7 @@
     {
       "id": 45,
       "name": "第45关·毒汤赛博宴",
-      "designGoal": "赛博半章魔王战·再次净化免费升星【小当家厨神蛙】",
+      "designGoal": "赛博半章魔王战·再次净化免费升星【小当家厨神鼠】",
       "tierTag": "hard",
       "recPower": 6710,
       "clearBonus": 480,
@@ -13677,7 +13677,7 @@
     {
       "id": 46,
       "name": "第46关·比特淘金巷",
-      "designGoal": "赛博霓虹城狂欢淘金爽关·偷金财迷蛙喷泉爆币1.35倍赏金",
+      "designGoal": "赛博霓虹城狂欢淘金爽关·偷金财迷鼠喷泉爆币1.35倍赏金",
       "tierTag": "relief",
       "recPower": 5200,
       "clearBonus": 650,
@@ -14742,7 +14742,7 @@
     {
       "id": 50,
       "name": "第50关·死灵大法师战",
-      "designGoal": "五章终极大魔王·净化收编【奇葩大法师蛙】",
+      "designGoal": "五章终极大魔王·净化收编【奇葩大法师鼠】",
       "tierTag": "super_hard",
       "recPower": 8600,
       "clearBonus": 560,
@@ -16049,7 +16049,7 @@
     {
       "id": 55,
       "name": "第55关·机械狙神殿",
-      "designGoal": "神殿半章魔王战·再次净化免费升星【西装特工蛙】",
+      "designGoal": "神殿半章魔王战·再次净化免费升星【西装特工鼠】",
       "tierTag": "hard",
       "recPower": 9610,
       "clearBonus": 640,
@@ -16352,7 +16352,7 @@
     {
       "id": 56,
       "name": "第56关·法老藏金库",
-      "designGoal": "黄金古神殿狂欢淘金爽关·偷金财迷蛙喷泉爆币1.35倍赏金",
+      "designGoal": "黄金古神殿狂欢淘金爽关·偷金财迷鼠喷泉爆币1.35倍赏金",
       "tierTag": "relief",
       "recPower": 7400,
       "clearBonus": 860,
@@ -17428,7 +17428,7 @@
     {
       "id": 60,
       "name": "第60关·冥界法老决战",
-      "designGoal": "六章终极大魔王·净化收编【黄金法老蛙】",
+      "designGoal": "六章终极大魔王·净化收编【黄金法老鼠】",
       "tierTag": "super_hard",
       "recPower": 11900,
       "clearBonus": 740,
@@ -18755,7 +18755,7 @@
     {
       "id": 65,
       "name": "第65关·幽灵云帆战",
-      "designGoal": "云海半章魔王战·再次净化免费升星【海盗船长蛙】",
+      "designGoal": "云海半章魔王战·再次净化免费升星【海盗船长鼠】",
       "tierTag": "hard",
       "recPower": 12940,
       "clearBonus": 860,
@@ -19064,8 +19064,8 @@
     },
     {
       "id": 66,
-      "name": "第66关·仙露金蛙谷",
-      "designGoal": "云海仙竹林狂欢淘金爽关·偷金财迷蛙喷泉爆币1.35倍赏金",
+      "name": "第66关·仙露金鼠谷",
+      "designGoal": "云海仙竹林狂欢淘金爽关·偷金财迷鼠喷泉爆币1.35倍赏金",
       "tierTag": "relief",
       "recPower": 9920,
       "clearBonus": 1140,
@@ -20152,7 +20152,7 @@
     {
       "id": 70,
       "name": "第70关·奇点宇航决战",
-      "designGoal": "七章终极大魔王·净化收编【月球宇航员蛙】",
+      "designGoal": "七章终极大魔王·净化收编【月球宇航员鼠】",
       "tierTag": "super_hard",
       "recPower": 15600,
       "clearBonus": 990,
@@ -21449,7 +21449,7 @@
     {
       "id": 75,
       "name": "第75关·死灵雷链坛",
-      "designGoal": "幽窟半章魔王战·再次净化免费升星【奇葩大法师蛙】",
+      "designGoal": "幽窟半章魔王战·再次净化免费升星【奇葩大法师鼠】",
       "tierTag": "hard",
       "recPower": 16700,
       "clearBonus": 1150,
@@ -21747,7 +21747,7 @@
     {
       "id": 76,
       "name": "第76关·秘窟淘金泉",
-      "designGoal": "幽冥毒菇窟狂欢淘金爽关·偷金财迷蛙喷泉爆币1.35倍赏金",
+      "designGoal": "幽冥毒菇窟狂欢淘金爽关·偷金财迷鼠喷泉爆币1.35倍赏金",
       "tierTag": "relief",
       "recPower": 12750,
       "clearBonus": 1530,
@@ -22812,7 +22812,7 @@
     {
       "id": 80,
       "name": "第80关·暴走高达决战",
-      "designGoal": "八章终极大魔王·净化收编【赛博高达蛙】",
+      "designGoal": "八章终极大魔王·净化收编【赛博高达鼠】",
       "tierTag": "super_hard",
       "recPower": 19800,
       "clearBonus": 1320,
@@ -24142,7 +24142,7 @@
     {
       "id": 85,
       "name": "第85关·金轮星墓战",
-      "designGoal": "月背半章魔王战·再次净化免费升星【黄金法老蛙】",
+      "designGoal": "月背半章魔王战·再次净化免费升星【黄金法老鼠】",
       "tierTag": "hard",
       "recPower": 21220,
       "clearBonus": 1530,
@@ -24452,7 +24452,7 @@
     {
       "id": 86,
       "name": "第86关·陨金丰收带",
-      "designGoal": "月背奇点站狂欢淘金爽关·偷金财迷蛙喷泉爆币1.35倍赏金",
+      "designGoal": "月背奇点站狂欢淘金爽关·偷金财迷鼠喷泉爆币1.35倍赏金",
       "tierTag": "relief",
       "recPower": 16210,
       "clearBonus": 2040,
@@ -25542,7 +25542,7 @@
     {
       "id": 90,
       "name": "第90关·深空黑洞重临",
-      "designGoal": "九章终焉魔王战·再次净化荣耀升星【月球宇航员蛙】",
+      "designGoal": "九章终焉魔王战·再次净化荣耀升星【月球宇航员鼠】",
       "tierTag": "super_hard",
       "recPower": 25200,
       "clearBonus": 1760,
@@ -26861,7 +26861,7 @@
     {
       "id": 95,
       "name": "第95关·魔猿前哨战",
-      "designGoal": "终章半程魔王战·再次净化荣耀升星【齐天大圣蛙】",
+      "designGoal": "终章半程魔王战·再次净化荣耀升星【齐天大圣鼠】",
       "tierTag": "hard",
       "recPower": 26770,
       "clearBonus": 2040,
@@ -27165,7 +27165,7 @@
     {
       "id": 96,
       "name": "第96关·皇家金库劫",
-      "designGoal": "终焉机甲城狂欢淘金爽关·偷金财迷蛙喷泉爆币1.35倍赏金",
+      "designGoal": "终焉机甲城狂欢淘金爽关·偷金财迷鼠喷泉爆币1.35倍赏金",
       "tierTag": "relief",
       "recPower": 20410,
       "clearBonus": 2730,
@@ -28253,7 +28253,7 @@
     {
       "id": 100,
       "name": "第100关·百变终焉母舰",
-      "designGoal": "百关终焉大魔王·讨伐暴走赤红高达蛙全军荣耀加冕",
+      "designGoal": "百关终焉大魔王·讨伐暴走赤红高达鼠全军荣耀加冕",
       "tierTag": "super_hard",
       "recPower": 31500,
       "clearBonus": 2350,
@@ -49165,7 +49165,7 @@
     {
       "id": 170,
       "name": "第170关·修罗竹海终焉王座",
-      "designGoal": "修罗深空宇航蛙·三阶段引力黑洞决战",
+      "designGoal": "修罗深空宇航鼠·三阶段引力黑洞决战",
       "tierTag": "super_hard",
       "recPower": 93000,
       "clearBonus": 5650,
@@ -58120,7 +58120,7 @@
     {
       "id": 200,
       "name": "第200关·黑龙圣殿终焉王座",
-      "designGoal": "第二卷大结局·击败深渊灭世黑龙皇净化【深渊龙皇奶蛙】",
+      "designGoal": "第二卷大结局·击败深渊灭世黑龙皇净化【深渊龙皇土拨鼠】",
       "tierTag": "super_hard",
       "recPower": 128000,
       "clearBonus": 8090,
@@ -87969,7 +87969,7 @@
     {
       "id": 300,
       "name": "第300关·创世神殿终焉王座",
-      "designGoal": "300关星海终焉大结局·净化暗星神解锁全能【星海创世奶蛙】",
+      "designGoal": "300关星海终焉大结局·净化暗星神解锁全能【星海创世土拨鼠】",
       "tierTag": "super_hard",
       "recPower": 380000,
       "clearBonus": 26000,
@@ -88639,7 +88639,7 @@
           "arg1": "trial_hero:wukong",
           "arg2": "120",
           "arg3": "monkey_imp:2:1.0",
-          "arg4": "试用:大圣蛙"
+          "arg4": "试用:大圣鼠"
         },
         {
           "offsetSec": 0.8,

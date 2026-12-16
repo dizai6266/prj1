@@ -381,7 +381,7 @@ const MONSTER_TRAIT_CODEX: Record<
   frost_ranged: {
     tag: '极寒冰锥',
     colorHex: '#67E8F9',
-    mech: '远程连发三叉冰锥弹幕，压制奶蛙走位空间。',
+    mech: '远程连发三叉冰锥弹幕，压制土拨鼠走位空间。',
     counter: '观察弹幕缝隙微调站位，或开大招清空弹幕。'
   },
   heavy_shield: {
@@ -468,59 +468,59 @@ const HERO_CODEX_META: Record<HeroId, { rarity: string; skillLine1: string; skil
     skillLine2: '完美吃满兵工厂散射弹道、冰缓与弹射加成'
   },
   angel: {
-    rarity: '史诗百变蛙',
+    rarity: '史诗土拨鼠',
     skillLine1: '穿透光束三向圣羽扇形齐射 · 覆盖双路敌群',
     skillLine2: '每7秒自动生成圣盾护体免伤，攻守兼备'
   },
   devil: {
-    rarity: '史诗百变蛙',
+    rarity: '史诗土拨鼠',
     skillLine1: '烈焰三叉地狱火穿透3敌 · 命中炸开范围火环',
     skillLine2: '附加持续烈焰灼伤，群体清杂与压血极强'
   },
   wukong: {
-    rarity: '史诗百变蛙',
+    rarity: '史诗土拨鼠',
     skillLine1: '金箍棒横扫月牙气刃穿透4敌 · 自带强力暴击',
     skillLine2: '自带轻微顿挫与高效破除前排能量盾'
   },
   chef: {
-    rarity: '史诗百变蛙',
+    rarity: '史诗土拨鼠',
     skillLine1: '抛掷爆辣红油减速锅 · 命中大范围热油溅射',
     skillLine2: '在路面留存持续灼烧减速区，控场清潮利器'
   },
   agent: {
-    rarity: '传说百变蛙',
+    rarity: '传说土拨鼠',
     skillLine1: '红外激光狙击穿透弹 · 自带48%高额暴击',
     skillLine2: '单发倍率全军冠绝，专克高血木桶与关底魔王'
   },
   pirate: {
-    rarity: '传说百变蛙',
+    rarity: '传说土拨鼠',
     skillLine1: '子母重炮霰弹轰击 · 命中炸裂5颗爆裂弹片',
     skillLine2: '全屏溅射清场并附带额外金币掠夺收益'
   },
   wizard: {
-    rarity: '传说百变蛙',
+    rarity: '传说土拨鼠',
     skillLine1: '奥术法球命中触发3连跳紫电连锁闪电',
     skillLine2: '无视地形跨道弹跳，隔道电翻全场怪物'
   },
   pharaoh: {
-    rarity: '神话百变蛙',
+    rarity: '神话土拨鼠',
     skillLine1: '发射圣甲虫追踪回旋光轮 · 往返二次穿透切割',
     skillLine2: '超高命中频次，能快速将红门射绿并破除铁锁'
   },
   astro: {
-    rarity: '神话百变蛙',
+    rarity: '神话土拨鼠',
     skillLine1: '冰冻奇点射线持续减速 · 释放零重力黑洞场',
     skillLine2: '强力吸附聚拢周围敌群，完美配合范围AOE收割'
   },
   mecha: {
-    rarity: '神话百变蛙',
+    rarity: '神话土拨鼠',
     skillLine1: '重装双发追踪导弹齐射 · 必中锁定绝不空弹',
     skillLine2: '极速连射并加速全队表情包大招充能'
   },
   caishen: {
     rarity: '市集特邀·传说',
     skillLine1: '双发金元宝穿透聚财 · 命中24%爆出额外金币',
-    skillLine2: '高暴击与打金辅助兼具，奶国市集招徕头牌'
+    skillLine2: '高暴击与打金辅助兼具，草原地洞市集头牌'
   },
   kungfu: {
     rarity: '市集特邀·传说',
@@ -677,18 +677,18 @@ interface BossIntroShowcaseDef {
 }
 
 const BOSS_INTRO_SHOWCASE: Partial<Record<BossId, BossIntroShowcaseDef>> = {
-  dark_angel: { choreo: 'angel_feathers', introQuote: '血羽遮天！圣光已经被我倒着装了！', refusalQuote: '别拿圣光晃我！我才不是奶蛙！', joinQuote: '我是奶蛙！天使护盾原地续杯！' },
-  dark_devil: { choreo: 'devil_fissure', introQuote: '熔岩开席！今天把你们烤成荷叶包蛙！', refusalQuote: '放开本魔！绝对不签入籍协议！', joinQuote: '真香！三叉地狱火为您开路！' },
-  dark_wukong: { choreo: 'wukong_flash', introQuote: '俺老蛙一棒敲碎你的空气墙！', refusalQuote: '休想给俺戴紧箍咒！放开！', joinQuote: '我是奶蛙！齐天大圣正式入编！' },
-  dark_chef: { choreo: 'chef_boil', introQuote: '特级爆辣毒汤出锅！全军加麻加辣！', refusalQuote: '我的锅还没刷！别想感化我！', joinQuote: '我是奶蛙！秘制红油为您炒翻全场！' },
-  dark_agent: { choreo: 'agent_snipers', introQuote: '四重红外锁头！你们的走位已被看穿！', refusalQuote: '墨镜碎了都不认！我不是奶蛙！', joinQuote: '代号00蛙！激光狙击听候差遣！' },
-  dark_pirate: { choreo: 'pirate_salvo', introQuote: '黑珍珠号全炮齐鸣！把黄桃罐头交出来！', refusalQuote: '海盗绝不打工！别拿胶带贴我！', joinQuote: '船长入伙！双倍金币统统进兜！' },
-  dark_wizard: { choreo: 'wizard_rune', introQuote: '紫电法阵展开！尝尝精神污染高压电！', refusalQuote: '我的魔导书还在念咒！住手！', joinQuote: '奥术奶蛙归位！隔道电翻反派！' },
-  dark_pharaoh: { choreo: 'pharaoh_storm', introQuote: '千年沙暴降临！金字塔里禁止捧腹大笑！', refusalQuote: '法老绝不低头！别扯我绷带！', joinQuote: '太阳神认证！我才是真奶蛙！' },
-  dark_astro: { choreo: 'astro_warp', introQuote: '零重力星环跃迁！地球人准备漂浮吧！', refusalQuote: '信号中断！拒绝接收奶学信号！', joinQuote: '星际蛙入籍！黑洞聚怪为您服务！' },
-  dark_mecha: { choreo: 'mecha_orbit', introQuote: '逻辑模块已烧毁！五重战神全弹发射！', refusalQuote: '系统过载！绝不向大笑奥义屈服！', joinQuote: '高达奶蛙重启！追踪导弹已锁定！' },
-  dark_abyss_dragon: { choreo: 'dragon_rift', introQuote: '二卷终焉裂隙！龙炎烤熟一切奶蛙！', refusalQuote: '深渊龙皇绝不屈服！嘶吼也没用？！', joinQuote: '深渊龙皇归顺！破盾双龙为您开道！' },
-  dark_cosmos_god: { choreo: 'cosmos_singularity', introQuote: '宇宙尽头，唯余四阶段大笑魔神！', refusalQuote: '连宇宙都要被笑穿了吗？我不服！', joinQuote: '星海创世神入籍！三系全能共鸣！' }
+  dark_angel: { choreo: 'angel_feathers', introQuote: '血羽遮天！圣光已经被我倒着装了！', refusalQuote: '别拿圣光晃我！我才不跟着尖叫！', joinQuote: '啊啊啊！天使护盾原地续杯！' },
+  dark_devil: { choreo: 'devil_fissure', introQuote: '熔岩开席！今天把你们烤成草原脆串！', refusalQuote: '放开本魔！绝对不签入籍协议！', joinQuote: '真香！三叉地狱火为您开路！' },
+  dark_wukong: { choreo: 'wukong_flash', introQuote: '俺老鼠一棒敲碎你的空气墙！', refusalQuote: '休想给俺戴紧箍咒！放开！', joinQuote: '山头齐吼！齐天大圣正式入编！' },
+  dark_chef: { choreo: 'chef_boil', introQuote: '特级爆辣毒汤出锅！全军加麻加辣！', refusalQuote: '我的锅还没刷！别想感化我！', joinQuote: '开火啦！秘制脆萝卜为您炒翻全场！' },
+  dark_agent: { choreo: 'agent_snipers', introQuote: '四重红外锁头！你们的走位已被看穿！', refusalQuote: '墨镜碎了都不认！我才不加入土拨鼠军团！', joinQuote: '代号00鼠！激光狙击听候差遣！' },
+  dark_pirate: { choreo: 'pirate_salvo', introQuote: '黑珍珠号全炮齐鸣！把脆萝卜罐头交出来！', refusalQuote: '海盗绝不打工！别拿胶带贴我！', joinQuote: '船长入伙！双倍金币统统进兜！' },
+  dark_wizard: { choreo: 'wizard_rune', introQuote: '紫电法阵展开！尝尝精神污染高压电！', refusalQuote: '我的魔导书还在念咒！住手！', joinQuote: '奥术土拨鼠归位！隔道电翻反派！' },
+  dark_pharaoh: { choreo: 'pharaoh_storm', introQuote: '千年沙暴降临！金字塔里禁止大喊大叫！', refusalQuote: '法老绝不低头！别扯我绷带！', joinQuote: '太阳神认证！山头我最能喊！' },
+  dark_astro: { choreo: 'astro_warp', introQuote: '零重力星环跃迁！地球人准备漂浮吧！', refusalQuote: '信号中断！拒绝接收山头尖叫信号！', joinQuote: '星际土拨鼠入籍！黑洞聚怪为您服务！' },
+  dark_mecha: { choreo: 'mecha_orbit', introQuote: '逻辑模块已烧毁！五重战神全弹发射！', refusalQuote: '系统过载！绝不向大笑奥义屈服！', joinQuote: '高达土拨鼠重启！追踪导弹已锁定！' },
+  dark_abyss_dragon: { choreo: 'dragon_rift', introQuote: '二卷终焉裂隙！龙炎烤熟一切土拨鼠！', refusalQuote: '深渊龙皇绝不屈服！嘶吼也没用？！', joinQuote: '深渊龙皇归顺！破盾双龙为您开道！' },
+  dark_cosmos_god: { choreo: 'cosmos_singularity', introQuote: '宇宙尽头，唯余四阶段静音魔神！', refusalQuote: '连宇宙都要被吼穿了吗？我不服！', joinQuote: '星海创世鼠入籍！三系全能共鸣！' }
 };
 
 export class GameApp {
@@ -808,7 +808,7 @@ export class GameApp {
   private lobbyFireTimer = 0.22;
   private lobbyFlipTimer = 0;
   private readonly lobbyHeroRecoil: number[] = [0, 0, 0, 0];
-  private lobbyCheerText = '我是奶蛙！点我后空翻冲鸭！';
+  private lobbyCheerText = '啊啊啊！点我后空翻冲鸭！';
 
   // Armory 3x4 Workbench Drag-and-Drop State
   private readonly armoryGridRects: BoxRect[] = Array.from({ length: ARMORY_GRID_SIZE }, () => ({
@@ -1977,9 +1977,9 @@ export class GameApp {
     // Step 3 Onboarding: First time picking a Naiwa Insight card, gift 100% Ultimate charge so player immediately tries Active Ultimate!
     if (wasFirstUltGuidePending && this.world.ultCastCount === 0) {
       this.world.ultCharge = 100;
-      this.showToast(`领悟奶学心得【${def.title}】！右下角表情包大招已充满！`);
+      this.showToast(`领悟草原兵法【${def.title}】！右下角表情包大招已充满！`);
     } else {
-      this.showToast(`奶学顿悟：${def.title}！`);
+      this.showToast(`草原顿悟：${def.title}！`);
     }
   }
 
@@ -2085,13 +2085,13 @@ export class GameApp {
     const ch = Math.max(1, Math.min(MAX_CAMPAIGN_CHAPTER, Math.ceil(this.save.unlockedStage / 10)));
     const goldRushId = 9000 + ch;
     this.beginRunForStage(goldRushId, true, false);
-    this.showToast(`进入第 ${ch} 阶黄金奶工矿洞！尽情横扫财迷蛙赢金币与潘多拉奶盒！`);
+    this.showToast(`进入第 ${ch} 阶黄金萝卜矿洞！尽情横扫财迷仓鼠赢金币与神秘地洞盲盒！`);
   }
 
   private startBountyBattle(): void {
     const bountyId = getBountyStageId(this.save.unlockedStage);
     this.beginRunForStage(bountyId, false, true);
-    this.showToast('进入大笑魔神试炼！45秒极限叠门轰杀冲段位！');
+    this.showToast('进入静音魔神试炼！45秒极限叠门轰杀冲段位！');
   }
 
   private retreatAndSettleToLobby(): void {
@@ -2118,7 +2118,7 @@ export class GameApp {
     this.screenMode = 'lobby';
     if (earnedCoins > 0 || earnedCrates > 0) {
       this.showToast(
-        `已安全撤退：带回 +${formatCompactNum(earnedCoins)}币${earnedCrates > 0 ? ' +1奶盒' : ''}！`
+        `已安全撤退：带回 +${formatCompactNum(earnedCoins)}币${earnedCrates > 0 ? ' +1盲盒' : ''}！`
       );
     } else {
       this.showToast('已安全返回营地');
@@ -2587,7 +2587,7 @@ export class GameApp {
       this.platform.playSfx('purify_win');
     } else if (autoFlyerUnlocks.length > 0) {
       const names = autoFlyerUnlocks.map((h) => ConfigRegistry.bundle.heroes[h]?.name || h).join('、');
-      this.showToast(`累计传单达标！【${names}】永久入籍编队！`, 4.5);
+      this.showToast(`累计喊麦达标！【${names}】永久入籍编队！`, 4.5);
     } else if (victory && isFirstClear) {
       const unlocks = getStageMilestoneUnlockNotices(stg.id);
       if (unlocks.length > 0) {
@@ -3129,7 +3129,7 @@ export class GameApp {
   }
 
   /**
-   * 灵动正统奶蛙角色动作渲染器（全 20 款英雄「一蛙一策」专属动作 + 刚体父子级联进阶配饰）：
+   * 灵动土拨鼠角色动作渲染器（全 20 款英雄「一鼠一策」专属动作 + 刚体父子级联进阶配饰）：
    * 悬浮 / 轻跃 / 重踏 / 电音踩点 四大步态体系 + 平滑速度混合 + 零漂移刚体矩阵绑定配饰
    */
   private drawAnimatedNaiwa(
@@ -3393,7 +3393,7 @@ export class GameApp {
   }
 
   /**
-   * 为全部 19 款特殊百变奶蛙锚定像素级校准的 Additive 发光道具特效（原皮持枪奶蛙 basic 保持清爽零光效！）
+   * 为全部 19 款特殊土拨鼠英雄锚定像素级校准的 Additive 发光道具特效（原皮持枪土拨鼠 basic 保持清爽零光效！）
    * 全部坐标均经 20x 接触表逐帧像素测绘校准（含悟空紧箍咒 (4,-31)、特工激光枪口 (-19,-7) 等全部 19 只！）
    */
   private enqueueHeroPropGlows(
@@ -4536,7 +4536,7 @@ export class GameApp {
 
       this.enqueueBossPropGlows(bs.bossId, isDarkHero, bCfg.colorHex, bx, by, targetSpan);
 
-      // v4.9 《奶蛙学》银胶带沉默: slap pixel silver duct tape right across Boss's mouth when silenced!
+      // v4.9 草原银胶带沉默: slap pixel silver duct tape right across Boss's mouth when silenced!
       if (w.bossSilenceTimer > 0 && b.getFrame('vfx_duct_tape')) {
         b.drawSprite('vfx_duct_tape', bx, by + 6, Math.round(targetSpan * 0.56), Math.round(targetSpan * 0.28), 0.5, 0.5, Math.sin(this.animTime * 18) * 0.08);
       }
@@ -5015,7 +5015,7 @@ export class GameApp {
       b.drawSprite('vfx_shield_ring', sqX, sqY + 2, 108 * sp, 108 * sp, 0.5, 0.5, this.animTime * 1.8);
     }
 
-    // v4.9.3 护体奶蛋飞轮 (Orbiting Milk-Egg Blades)
+    // v4.9.3 护体金萝卜飞轮 (Orbiting Milk-Egg Blades)
     if (w.orbitBladeCount > 0) {
       const count = w.orbitBladeCount;
       const orbSp = b.getFrame('ult_rare_beam_0') ? 'ult_rare_beam_0' : 'vfx_glow_orb';
@@ -5113,7 +5113,7 @@ export class GameApp {
    * v5.4.0 零糊屏实体化战场大招演出：
    * 1. 彻底取消全屏黑幕/定身PPT/大面积色块污染！改为左上角 0.65s 轻巧滑入像素特写徽章条（不挡走位与弹幕）；
    * 2. 逐个按真实物理坐标渲染 CombatWorld.ultEntities 中的全部 8 类战场实体（弹反金弹、扩散声波环、四记重拳、
-   *    锁头狙击准星+审判雷光、冰锥落点+冰矛、轨道奶蛋陨石、3座倒计时嘲讽黄金奶屎、6只追咬像素奶鼠）！
+   *    锁头狙击准星+审判雷光、冰锥落点+冰矛、轨道金萝卜陨石、3座倒计时嘲讽黄金土堆、6只追咬小土拨鼠）！
    */
   private renderUltimateMemeOverlay(): void {
     const b = this.batcher;
@@ -5258,7 +5258,7 @@ export class GameApp {
         b.drawSprite('shadow_oval', ux, uy + 24, 66, 18, 0.5, 0.5, 0, 1, 1, 1, 0.65);
         b.drawSprite(this.resolveSprite('prop_balloon_chariot', 'hero_caishen_0'), ux + rumble * 0.4, uy, 72, 62);
       } else if (ue.kind === 'lunar_tide') {
-        // Super-Weapon Evo ⑧: 思考潮汐的奶月球引力黑洞（修复死键名！）
+        // Super-Weapon Evo ⑧: 地洞星环引力黑洞（修复死键名！）
         const frac = Math.max(0, Math.min(1, ue.timer / Math.max(0.1, ue.maxTimer)));
         const swirlR = ue.maxRadius * (0.72 + 0.32 * frac);
         const portalSp = this.resolveSprite('vfx_portal_ring', 'vfx_shield_ring');
@@ -5331,7 +5331,7 @@ export class GameApp {
         picH = Math.round(166 * sc);
         picRot = shake * 0.13;
       } else if (ultId === 'boxing') {
-        // 摆架势·奶蛙拳：左右马步冲拳横移
+        // 地洞猛冲·土拨拳：左右马步冲拳横移
         const thrust = Math.sin(elapsed * 26);
         picX += thrust * 18;
         picRot = thrust * 0.14;
@@ -5349,7 +5349,7 @@ export class GameApp {
         picW = Math.round(166 * zoom);
         picH = Math.round(166 * zoom);
       } else if (ultId === 'rare_beam') {
-        // 奶蛋·安迪：彩虹光晕弹跳升空怼脸
+        // 彩虹金萝卜陨石：彩虹光晕弹跳升空怼脸
         const hop = Math.abs(Math.sin(elapsed * 16)) * 16;
         picY -= hop;
         const sc = 1.02 + 0.1 * Math.sin(elapsed * 18);
@@ -5357,7 +5357,7 @@ export class GameApp {
         picH = Math.round(168 * sc);
         picRot = Math.sin(elapsed * 14) * 0.16;
       } else if (ultId === 'naishi') {
-        // 黄金小堆·奶屎：天降砸下弹性压扁
+        // 黄金土堆·地洞炸弹：天降砸下弹性压扁
         const dropT = Math.min(1, elapsed / 0.22);
         const dropOff = (1 - dropT) * (1 - dropT) * -110;
         const squash = dropT >= 1 ? Math.sin((elapsed - 0.22) * 24) * Math.exp(-(elapsed - 0.22) * 3.5) * 0.2 : 0;
@@ -5365,7 +5365,7 @@ export class GameApp {
         picW = Math.round(164 * (1 + squash));
         picH = Math.round(164 * (1 - squash));
       } else if (ultId === 'naishu') {
-        // 奶鼠旋风：高速左右鬼畜摇摆
+        // 土拨鼠旋风：高速左右鬼畜摇摆
         const wig = Math.sin(elapsed * 38);
         picX += wig * 14;
         picY += Math.abs(wig) * -8;
@@ -5605,7 +5605,7 @@ export class GameApp {
       const mysPanel = this.resolveSprite('gate_mystery', 'ui_btn_purple');
       b.drawNineSlice(mysPanel, x, top, w, h, 6, 2, 1, 1, 1, 1, flash);
       const pulseAlpha = 0.82 + 0.18 * Math.sin(this.animTime * 9);
-      b.drawLabel('??? 潘多拉奶门', x + w * 0.5, cy - 9, 18, '#FDE047', 'center', pulseAlpha, 3, w - 12);
+      b.drawLabel('??? 神秘地洞门', x + w * 0.5, cy - 9, 18, '#FDE047', 'center', pulseAlpha, 3, w - 12);
 
       const totalDots = 3;
       const stepsLeft = Math.max(0, Math.min(totalDots, g.mysteryStepsLeft ?? totalDots));
@@ -5699,7 +5699,7 @@ export class GameApp {
           const hSc = w < 145 ? 0.58 : 0.72;
           b.drawSprite(spKey, x + (w < 145 ? 24 : 28), isMaxed ? cy - 3 : cy + 4, fr.w * hSc, fr.h * hSc);
         }
-        const hName = ConfigRegistry.bundle.heroes[g.heroType]?.name ?? '百变蛙';
+        const hName = ConfigRegistry.bundle.heroes[g.heroType]?.name ?? '土拨鼠';
         const hTextX = x + (w < 145 ? 46 : 52);
         const hMaxW = Math.max(44, w - (w < 145 ? 52 : 58));
         if (isPromote) {
@@ -5722,7 +5722,7 @@ export class GameApp {
 
         if (g.kind === 'add_frog') {
           const addTitle = !isFullMorphGate
-            ? '奶蛙增援'
+            ? '鼠鼠增援'
             : hasBasicToPromote
               ? '晋升王牌'
               : hasStarRoom
@@ -5768,7 +5768,7 @@ export class GameApp {
           b.drawLabel('魔王破甲', x + w * 0.5, titleY, 14, '#FDE047', 'center');
           b.drawBitmapNumber(`+${valText}%`, x + w * 0.5, numY, isMaxed ? 2.05 : 2.15, 1, 0.88, 0.42, 1, 'center');
         } else if (g.kind === 'frenzy') {
-          b.drawLabel(isMaxed ? '无损狂暴终伤' : '狂暴终伤(-20%蛙)', x + w * 0.5, titleY, 13, isMaxed ? '#FDE047' : '#FCA5A5', 'center', 1, 3, w - 12);
+          b.drawLabel(isMaxed ? '无损狂暴终伤' : '狂暴终伤(-20%鼠)', x + w * 0.5, titleY, 13, isMaxed ? '#FDE047' : '#FCA5A5', 'center', 1, 3, w - 12);
           b.drawBitmapNumber(`+${valText}%`, x + w * 0.5, numY, isMaxed ? 2.05 : 2.15, 1, isMaxed ? 0.95 : 0.78, isMaxed ? 0.42 : 0.78, 1, 'center');
         }
       }
@@ -5961,7 +5961,7 @@ export class GameApp {
       const tipX = Math.max(12, armTabCenterX - tipW * 0.5);
       const tipY = lay.navY - 40 + bob;
       b.drawNineSlice('ui_btn_gold', tipX, tipY, tipW, 34, 6, 1.5);
-      this.drawIconLabel('ui_anvil', '去【兵工厂】拆奶盒合神装!', tipX + tipW * 0.5, tipY + 17, 14, '#181425', 'center', 16, 1, tipW - 14);
+      this.drawIconLabel('ui_anvil', '去【兵工厂】开盲盒合神装!', tipX + tipW * 0.5, tipY + 17, 14, '#181425', 'center', 16, 1, tipW - 14);
     }
   }
 
@@ -6100,13 +6100,13 @@ export class GameApp {
         } else if (isFirstClearPending) {
           this.drawIconLabel('ui_star', `首通圣光净化【${heroCfg.name} 免费升星 ★+1】`, 72, by + 37, 14, '#67E8F9', 'left');
         } else {
-          b.drawLabel(`已感化通关 · 复刷奖 +${formatCompactNum(stg.clearBonus)}币 + 奶盒`, 72, by + 37, 14, '#8FD18E', 'left');
+          b.drawLabel(`已感化通关 · 复刷奖 +${formatCompactNum(stg.clearBonus)}币 + 盲盒`, 72, by + 37, 14, '#8FD18E', 'left');
         }
       } else {
         const firstTotal = Math.round(stg.clearBonus * cycleMeta.rewardMult) + stg.firstBonus;
         const rewardLine = isFirstClearPending
-          ? `首通大奖 +${formatCompactNum(firstTotal)}币 + 潘多拉奶盒`
-          : `通关奖励 +${formatCompactNum(Math.round(stg.clearBonus * cycleMeta.rewardMult))}币 + 潘多拉奶盒`;
+          ? `首通大奖 +${formatCompactNum(firstTotal)}币 + 神秘地洞盲盒`
+          : `通关奖励 +${formatCompactNum(Math.round(stg.clearBonus * cycleMeta.rewardMult))}币 + 神秘地洞盲盒`;
         b.drawLabel(rewardLine, 72, by + 37, 14, isFirstClearPending ? '#FDE047' : '#8FD18E', 'left');
       }
     }
@@ -6148,7 +6148,7 @@ export class GameApp {
           this.persistSave();
           this.platform.playSfx('vault_jackpot');
           this.platform.vibrate('confirm');
-          this.showToast(`一键领完 ${sumCount} 个往期宝箱！+${formatCompactNum(sumCoins)}币 +${sumCrates}奶盒`);
+          this.showToast(`一键领完 ${sumCount} 个往期宝箱！+${formatCompactNum(sumCoins)}币 +${sumCrates}盲盒`);
         }
       });
       b.drawNineSlice('ui_btn_gold', 14, stripY + 2, 422, 23, 4, 1.2);
@@ -6180,12 +6180,12 @@ export class GameApp {
             this.persistSave();
             this.platform.playSfx('upgrade');
             this.platform.vibrate('confirm');
-            this.showToast(`开启第${curCh}章 ${tier}关${res.label}！+${formatCompactNum(res.coins)}币 +${res.crates}奶盒`);
+            this.showToast(`开启第${curCh}章 ${tier}关${res.label}！+${formatCompactNum(res.coins)}币 +${res.crates}盲盒`);
           }
         } else if (claimed) {
           this.showToast(`第${curCh}章 ${tier}关${rw.label}已领取！`);
         } else {
-          this.showToast(`本章累计通关 ${tier} 关可领${rw.label}（+${formatCompactNum(rw.coins)}币 +${rw.crates}奶盒，当前 ${chCleared}/${tier}）`);
+          this.showToast(`本章累计通关 ${tier} 关可领${rw.label}（+${formatCompactNum(rw.coins)}币 +${rw.crates}盲盒，当前 ${chCleared}/${tier}）`);
         }
       });
 
@@ -6294,12 +6294,12 @@ export class GameApp {
     this.registerButton('btn_naiwa_diorama', 88, dioTop + 8, 274, Math.max(80, dioH - 46), () => {
       this.lobbyFlipTimer = 0.68;
       const cheers = [
-        '我是奶蛙！我才是奶蛙！',
+        '啊啊啊！整片草原我最能喊！',
         '今夜星光闪闪，金币进兜满满！',
         '路边塞传单意外捡到 +1 币！',
         '别笑了再笑空气墙都要裂了！',
-        '银胶带封不住本蛙后空翻！',
-        '82年黄桃罐头就位，请求开席！'
+        '银胶带封不住本鼠后空翻！',
+        '82年特级脆萝卜罐头就位，开啃！'
       ];
       this.lobbyCheerText = cheers[Math.floor(this.animTime * 13) % cheers.length];
       this.save.coins += 1;
@@ -6315,7 +6315,7 @@ export class GameApp {
       b.drawBitmapNumber(fn.text, fn.x, fn.y, 2.2, fn.r, fn.g, fn.b, a, 'center');
     }
 
-    // Bottom of open-air diorama: Celebratory Cheer Pill while flipping, otherwise Meme Ultimate Switcher + 10-Tier 「奶学功勋」!
+    // Bottom of open-air diorama: Celebratory Cheer Pill while flipping, otherwise Meme Ultimate Switcher + 10-Tier 「山头声望碑」!
     if (this.lobbyFlipTimer > 0) {
       b.drawNineSlice('ui_panel_dark', 105, dy + dh - 34, 240, 30, 6, 1.5, 1, 1, 1, 0.86);
       b.drawLabel(this.lobbyCheerText, 225, dy + dh - 19, 14, '#FDE047');
@@ -6340,7 +6340,7 @@ export class GameApp {
       );
       this.drawKeyCapBadge('U', ultPillX + ultPillW - 4, pillY + 6 + (pUltPill ? 1 : 0), 'tr', false);
 
-      // Right Pill: 10-Tier 「奶学功勋」 Milestones with live claimable red badge!
+      // Right Pill: 10-Tier 「山头声望碑」 Milestones with live claimable red badge!
       const msClaimable = getClaimableMilestoneCount(this.save);
       const msPillX = 260;
       const msPillW = 170;
@@ -6359,7 +6359,7 @@ export class GameApp {
       );
       this.drawIconLabel(
         'ui_trophy',
-        '奶学功勋',
+        '山头声望碑',
         msPillX + msPillW * 0.5,
         pillY + pillH * 0.5 + (pMsPill ? 1 : 0),
         14,
@@ -6395,7 +6395,7 @@ export class GameApp {
       2
     );
     b.drawSprite('eq_crate', lx + 34, patrolOrbY + 20, 24, 24);
-    b.drawLabel('街头化缘', lx + 34, patrolOrbY + 42, 13, '#FFFFFF', 'center', 1, 3, 60);
+    b.drawLabel('地洞囤粮', lx + 34, patrolOrbY + 42, 13, '#FFFFFF', 'center', 1, 3, 60);
     b.drawLabel(`+${formatCompactNum(patrol.coins)}`, lx + 34, patrolOrbY + 57, 13, '#FDE047', 'center', 1, 3, 60);
     if (patrol.crates > 0 || patrol.ready) {
       b.drawNineSlice('ui_btn_red', lx + 48, patrolOrbY - 4, 22, 22, 6, 1.5);
@@ -6418,13 +6418,13 @@ export class GameApp {
             const nextPreview = getFreeSupplyPreview(this.save, Date.now());
             const unlockNote =
               fly.newlyUnlocked.length > 0
-                ? ` · 累计传单解锁【${fly.newlyUnlocked.map((h) => ConfigRegistry.bundle.heroes[h]?.name || h).join('、')}】！`
+                ? ` · 累计喊麦解锁【${fly.newlyUnlocked.map((h) => ConfigRegistry.bundle.heroes[h]?.name || h).join('、')}】！`
                 : '';
             const extra =
               nextPreview.fullChargesLeft > 0
                 ? `（本关满罐余${nextPreview.fullChargesLeft}/${FREE_SUPPLY_FULL_CHARGES}）`
                 : '（推新关或3分钟后补满）';
-            this.showToast(`82年黄桃罐头 +${formatCompactNum(claimed.coins)} 币 · 累计传单${fly.totalFlyers}份${extra}${unlockNote}`);
+            this.showToast(`82年脆萝卜罐头 +${formatCompactNum(claimed.coins)} 币 · 累计喊麦${fly.totalFlyers}份${extra}${unlockNote}`);
           }
         })
         .finally(() => {
@@ -6434,7 +6434,7 @@ export class GameApp {
     b.drawNineSlice(freeSupply.diminished ? 'ui_panel_card' : 'ui_btn_gold', lx, freeOrbY + (pFree ? 2 : 0), 68, 68, 6, 2);
     b.drawSprite('vfx_coin', lx + 34, freeOrbY + 19, 22, 22);
     const freeTextHex = freeSupply.diminished ? '#CBD5E1' : '#181425';
-    b.drawLabel('黄桃罐头', lx + 34, freeOrbY + 41, 13, freeTextHex, 'center', 1, 3, 60);
+    b.drawLabel('脆萝卜罐头', lx + 34, freeOrbY + 41, 13, freeTextHex, 'center', 1, 3, 60);
     b.drawLabel(`+${formatCompactNum(freeSupply.coins)}`, lx + 34, freeOrbY + 57, 13, freeSupply.diminished ? '#FDE047' : '#181425', 'center', 1, 3, 60);
     if (freeSupply.fullChargesLeft > 0) {
       b.drawNineSlice('ui_btn_green', lx + 46, freeOrbY - 4, 24, 20, 6, 1.5);
@@ -6449,7 +6449,7 @@ export class GameApp {
       const cPulse = Math.sin(this.animTime * 7.5) * 2;
       const pCrateOrb = this.registerButton('btn_orb_crates', rx, crateOrbY, 68, 68, () => {
         this.lobbyTab = 'armory';
-        this.showToast('点击下方【拆奶盒】合成神装！');
+        this.showToast('点击下方【开盲盒】合成神装！');
       });
       b.drawNineSlice(
         'ui_panel_cyan',
@@ -6461,7 +6461,7 @@ export class GameApp {
         2
       );
       b.drawSprite('eq_crate', rx + 34, crateOrbY + 23, 28, 28);
-      b.drawLabel(`奶盒×${Math.min(99, crates)}`, rx + 34, crateOrbY + 52, 13, '#FFFFFF', 'center', 1, 3, 60);
+      b.drawLabel(`盲盒×${Math.min(99, crates)}`, rx + 34, crateOrbY + 52, 13, '#FFFFFF', 'center', 1, 3, 60);
       b.drawNineSlice('ui_btn_red', rx + 48, crateOrbY - 4, 22, 22, 6, 1.5);
       b.drawLabel(`${Math.min(99, crates)}`, rx + 59, crateOrbY + 7, 13, '#FFFFFF');
 
@@ -6533,7 +6533,7 @@ export class GameApp {
             const fly = recordGlobalFlyerWatch(this.save);
             this.persistSave();
             this.platform.playSfx('upgrade');
-            this.showToast(`战前空投就绪：双英雄助战 + 开局高能大招！（累计传单 ${fly.totalFlyers} 份）`);
+            this.showToast(`战前空投就绪：双英雄助战 + 开局高能大招！（累计喊麦 ${fly.totalFlyers} 份）`);
           }
         })
         .finally(() => {
@@ -6889,7 +6889,7 @@ export class GameApp {
       2
     );
     if (hasFreeCrate) {
-      this.drawIconLabel('ui_crate', `拆奶盒(${arm.pendingCrates})`, 91, actionY + 30, 15, '#FFFFFF', 'center', 17, 1, 134);
+      this.drawIconLabel('ui_crate', `开盲盒(${arm.pendingCrates})`, 91, actionY + 30, 15, '#FFFFFF', 'center', 17, 1, 134);
     } else {
       this.drawIconLabel(
         'ui_anvil',
@@ -6983,7 +6983,7 @@ export class GameApp {
             }
             const fly = recordGlobalFlyerWatch(this.save);
             this.platform.playSfx('upgrade');
-            this.showToast(`免费装备箱开出 ${spawned} 件 Lv.${floorLv} 装备！（累计传单 ${fly.totalFlyers} 份）`);
+            this.showToast(`免费装备箱开出 ${spawned} 件 Lv.${floorLv} 装备！（累计喊麦 ${fly.totalFlyers} 份）`);
             this.persistSave();
           }
         })
@@ -7042,7 +7042,7 @@ export class GameApp {
     const b = this.batcher;
     b.drawNineSlice('ui_panel_dark', 10, lay.deckY, 430, lay.deckH, 6, 2);
 
-    // 1. Sleek 144px Header Deck with Top-Left 2-Mode Switch: [奶蛙图鉴] / [反派图鉴] (zero extra vertical height!)
+    // 1. Sleek 144px Header Deck with Top-Left 2-Mode Switch: [旱獭全谱] / [反派图鉴] (zero extra vertical height!)
     const lineup = sanitizeLineup(this.save);
     const synergies = computeLineupSynergies(this.save);
     const deckTop = lay.deckY + 6;
@@ -7070,7 +7070,7 @@ export class GameApp {
     );
     this.drawIconLabel(
       'ui_book',
-      '奶蛙图鉴',
+      '旱獭全谱',
       74,
       deckTop + 19 + (pModeHero ? 1 : 0),
       13,
@@ -7141,7 +7141,7 @@ export class GameApp {
       this.persistSave();
       this.platform.playSfx('upgrade');
       const capId = sanitizeLineup(this.save)[0] ?? 'basic';
-      const capName = ConfigRegistry.bundle.heroes[capId]?.name ?? '主力蛙';
+      const capName = ConfigRegistry.bundle.heroes[capId]?.name ?? '主力鼠';
       this.showToast(`已自动编入最强阵容！队长：【${capName}】`);
     });
     b.drawNineSlice('ui_btn_gold', 334, deckTop + 4 + (pAuto ? 1 : 0), 94, 30, 6, 1.5);
@@ -7161,10 +7161,10 @@ export class GameApp {
 
       const pSlot = this.registerButton(`btn_lineup_slot_${s}`, sx, slotY, slotW, slotH, () => {
         if (!slotHero) {
-          this.showToast('点击下方已解锁奶蛙的【上阵】按钮加入编队！');
+          this.showToast('点击下方已解锁土拨鼠的【上阵】按钮加入编队！');
           return;
         }
-        const hName = ConfigRegistry.bundle.heroes[slotHero]?.name ?? '主力蛙';
+        const hName = ConfigRegistry.bundle.heroes[slotHero]?.name ?? '主力鼠';
         if (isCapSlot) {
           this.detailHeroId = slotHero;
           return;
@@ -7241,13 +7241,13 @@ export class GameApp {
       );
     }
 
-    // 1b. v5.1 Abstract 《奶蛙学》 4-Channel Hero Filter Pills cleanly separated below Synergy Deck
+    // 1b. v5.1 Abstract 草原土拨鼠 4-Channel Hero Filter Pills cleanly separated below Synergy Deck
     const filterY = deckTop + deckBoxH + 4;
     const filterSpecs: readonly { id: 'all' | 'purify' | 'gold' | 'ad'; label: string }[] = [
       { id: 'all', label: `全部(${ConfigRegistry.bundle.heroOrder.length})` },
       { id: 'purify', label: '灵魂感化' },
-      { id: 'gold', label: '奶国市集' },
-      { id: 'ad', label: '路边传单' }
+      { id: 'gold', label: '地洞市集' },
+      { id: 'ad', label: '山头喊麦' }
     ];
     const fw = 98;
     const fg = 4;
@@ -7450,7 +7450,7 @@ export class GameApp {
             ? `第${adProg.reqStage}关开 · 累计${adProg.watched}/${adProg.required}份`
             : adProg.readyToClaim
               ? `已达标 ${adProg.required}/${adProg.required}份 · 点此领`
-              : `累计传单 ${adProg.watched}/${adProg.required}份`,
+              : `累计喊麦 ${adProg.watched}/${adProg.required}份`,
           94,
           ry + 81,
           13,
@@ -7495,7 +7495,7 @@ export class GameApp {
             } else if (res === 'full') {
               this.showToast('编队已满4只！点击已上阵可换下，或点上方【一键最强】');
             } else if (res === 'last_one') {
-              this.showToast('编队至少需要保留 1 只出战奶蛙！');
+              this.showToast('编队至少需要保留 1 只出战土拨鼠！');
             }
           }
         );
@@ -7533,7 +7533,7 @@ export class GameApp {
                 this.platform.playSfx('upgrade');
                 this.showToast(`市集招徕成功！【${cfg.name}】永久入籍编队！`);
               } else if (chk.reason === 'stage_locked') {
-                this.showToast(`通关第 ${chk.reqStage} 关后即可在奶国市集招徕【${cfg.name}】！`);
+                this.showToast(`通关第 ${chk.reqStage} 关后即可在地洞市集招徕【${cfg.name}】！`);
               } else {
                 this.showToast(`金币不足（需 ${formatCompactNum(chk.cost)} 币招徕【${cfg.name}】）`);
               }
@@ -7542,7 +7542,7 @@ export class GameApp {
             if (unlockMode === 'ad') {
               const curAd = getAdHeroProgress(this.save, hid);
               if (curAd.stageLocked) {
-                this.showToast(`通关第 ${curAd.reqStage} 关解锁【${cfg.name}】（当前累计传单 ${curAd.globalTotal}/${curAd.required} 份永久保留！）`);
+                this.showToast(`通关第 ${curAd.reqStage} 关解锁【${cfg.name}】（当前累计喊麦 ${curAd.globalTotal}/${curAd.required} 份永久保留！）`);
                 return;
               }
               if (curAd.readyToClaim) {
@@ -7550,7 +7550,7 @@ export class GameApp {
                 this.persistSave();
                 this.platform.playSfx('upgrade');
                 if (res.unlockedNow) {
-                  this.showToast(`累计传单达标！【${cfg.name}】永久入籍编队！`);
+                  this.showToast(`累计喊麦达标！【${cfg.name}】永久入籍编队！`);
                 }
                 return;
               }
@@ -7566,7 +7566,7 @@ export class GameApp {
                   if (res.unlockedNow) {
                     this.showToast(`累计 ${res.totalFlyers} 份传单达成！【${cfg.name}】永久入籍编队！`);
                   } else {
-                    this.showToast(`全局累计传单 +1（${res.totalFlyers}/${res.required} 份），全档互通永不归零！`);
+                    this.showToast(`全局累计喊麦 +1（${res.totalFlyers}/${res.required} 份），全档互通永不归零！`);
                   }
                 })
                 .finally(() => {
@@ -7641,7 +7641,7 @@ export class GameApp {
             this.drawIconLabel('ui_star', '立即入籍', btnX + btnW * 0.5, btnY + 17, 14, '#181425', 'center', 14, 1, btnW - 10);
             b.drawLabel(`${adProg.required}/${adProg.required}份`, btnX + btnW * 0.5, btnY + 37, 13, '#181425', 'center', 1, 3, btnW - 10);
           } else {
-            this.drawIconLabel('ui_play', '派发传单', btnX + btnW * 0.5, btnY + 17, 13, '#FDE047', 'center', 14, 1, btnW - 10);
+            this.drawIconLabel('ui_play', '大喇叭喊麦', btnX + btnW * 0.5, btnY + 17, 13, '#FDE047', 'center', 14, 1, btnW - 10);
             b.drawLabel(`累计${adProg.watched}/${adProg.required}`, btnX + btnW * 0.5, btnY + 37, 13, '#FFFFFF', 'center', 1, 3, btnW - 10);
           }
         } else {
@@ -7692,8 +7692,8 @@ export class GameApp {
         b.drawRect(24, grandRy + 79, 64, 18, 0.14, 0.1, 0.24, 0.92);
         b.drawLabel('100档礼', 56, grandRy + 88, 13, '#FDE047');
 
-        b.drawLabel('世蛙会百份传单终极大礼', 94, grandRy + 19, 15, '#FDE047', 'left', 1, 3, 326);
-        b.drawLabel('传单奶蛙全员+2★ · 2.5W币 + 5奶盒', 94, grandRy + 51, 13, '#A5F3FC', 'left', 1, 3, 214);
+        b.drawLabel('山头百次喊麦终极大礼', 94, grandRy + 19, 15, '#FDE047', 'left', 1, 3, 326);
+        b.drawLabel('喊麦土拨鼠全员+2★ · 2.5W币 + 5盲盒', 94, grandRy + 51, 13, '#A5F3FC', 'left', 1, 3, 214);
         this.drawIconLabel(
           'ui_play',
           `全档累计 ${gCapped}/${FLYER_GRAND_GOAL} 份（10/30/60/100）`,
@@ -7713,7 +7713,7 @@ export class GameApp {
         const gBtnH = 52;
         this.registerClippedButton('btn_flyer_100_grand', gBtnX, gBtnY, gBtnW, gBtnH, contentY, contentY + contentH, () => {
           if (gClaimed) {
-            this.showToast('百份传单终极大礼已领取，感谢世蛙会模范派单员！');
+            this.showToast('百次喊麦终极大礼已领取，感谢草原模范喊麦员！');
             return;
           }
             if (gReady) {
@@ -7721,7 +7721,7 @@ export class GameApp {
               if (prize.ok) {
                 this.persistSave();
                 this.platform.playSfx('upgrade');
-                this.showToast(`百份传单大礼到账：+2.5W币 +5奶盒，已入籍传单奶蛙全部 +2★！`, 4.0);
+                this.showToast(`百次喊麦大礼到账：+2.5W币 +5盲盒，已入籍喊麦土拨鼠全部 +2★！`, 4.0);
               }
               return;
             }
@@ -7738,7 +7738,7 @@ export class GameApp {
                   res.newlyUnlocked.length > 0
                     ? ` · 解锁【${res.newlyUnlocked.map((h) => ConfigRegistry.bundle.heroes[h]?.name || h).join('、')}】！`
                     : '';
-                this.showToast(`全局累计传单 +1（${res.totalFlyers}/100 份），永不归零！${unlockTxt}`);
+                this.showToast(`全局累计喊麦 +1（${res.totalFlyers}/100 份），永不归零！${unlockTxt}`);
               })
               .finally(() => {
                 this.isRequestingAd = false;
@@ -7751,7 +7751,7 @@ export class GameApp {
           this.drawIconLabel('ui_chest', '领百份礼', gBtnX + gBtnW * 0.5, gBtnY + 17, 13, '#181425', 'center', 14, 1, gBtnW - 10);
           b.drawLabel('100/100', gBtnX + gBtnW * 0.5, gBtnY + 37, 13, '#181425', 'center', 1, 3, gBtnW - 10);
         } else {
-          this.drawIconLabel('ui_play', '派发传单', gBtnX + gBtnW * 0.5, gBtnY + 17, 13, '#FDE047', 'center', 14, 1, gBtnW - 10);
+          this.drawIconLabel('ui_play', '大喇叭喊麦', gBtnX + gBtnW * 0.5, gBtnY + 17, 13, '#FDE047', 'center', 14, 1, gBtnW - 10);
           b.drawLabel(`累计${gCapped}/100`, gBtnX + gBtnW * 0.5, gBtnY + 37, 13, '#FFFFFF', 'center', 1, 3, gBtnW - 10);
         }
       }
@@ -8236,7 +8236,7 @@ export class GameApp {
       '#FDE047'
     );
     b.drawLabel(
-      `神装倍率 ×${gear.atkMult.toFixed(2)} (+${formatCompactNum(gear.gearPowerBonus)}) · 满编 10 蛙同步强攻`,
+      `神装倍率 ×${gear.atkMult.toFixed(2)} (+${formatCompactNum(gear.gearPowerBonus)}) · 满编 10 鼠同步强攻`,
       225,
       summaryY + 55,
       15,
@@ -8344,15 +8344,15 @@ export class GameApp {
     b.drawNineSlice('ui_panel_dark', midX, rowY + 1, midW, 44, 6, 1.5, 1, 1, 1, 0.72);
     const bountyRem = bountyRemSec;
     const topMidText = isBounty
-      ? (midW < 180 ? `魔神试炼 ${bountyRemSec}s` : `大笑魔神试炼 · ${bountyRemSec}s`)
+      ? (midW < 180 ? `魔神试炼 ${bountyRemSec}s` : `静音魔神试炼 · ${bountyRemSec}s`)
       : this.isGoldRushRun
-        ? '黄金奶工矿洞'
+        ? '黄金萝卜矿洞'
         : isSurvival
           ? `定时生存 · ${Math.ceil(w.survivalTimeLeft)}s`
           : isBossRush
             ? `魔王车轮 · ${w.bossRushIndex + 1}/${w.bossRushTotal}`
             : w.boss.active
-              ? '真假奶蛙决战'
+              ? '真假土拨鼠决战'
               : w.stageRuleMode !== 'standard_push'
                 ? `第${w.stage.id}关·${getStageRuleMeta(w.stage.id).badge}`
                 : `第 ${w.stage.id} 关`;
@@ -8725,9 +8725,9 @@ export class GameApp {
     this.drawIconLabel(
       'ui_pause',
       this.isBountyRun
-        ? '战术暂停 · 大笑魔神试炼'
+        ? '战术暂停 · 静音魔神试炼'
         : this.isGoldRushRun
-          ? '战术暂停 · 黄金奶工矿洞'
+          ? '战术暂停 · 黄金萝卜矿洞'
           : `战术暂停 · 第 ${w.stage.id} 关`,
       225,
       py + 34,
@@ -8751,7 +8751,7 @@ export class GameApp {
     const skY = py + 124;
     const skH = 188;
     b.drawNineSlice('ui_panel_card', px + 14, skY, pw - 28, skH, 6, 1.5);
-    this.drawIconLabel('ui_spark', '已领悟奶学心得', 225, skY + 18, 16, '#FDE047');
+    this.drawIconLabel('ui_spark', '已领悟草原兵法', 225, skY + 18, 16, '#FDE047');
 
     const pickedList: { id: RogueSkillId; count: number }[] = [];
     if (ext.pickedSkills) {
@@ -8762,7 +8762,7 @@ export class GameApp {
     }
 
     if (pickedList.length === 0) {
-      b.drawLabel('暂未领悟奶学心得', 225, skY + 86, 15, '#C0CBDC');
+      b.drawLabel('暂未领悟草原兵法', 225, skY + 86, 15, '#C0CBDC');
       b.drawLabel('推进关卡节点触发三选一顿悟!', 225, skY + 114, 15, '#67E8F9');
     } else {
       const colW = 172;
@@ -8852,11 +8852,11 @@ export class GameApp {
     const panelY = Math.round((this.viewH - panelH) * 0.5);
     b.drawNineSlice('ui_panel_dark', 14, panelY, 422, panelH, 6, 2);
     b.drawNineSlice('ui_btn_gold', 35, panelY - 18, 380, 38, 6, 2);
-    const waveTag = this.world.supplyMilestonesClaimed <= 1 ? '中场顿悟·奶学心得' : '决战前灵光一闪';
+    const waveTag = this.world.supplyMilestonesClaimed <= 1 ? '中场顿悟·草原兵法' : '决战前灵光一闪';
     this.drawIconLabel('ui_spark', `${waveTag} · 12流派三选一`, 225, panelY + 1, 15, '#181425', 'center', 17, 1, 360);
     const hasComboOption = choices.some((sid) => getComboPartnerHint(sid, ext.pickedSkills) !== null);
     b.drawLabel(
-      hasComboOption ? '已为你锁死「超武合体」槽位，不点高亮卡血亏！' : '世蛙会内部绝密教材 · 攻击/控场/生存随机顿悟！',
+      hasComboOption ? '已为你锁死「超武合体」槽位，不点高亮卡血亏！' : '草原地洞秘传兵法 · 攻击/控场/生存随机顿悟！',
       225,
       panelY + 38,
       13,
@@ -8926,7 +8926,7 @@ export class GameApp {
 
     b.drawNineSlice('ui_panel_dark', px, py, pw, ph, 6, 2);
     b.drawNineSlice('ui_panel_cyan', px + 14, py - 18, pw - 62, 38, 6, 2);
-    this.drawIconLabel('ui_chest', '流动立牌街头化缘箱', px + 14 + (pw - 62) * 0.5, py + 1, 18, '#FFF9DB', 'center', 18, 1, pw - 78);
+    this.drawIconLabel('ui_chest', '地洞囤粮巡逻箱', px + 14 + (pw - 62) * 0.5, py + 1, 18, '#FFF9DB', 'center', 18, 1, pw - 78);
 
     const pClose = this.registerButton('btn_patrol_close', px + pw - 42, py - 18, 44, 44, () => {
       this.showPatrolModal = false;
@@ -8937,7 +8937,7 @@ export class GameApp {
 
     const p = computePatrolRewards(this.save, Date.now());
     b.drawLabel(
-      `每分钟 +${formatCompactNum(p.coinsPerMin)} 币 · 每30分 +1 潘多拉奶盒`,
+      `每分钟 +${formatCompactNum(p.coinsPerMin)} 币 · 每30分 +1 神秘地洞盲盒`,
       225,
       py + 46,
       14,
@@ -8971,7 +8971,7 @@ export class GameApp {
     this.drawIconLabel('ui_coin', `${formatCompactNum(p.coins)} 金币`, leftCx, boxY + 102, 18, '#FDE047');
 
     b.drawSprite('eq_crate', rightCx, boxY + 60, 38, 38);
-    this.drawIconLabel('ui_crate', `${p.crates} 潘多拉奶盒`, rightCx, boxY + 102, 17, '#67E8F9');
+    this.drawIconLabel('ui_crate', `${p.crates} 神秘地洞盲盒`, rightCx, boxY + 102, 17, '#67E8F9');
 
     // Bottom Action Row (h = 58px, 17px font)
     const canClaim = p.coins > 0 || p.crates > 0;
@@ -8981,14 +8981,14 @@ export class GameApp {
 
     const pClaim = this.registerButton('btn_patrol_claim', px + 22, btnY, btnW, btnH, () => {
       if (!canClaim) {
-        this.showToast('奶蛙立牌正在街头巡游中，稍后再来领打赏吧！');
+        this.showToast('土拨鼠巡逻队正在草原囤粮中，稍后再来领打赏吧！');
         return;
       }
       const got = claimPatrolRewards(this.save, Date.now(), 1);
       this.persistSave();
       this.platform.playSfx('upgrade');
       this.showToast(
-        `立牌巡游收益到账：+${formatCompactNum(got.coins)}币${got.crates > 0 ? ` +${got.crates}奶盒` : ''}！`
+        `地洞囤粮巡逻收益到账：+${formatCompactNum(got.coins)}币${got.crates > 0 ? ` +${got.crates}盲盒` : ''}！`
       );
       this.showPatrolModal = false;
     });
@@ -9011,7 +9011,7 @@ export class GameApp {
             this.persistSave();
             this.platform.playSfx('upgrade');
             this.showToast(
-              `双倍收益 +${formatCompactNum(got.coins)}币${got.crates > 0 ? ` +${got.crates}奶盒` : ''} · 累计传单${fly.totalFlyers}份！`
+              `双倍收益 +${formatCompactNum(got.coins)}币${got.crates > 0 ? ` +${got.crates}盲盒` : ''} · 累计喊麦${fly.totalFlyers}份！`
             );
             this.showPatrolModal = false;
           }
@@ -9068,13 +9068,13 @@ export class GameApp {
     const goldQuota = getTrialDailyQuota(this.save, 'gold_rush', todayKey);
     const bountyQuota = getTrialDailyQuota(this.save, 'bounty', todayKey);
 
-    // Card 1 (h = 148px): 黄金奶工矿洞 (Daily 3 Free + 2 Ad!)
+    // Card 1 (h = 148px): 黄金萝卜矿洞 (Daily 3 Free + 2 Ad!)
     const c1Y = py + 62;
     b.drawNineSlice('ui_panel_card', px + 16, c1Y, pw - 32, 148, 6, 2);
     b.drawSprite('vfx_coin', px + 44, c1Y + 28, 26, 26);
-    b.drawLabel(`黄金奶工矿洞（第${ch}阶矿脉）`, px + 62, c1Y + 28, 17, '#FDE047', 'left', 1, 3, pw - 86);
+    b.drawLabel(`黄金萝卜矿洞（第${ch}阶矿脉）`, px + 62, c1Y + 28, 17, '#FDE047', 'left', 1, 3, pw - 86);
     b.drawLabel(
-      `34秒扫财迷蛙 · 免费余${goldQuota.freeLeft}次 / 广告增次余${goldQuota.adLeft}次`,
+      `34秒扫财迷仓鼠 · 免费余${goldQuota.freeLeft}次 / 广告增次余${goldQuota.adLeft}次`,
       225,
       c1Y + 62,
       13,
@@ -9129,7 +9129,7 @@ export class GameApp {
     // Card 2 (h = 170px): 大笑魔神试炼 (Daily 3 Free + 2 Ad!)
     const c2Y = py + 224;
     b.drawNineSlice('ui_panel_card', px + 16, c2Y, pw - 32, 170, 6, 2);
-    this.drawIconLabel('ui_skull', `大笑魔神试炼（LV.${ch} 阶魔神）`, 225, c2Y + 24, 17, '#F472B6', 'center', 18, 1, pw - 48);
+    this.drawIconLabel('ui_skull', `静音魔神试炼（LV.${ch} 阶魔神）`, 225, c2Y + 24, 17, '#F472B6', 'center', 18, 1, pw - 48);
     b.drawLabel(
       `45秒魔神弹幕战 · 免费余${bountyQuota.freeLeft}次 / 广告增次余${bountyQuota.adLeft}次`,
       225,
@@ -9218,7 +9218,7 @@ export class GameApp {
 
     b.drawNineSlice('ui_panel_dark', px, py, pw, ph, 6, 2);
     b.drawNineSlice('ui_panel_cyan', px + 14, py + 12, pw - 74, 44, 6, 2);
-    this.drawIconLabel('ui_trophy', '奶学功勋 · 十阶远征碑', px + 14 + (pw - 74) * 0.5, py + 34, 18, '#FFF9DB');
+    this.drawIconLabel('ui_trophy', '山头声望碑 · 十阶远征碑', px + 14 + (pw - 74) * 0.5, py + 34, 18, '#FFF9DB');
 
     const pClose = this.registerButton('btn_milestone_close', px + pw - 54, py + 12, 44, 44, () => {
       this.showMilestoneModal = false;
@@ -9485,7 +9485,7 @@ export class GameApp {
 
     b.drawNineSlice('ui_panel_dark', px, py, pw, ph, 6, 2);
     b.drawNineSlice('ui_panel_cyan', px + 14, py + 12, pw - 74, 44, 6, 2);
-    this.drawIconLabel('ui_book', '奶蛙图鉴 · 英雄档案', px + 14 + (pw - 74) * 0.5, py + 34, 18, '#FFF9DB');
+    this.drawIconLabel('ui_book', '旱獭全谱 · 英雄档案', px + 14 + (pw - 74) * 0.5, py + 34, 18, '#FFF9DB');
 
     const pClose = this.registerButton('btn_hero_detail_close', px + pw - 54, py + 12, 44, 44, () => {
       this.detailHeroId = null;
@@ -9591,8 +9591,8 @@ export class GameApp {
       this.drawIconLabel(
         'ui_coin',
         dGoldChk?.reason === 'stage_locked'
-          ? `通关第 ${cfg.unlockStageReq} 关开放奶国市集 · ${formatCompactNum(cfg.unlockCost)} 币`
-          : `奶国市集招徕 · 需 ${formatCompactNum(cfg.unlockCost)} 金币`,
+          ? `通关第 ${cfg.unlockStageReq} 关开放地洞市集 · ${formatCompactNum(cfg.unlockCost)} 币`
+          : `地洞市集招徕 · 需 ${formatCompactNum(cfg.unlockCost)} 金币`,
         225,
         py + 308,
         14,
@@ -9604,7 +9604,7 @@ export class GameApp {
         dAdProg.stageLocked
           ? `通第 ${dAdProg.reqStage} 关开放 · 当前累计 ${dAdProg.watched}/${dAdProg.required} 份`
           : dAdProg.readyToClaim
-            ? `累计传单已达标 ${dAdProg.required}/${dAdProg.required} 份 · 点下方入籍`
+            ? `累计喊麦已达标 ${dAdProg.required}/${dAdProg.required} 份 · 点下方入籍`
             : `全档累计同好传单 · 进度 ${dAdProg.watched}/${dAdProg.required} 份`,
         225,
         py + 308,
@@ -9692,9 +9692,9 @@ export class GameApp {
           this.platform.playSfx('click');
           this.showToast(`【${cfg.name}】已下阵休整`);
         } else if (res === 'full') {
-          this.showToast('出战阵容已满4只！请先下阵其他奶蛙');
+          this.showToast('出战阵容已满4只！请先下阵其他土拨鼠');
         } else if (res === 'last_one') {
-          this.showToast('编队至少需要保留 1 只出战奶蛙！');
+          this.showToast('编队至少需要保留 1 只出战土拨鼠！');
         }
       });
       b.drawNineSlice(inLineup ? 'ui_panel_cyan' : 'ui_btn_green', x1, btnY + (pDep ? 1 : 0), w1, btnH, 6, 1.5);
@@ -9784,7 +9784,7 @@ export class GameApp {
           this.platform.playSfx('upgrade');
           this.showToast(`市集招徕成功！【${cfg.name}】永久入籍编队！`);
         } else if (dGoldChk?.reason === 'stage_locked') {
-          this.showToast(`通关第 ${cfg.unlockStageReq} 关后即可在奶国市集招徕！`);
+          this.showToast(`通关第 ${cfg.unlockStageReq} 关后即可在地洞市集招徕！`);
         } else {
           this.showToast(`金币不足（需 ${formatCompactNum(cfg.unlockCost)} 币）`);
         }
@@ -9803,7 +9803,7 @@ export class GameApp {
     } else if (dUnlockMode === 'ad' && dAdProg) {
       const pAdBuy = this.registerButton('btn_detail_ad_unlock', px + 18, btnY, pw - 36, btnH, () => {
         if (dAdProg.stageLocked) {
-          this.showToast(`通关第 ${dAdProg.reqStage} 关后即可入籍【${cfg.name}】（累计传单 ${dAdProg.globalTotal}/${dAdProg.required} 份永久保留！）`);
+          this.showToast(`通关第 ${dAdProg.reqStage} 关后即可入籍【${cfg.name}】（累计喊麦 ${dAdProg.globalTotal}/${dAdProg.required} 份永久保留！）`);
           return;
         }
         if (dAdProg.readyToClaim) {
@@ -9811,7 +9811,7 @@ export class GameApp {
           this.persistSave();
           this.platform.playSfx('upgrade');
           if (res.unlockedNow) {
-            this.showToast(`累计传单达标！【${cfg.name}】永久入籍编队！`);
+            this.showToast(`累计喊麦达标！【${cfg.name}】永久入籍编队！`);
           }
           return;
         }
@@ -9827,7 +9827,7 @@ export class GameApp {
             if (res.unlockedNow) {
               this.showToast(`累计 ${res.totalFlyers} 份传单达成！【${cfg.name}】永久入籍编队！`);
             } else {
-              this.showToast(`全局累计传单 +1（${res.totalFlyers}/${res.required} 份），全档互通永不归零！`);
+              this.showToast(`全局累计喊麦 +1（${res.totalFlyers}/${res.required} 份），全档互通永不归零！`);
             }
           })
           .finally(() => {
@@ -9980,7 +9980,7 @@ export class GameApp {
     // Name & Tier Strip
     b.drawLabel(name, 225, py + 266, 20, isDarkHero ? '#FDE047' : isBoss ? '#FFA8A8' : '#FFF9DB', 'center', 1, 3, 368);
     const subTag = isDarkHero
-      ? `黑化奶蛙首领 · ${bCfg!.maxPhases || 3} 阶段 · 首现第 ${firstStage} 关`
+      ? `黑化土拨鼠首领 · ${bCfg!.maxPhases || 3} 阶段 · 首现第 ${firstStage} 关`
       : isBoss
         ? `星域大魔王 · ${bCfg!.maxPhases || 2} 阶段 · 首现第 ${firstStage} 关`
         : `${MONSTER_TRAIT_CODEX[mCfg!.trait]?.tag ?? '反派小怪'} · 首现第 ${firstStage} 关`;
@@ -10055,7 +10055,7 @@ export class GameApp {
         (bCfg.maxPhases || 2) >= 4
           ? `四阶段终极形态：${BOSS_PHASE_MECH_CN[bCfg.phase4Mechanic || 'cross_laser'] || '全屏陨石与激光齐发'}`
           : bCfg.purifyHeroId
-            ? `击败后触发圣光净化，免费解锁【${ConfigRegistry.bundle.heroes[bCfg.purifyHeroId]?.name ?? '奶蛙'}】！`
+            ? `击败后触发圣光净化，免费解锁【${ConfigRegistry.bundle.heroes[bCfg.purifyHeroId]?.name ?? '土拨鼠'}】！`
             : '建议留好表情包大招与破盾输出，在破防盾阶段一波灌伤！';
       b.drawLabel(`二阶段：${p2Desc}`, px + 30, loreY + 48, 13, '#E2E8F0', 'left', 1, 3, 356);
       b.drawLabel(`三阶段：${p3Desc}`, px + 30, loreY + 76, 13, '#67E8F9', 'left', 1, 3, 356);
@@ -10337,7 +10337,7 @@ export class GameApp {
     b.drawLabel(`本章关底魔王：${chBossCfg.name}`, 225, legY + 46, 14, '#F0ABFC', 'center', 1, 3, pw - 48);
     const bossSubHint = chBossCfg.purifyHeroId
       ? `首通净化免费解锁【${ConfigRegistry.bundle.heroes[chBossCfg.purifyHeroId].name}】`
-      : `关底推荐战力 ${formatCompactNum(endStageCfg.recPower)} · 击败掉潘多拉奶盒`;
+      : `关底推荐战力 ${formatCompactNum(endStageCfg.recPower)} · 击败掉神秘地洞盲盒`;
     b.drawLabel(bossSubHint, 225, legY + 71, 13, '#67E8F9', 'center', 1, 3, pw - 48);
 
     // Bottom Quick Button: Jump to Latest Stage
@@ -10593,7 +10593,7 @@ export class GameApp {
         : t < 2.65
           ? `第二幕 · 圣光天柱灌顶 · 剥离黑化魔壳!`
           : ps.wasNewUnlock
-            ? `我是奶蛙！【${heroCfg.name}】当场入籍！`
+            ? `啊啊啊！【${heroCfg.name}】当场入籍！`
             : `捧腹共鸣！【${heroCfg.name}】原地顿悟升至 ★Lv.${ps.newLevel}`;
     b.drawNineSlice('ui_btn_gold', 18, this.topHudY + 24, 414, 42, 6, 2);
     this.drawIconLabel(t < 2.65 || ps.wasNewUnlock ? 'ui_spark' : 'ui_star', bannerHeadline, 225, this.topHudY + 45, 14, '#181425', 'center', 16, 1, 392);
@@ -10658,7 +10658,7 @@ export class GameApp {
 
       // Act 1 Stubborn Refusal Speech Bubble!
       if (!isAct2) {
-        const refusal = showcase?.refusalQuote ?? '放开我！我才不是什么奶蛙！';
+        const refusal = showcase?.refusalQuote ?? '放开我！我才不加入土拨鼠军团！';
         b.drawNineSlice('ui_panel_dark', 45, cy + 92, 360, 44, 6, 1.5, 1, 1, 1, 0.92);
         b.drawLabel(`「${refusal}」`, 225, cy + 114, 15, '#FDA4AF');
       } else {
@@ -10696,7 +10696,7 @@ export class GameApp {
       }
 
       // Act 3 Hero Entry Speech Banner right beneath Hero (fades cleanly BEFORE Act 4 slides in at 0.95s -> zero overlap!)
-      const joinQuote = showcase?.joinQuote ?? `我是奶蛙！${heroCfg.name}正式入籍！`;
+      const joinQuote = showcase?.joinQuote ?? `山头齐吼！${heroCfg.name}正式入籍！`;
       if (postT < 0.95) {
         const qa = postT < 0.72 ? Math.min(1, postT / 0.22) : Math.max(0, (0.95 - postT) / 0.23);
         b.drawNineSlice('ui_btn_gold', 42, cy + 90, 366, 44, 6, 2, 1, 1, 1, qa);
@@ -10732,9 +10732,9 @@ export class GameApp {
         b.drawLabel(heroCfg.desc, 225, cardY + 76, 13, '#E2E8F0', 'center', cardT, 3, 384);
         b.drawLabel(
           ps.wasNewUnlock
-            ? '已永久入籍【奶蛙图鉴】并加入局内召唤门！'
+            ? '已永久入籍【旱獭全谱】并加入局内召唤门！'
             : ps.allHeroesStarUp
-              ? '所有已解锁百变奶蛙星级与秒伤永久暴涨！'
+              ? '所有已解锁土拨鼠英雄星级与秒伤永久暴涨！'
               : '英雄星级与全局伤害倍率已永久提升！',
           225,
           cardY + 108,
@@ -10796,7 +10796,7 @@ export class GameApp {
       b.drawNineSlice('ui_panel_dark', 22, cy, 406, panelH, 6, 2);
 
       b.drawNineSlice('ui_btn_purple', 85, cy - 18, 280, 38, 6, 2);
-      this.drawIconLabel('ui_trophy', '大笑魔神试炼结算！', 225, cy + 1, 21, '#FDE047');
+      this.drawIconLabel('ui_trophy', '静音魔神试炼结算！', 225, cy + 1, 21, '#FDE047');
 
       const summary = this.lastBountySummary;
       const dmgLabel = `${formatCompactNum(this.lastBountyDamage)}${summary?.isNewRecord ? '  新纪录!' : ''}`;
@@ -10821,17 +10821,17 @@ export class GameApp {
       b.drawLabel('试炼金币', 100, cy + 132, 14, '#FDE047');
       b.drawLabel(`+${formatCompactNum(shownCoins)}`, 100, cy + 166, 20, '#FDE047');
 
-      b.drawLabel('潘多拉奶盒', 225, cy + 132, 14, '#67E8F9');
+      b.drawLabel('神秘地洞盲盒', 225, cy + 132, 14, '#67E8F9');
       b.drawLabel(`+${this.lastDroppedCrates}`, 225, cy + 166, 20, '#67E8F9');
 
-      b.drawLabel('奶学造诣', 350, cy + 132, 14, '#A7F3D0');
+      b.drawLabel('草原声望', 350, cy + 132, 14, '#A7F3D0');
       b.drawLabel(`LV.${w.runLevel}`, 350, cy + 166, 20, '#A7F3D0');
 
       // Highlight newly unlocked milestone rewards OR distance to next rank
       if (summary && summary.newlyUnlockedTiers.length > 0) {
         this.drawIconLabel(
           'ui_spark',
-          `段位首达额外奖 +${formatCompactNum(summary.milestoneCoins)}币 · 共获 +${summary.totalCrates}奶盒!`,
+          `段位首达额外奖 +${formatCompactNum(summary.milestoneCoins)}币 · 共获 +${summary.totalCrates}盲盒!`,
           225,
           cy + 210,
           14,
@@ -10848,7 +10848,7 @@ export class GameApp {
           '#A5F3FC'
         );
       } else {
-        this.drawIconLabel('ui_star', '已制霸全试炼段位！去奶蛙图鉴调羁绊继续冲榜！', 225, cy + 210, 14, '#FDE047');
+        this.drawIconLabel('ui_star', '已制霸全试炼段位！去旱獭全谱调羁绊继续冲榜！', 225, cy + 210, 14, '#FDE047');
       }
 
       // 3x Ad Multiplier CTA (re-entrancy protected!)
@@ -10866,7 +10866,7 @@ export class GameApp {
                 recordGlobalFlyerWatch(this.save);
                 this.persistSave();
                 this.platform.playSfx('upgrade');
-                this.showToast(`三倍试炼金币 (+${formatCompactNum(this.lastSettleCoins * 3)}) +1奶盒到账！`);
+                this.showToast(`三倍试炼金币 (+${formatCompactNum(this.lastSettleCoins * 3)}) +1盲盒到账！`);
               }
             })
             .finally(() => {
@@ -10876,11 +10876,11 @@ export class GameApp {
       }
       b.drawNineSlice(this.tripleClaimed ? 'ui_btn_gray' : 'ui_btn_gold', 38, cy + 230, 374, 60, 6, 2);
       if (this.tripleClaimed) {
-        b.drawLabel('✓ 已领三倍试炼金币 + 额外奶盒', 225, cy + 260, 18, '#FFFFFF');
+        b.drawLabel('✓ 已领三倍试炼金币 + 额外盲盒', 225, cy + 260, 18, '#FFFFFF');
       } else {
         this.drawIconLabel(
           'ui_play',
-          `三倍领取 (+${formatCompactNum(this.lastSettleCoins * 3)}币 + 1奶盒)`,
+          `三倍领取 (+${formatCompactNum(this.lastSettleCoins * 3)}币 + 1盲盒)`,
           225,
           cy + 260,
           18,
@@ -10915,27 +10915,27 @@ export class GameApp {
       b.drawNineSlice('ui_btn_gold', 95, cy - 18, 260, 38, 6, 2);
       this.drawIconLabel('ui_coin', '矿洞采金大丰收！', 225, cy + 1, 21, '#181425');
       b.drawLabel(
-        win ? '击破终极金库魔王！满载金币与双倍奶盒归来！' : '矿洞采金满载而归！海量金币与保底奶盒已入库！',
+        win ? '击破终极金库魔王！满载金币与双倍盲盒归来！' : '矿洞采金满载而归！海量金币与保底盲盒已入库！',
         225,
         cy + 42,
         14,
         '#FFF9DB'
       );
-      this.drawIconLabel('ui_chest', `保底收获潘多拉奶盒 +${this.lastDroppedCrates}（已存入兵工厂）`, 225, cy + 70, 14, '#4ADE80');
+      this.drawIconLabel('ui_chest', `保底收获神秘地洞盲盒 +${this.lastDroppedCrates}（已存入兵工厂）`, 225, cy + 70, 14, '#4ADE80');
     } else {
       b.drawNineSlice(win ? 'ui_btn_green' : 'ui_btn_red', 105, cy - 18, 240, 38, 6, 2);
       this.drawIconLabel(win ? 'ui_trophy' : 'ui_wule_frog', win ? '大笑通关！' : '无了！当场躺平', 225, cy + 1, 22, '#FFFFFF');
 
       const bareName = w.stage.name.replace(/^第\d+关[·\s-]*/, '');
       b.drawLabel(
-        win ? `第${w.stage.id}关·${bareName} 已笑穿！反派怀疑蛙生！` : '无了！被打成表情包了，回兵工厂拆奶盒复仇！',
+        win ? `第${w.stage.id}关·${bareName} 已笑穿！静音物业怀疑鼠生！` : '无了！被打成表情包了，回兵工厂开盲盒复仇！',
         225,
         cy + 42,
         14,
         '#FFF9DB'
       );
       if (this.lastDroppedCrates > 0) {
-        this.drawIconLabel('ui_chest', `掉落潘多拉奶盒 +${this.lastDroppedCrates}（已存入兵工厂）`, 225, cy + 70, 14, '#4ADE80');
+        this.drawIconLabel('ui_chest', `掉落神秘地洞盲盒 +${this.lastDroppedCrates}（已存入兵工厂）`, 225, cy + 70, 14, '#4ADE80');
       } else if (w.trialHeroUsed && !this.save.heroes[w.trialHeroUsed].unlocked) {
         const th = ConfigRegistry.bundle.heroes[w.trialHeroUsed].name;
         const pStg = HERO_PURIFY_STAGE[w.trialHeroUsed] ?? 2;
@@ -10948,7 +10948,7 @@ export class GameApp {
     b.drawLabel('消灭怪物', 100, cy + 114, 14, '#C0CBDC');
     b.drawLabel(`${w.runKills}`, 100, cy + 148, 20, '#FFFFFF');
 
-    b.drawLabel('奶学造诣', 225, cy + 114, 14, '#67E8F9');
+    b.drawLabel('草原声望', 225, cy + 114, 14, '#67E8F9');
     b.drawLabel(`LV.${w.runLevel}`, 225, cy + 148, 20, '#67E8F9');
 
     b.drawLabel('本局金币', 350, cy + 114, 14, '#FDE047');
@@ -10970,7 +10970,7 @@ export class GameApp {
               recordGlobalFlyerWatch(this.save);
               this.persistSave();
               this.platform.playSfx('upgrade');
-              this.showToast(`三倍金币 (+${formatCompactNum(this.lastSettleCoins * 3)}) +1奶盒到账！`);
+              this.showToast(`三倍金币 (+${formatCompactNum(this.lastSettleCoins * 3)}) +1盲盒到账！`);
             }
           })
           .finally(() => {
@@ -10980,11 +10980,11 @@ export class GameApp {
     }
     b.drawNineSlice(this.tripleClaimed ? 'ui_btn_gray' : 'ui_btn_gold', 38, cy + 192, 374, 60, 6, 2);
     if (this.tripleClaimed) {
-      b.drawLabel('✓ 已领三倍金币 + 额外奶盒', 225, cy + 222, 18, '#FFFFFF');
+      b.drawLabel('✓ 已领三倍金币 + 额外盲盒', 225, cy + 222, 18, '#FFFFFF');
     } else {
       const tripleLabel = isGoldRush
-        ? `三倍金币收割 (+${formatCompactNum(this.lastSettleCoins * 3)}币 + 1奶盒)`
-        : `三倍领取 (+${formatCompactNum(this.lastSettleCoins * 3)}币 + 1奶盒)`;
+        ? `三倍金币收割 (+${formatCompactNum(this.lastSettleCoins * 3)}币 + 1盲盒)`
+        : `三倍领取 (+${formatCompactNum(this.lastSettleCoins * 3)}币 + 1盲盒)`;
       this.drawIconLabel('ui_play', tripleLabel, 225, cy + 222, isGoldRush ? 16 : 17, '#181425', 'center', 18, 1, 354);
     }
 
@@ -11354,13 +11354,13 @@ export class GameApp {
       b.drawSprite(bossSp, portX, portY, (bossFr.w / pMax) * span, (bossFr.h / pMax) * span, 0.5, 0.5, 0, 1, 1, 1, alpha);
     }
 
-    // Right: WARNING badge + Boss Name + Abstract 《奶蛙学》 Entrance Trash-Talk + Purification Callout!
+    // Right: WARNING badge + Boss Name + Abstract 草原土拨鼠 Entrance Trash-Talk + Purification Callout!
     const tx = cardX + 110;
     const maxIntroW = cardW - 122;
     const bCfg = ConfigRegistry.bundle.bosses[bi.bossId];
     const pCount = bCfg?.maxPhases ?? 2;
-    const phaseTag = pCount >= 4 ? '四阶段·大笑魔神' : pCount === 3 ? '三阶段·终焉魔王' : isDark ? '黑化真假奶蛙' : '抽象变异首领';
-    const tagText = `世蛙会急件预警 · ${phaseTag}`;
+    const phaseTag = pCount >= 4 ? '四阶段·静音魔神' : pCount === 3 ? '三阶段·终焉魔王' : isDark ? '黑化真假土拨鼠' : '抽象变异首领';
+    const tagText = `草原紧急警报 · ${phaseTag}`;
     this.drawIconLabel(isDark ? 'ui_skull' : 'ui_bolt', tagText, tx, bandY + 19, 13, isDark ? '#FDE047' : '#FDA4AF', 'left', 15, alpha, maxIntroW);
     b.drawLabel(bi.bossName, tx, bandY + 45, 19, '#FFFFFF', 'left', alpha, 3, maxIntroW);
     const showcase = BOSS_INTRO_SHOWCASE[bi.bossId];
@@ -11393,7 +11393,7 @@ export class GameApp {
     this.drawAnimatedNaiwa('basic', 225, cy + 72, 0.85, 1.2, 0, 0, 0, 0, 0);
     this.drawAnimatedNaiwa('devil', 311, cy + 72, 0.85, 2.4, 0, 0, 0, 0, 0);
     this.flushPropGlows();
-    this.drawIconLabel('ui_play', '世蛙会急件通告·街头狂塞意义不明传单中...', 225, cy + 132, 14, '#FDE047', 'center', 16, 1, 356);
+    this.drawIconLabel('ui_play', '山头大喇叭广播·草原喊麦招兵买马中...', 225, cy + 132, 14, '#FDE047', 'center', 16, 1, 356);
     b.drawLabel(`${this.adOverlay.remainSec.toFixed(1)} 秒后自动发放奖励`, 225, cy + 162, 15, '#8FD18E');
   }
 }

@@ -45,7 +45,7 @@ export const ROGUE_SKILL_DEFS: Record<RogueSkillId, RogueSkillDef> = {
     title: '全军齐射·改',
     tag: '弹幕流',
     bucket: 'offense',
-    desc: '基础蛙散射+2道，百变英雄全军齐射伤害 +22%',
+    desc: '基础鼠鼠散射+2道，土拨鼠全军齐射伤害 +22%',
     spriteKey: 'rogue_fan',
     accentHex: '#FACC15'
   },
@@ -96,16 +96,16 @@ export const ROGUE_SKILL_DEFS: Record<RogueSkillId, RogueSkillDef> = {
   },
   emergency_squad: {
     id: 'emergency_squad',
-    title: '世蛙会摇人',
+    title: '草原地洞摇人',
     tag: '摇人流',
     bucket: 'tactical',
-    desc: '空降 +4 蛙(满编直接晋升/升星) + 立即补 +2 圣盾',
+    desc: '地洞空降 +4 鼠(满编直接晋升/升星) + 立即补 +2 圣盾',
     spriteKey: 'rogue_squad',
     accentHex: '#FDE047'
   },
   ult_overcharge: {
     id: 'ult_overcharge',
-    title: '大笑超频核',
+    title: '尖叫超频核',
     tag: '超频流',
     bucket: 'tactical',
     desc: '立即充能 +85% 大招能量，且主动大招威力 +55%',
@@ -114,10 +114,10 @@ export const ROGUE_SKILL_DEFS: Record<RogueSkillId, RogueSkillDef> = {
   },
   laugh_virus: {
     id: 'laugh_virus',
-    title: '捧腹传染源',
-    tag: '大笑流',
+    title: '尖叫传染源',
+    tag: '尖叫流',
     bucket: 'control',
-    desc: '普攻 22% 概率让怪原地捧腹狂笑 2.2s 并传染周边',
+    desc: '普攻 22% 概率让怪原地尖叫破防 2.2s 并传染周边',
     spriteKey: 'ult_laugh_0',
     accentHex: '#FDE047'
   },
@@ -132,16 +132,16 @@ export const ROGUE_SKILL_DEFS: Record<RogueSkillId, RogueSkillDef> = {
   },
   orbit_blades: {
     id: 'orbit_blades',
-    title: '护体奶蛋阵',
-    tag: '奶蛋流',
+    title: '护体金萝卜阵',
+    tag: '萝卜流',
     bucket: 'tactical',
-    desc: '召唤 3 颗发光奶蛋环绕小队高速旋转绞杀贴脸怪',
+    desc: '召唤 3 根发光金萝卜环绕小队高速旋转绞杀贴脸怪',
     spriteKey: 'ult_rare_beam_0',
     accentHex: '#F472B6'
   },
   vamp_shield: {
     id: 'vamp_shield',
-    title: '黄桃回血盾',
+    title: '脆萝卜回血盾',
     tag: '罐头流',
     bucket: 'tactical',
     desc: '每杀 16 怪自动回 +1 圣盾，持盾时全军伤害 +22%',
@@ -215,9 +215,9 @@ export const COMBO_EVO_DEFS: readonly ComboEvoDef[] = [
   },
   {
     id: 'egg_cyclone',
-    name: '五蛋魔性旋风',
+    name: '五萝卜魔性旋风',
     pair: ['laugh_virus', 'orbit_blades'],
-    desc: '护体奶蛋扩至 5 颗且撞击必触发捧腹大笑传染',
+    desc: '护体金萝卜扩至 5 根且撞击必触发尖叫破防传染',
     accentHex: '#F472B6'
   },
   {
@@ -229,7 +229,7 @@ export const COMBO_EVO_DEFS: readonly ComboEvoDef[] = [
   },
   {
     id: 'immortal_legion',
-    name: '黄桃不死军团',
+    name: '脆萝卜不死军团',
     pair: ['vamp_shield', 'emergency_squad'],
     desc: '每杀 10 怪自动续盾，持盾全军增伤升至 +35%',
     accentHex: '#FDE047'
@@ -243,9 +243,9 @@ export const COMBO_EVO_DEFS: readonly ComboEvoDef[] = [
   },
   {
     id: 'lunar_tide',
-    name: '奶月球潮汐井',
+    name: '地洞星环引力井',
     pair: ['frost_nova', 'ult_overcharge'],
-    desc: '展开思考奶月球黑洞吸拢全屏怪，塌缩爆破一炮全清',
+    desc: '展开草原引力黑洞吸拢全屏怪，塌缩爆破一炮全清',
     accentHex: '#A78BFA'
   }
 ];

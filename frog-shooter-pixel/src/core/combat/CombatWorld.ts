@@ -346,7 +346,7 @@ const FACTION_SHORT_CN: Record<CombatFactionKey, string> = {
 /**
  * 对标《向僵尸开炮》轻度系别弱点/抗性策略层（S21+ 渐进启用，绝不强行 90% 免疫锁死）：
  * 弱点系伤害 +30%、抗性系 -20%，鼓励玩家按 Boss 切换 4 人阵容与羁绊；
- * 原皮奶蛙永不被克制，S300 星海创世奶蛙（全能）恒吃 +30% 弱点增伤。
+ * 原皮土拨鼠永不被克制，S300 星海创世鼠（全能）恒吃 +30% 弱点增伤。
  */
 export function getBossFactionAffinity(bossId: BossId, stageId: number): BossFactionAffinity | null {
   if (stageId < 21 || stageId >= 9000 || bossId === 'dark_cosmos_god') return null;
@@ -760,7 +760,7 @@ export class CombatWorld {
   public memeUltBossDmgBudget = 0;
   public bossIntroFreezeTimer = 0;
   public bossVictoryDelayTimer = 0;
-  // v4.9 《奶蛙学》Core Mechanics: Chromatic 4-Mode Stance, Boss Duct-Tape Silence, Peach Can Drops!
+  // v4.9 草原土拨鼠Core Mechanics: Chromatic 4-Mode Stance, Boss Duct-Tape Silence, Peach Can Drops!
   public activeMode: 'none' | 'calm' | 'rage' | 'angel' | 'devil' = 'none';
   public activeModeTimer = 0;
   public bossSilenceTimer = 0;
@@ -1400,7 +1400,7 @@ export class CombatWorld {
         this.spawnMonster('crab', 0, this.stage.summonHp * 1.35, -36, this.boss.y + 44);
         this.spawnMonster('crab', 1, this.stage.summonHp * 1.35, 36, this.boss.y + 44);
         return phaseNum === 4
-          ? '四阶段破防 · 我才是真奶蛙! 铁壁保镖贴脸!'
+          ? '四阶段破防 · 我才是真土拨鼠! 铁壁保镖贴脸!'
           : phaseNum === 3
             ? '三阶段摇人 · 双盾保镖封路收过路费!'
             : '二阶段急眼 · 摇俩铁壁保镖来撑腰!';
@@ -1681,7 +1681,7 @@ export class CombatWorld {
         this.ultPowerMult += 0.55;
         break;
       case 'laugh_virus':
-        // Direct 《奶蛙学》 Laugh Contagion skill!
+        // Direct 草原土拨鼠 Laugh Contagion skill!
         this.runAtkMult += 0.14;
         break;
       case 'tape_seal':
@@ -1887,7 +1887,7 @@ export class CombatWorld {
       this.runCoins += bonusCoins;
       this.events.push('COIN_PICKUP', this.squadX, this.squadY - 40, bonusCoins, true);
     } else if (ultId === 'boxing') {
-      // 2. 摆架势·奶蛙拳: 4 giant physical golden fists rocketing up alternating lanes, shattering locks (3x) & shields (2.4x)!
+      // 2. 地洞猛冲·土拨拳: 4 giant physical golden fists rocketing up alternating lanes, shattering locks (3x) & shields (2.4x)!
       for (const bp of this.bossProjectiles) bp.active = false;
       this.overdriveTimer = Math.max(this.overdriveTimer, 5.6 + gearOverdriveBonus);
       const fistLanes: readonly number[] = [152, 298, 192, 258];
@@ -1991,7 +1991,7 @@ export class CombatWorld {
         ic.bossDmg = totalBossPower * 0.19;
       }
     } else if (ultId === 'naishi') {
-      // 5. 黄金小堆·奶屎: Physically drop 3 Golden Taunt Totems onto the road (3.0s real taunt pull + 3-2-1 fuse blasts + shield)!
+      // 5. 黄金土堆·地洞炸弹: Physically drop 3 Golden Taunt Totems onto the road (3.0s real taunt pull + 3-2-1 fuse blasts + shield)!
       for (const bp of this.bossProjectiles) bp.active = false;
       this.overdriveTimer = Math.max(this.overdriveTimer, 5.0 + gearOverdriveBonus);
       if (this.shieldCharges < this.getMaxShields()) {
@@ -2020,7 +2020,7 @@ export class CombatWorld {
         tm.bossDmg = totalBossPower * 0.42;
       }
     } else if (ultId === 'naishu') {
-      // 6. 奶鼠旋风·聚怪: Summon 6 real AI-steered Milk Rats chasing, biting & pulling monsters toward center for 3.8s!
+      // 6. 土拨鼠旋风·聚怪: Summon 6 real AI-steered Milk Rats chasing, biting & pulling monsters toward center for 3.8s!
       for (const bp of this.bossProjectiles) bp.active = false;
       this.overdriveTimer = Math.max(this.overdriveTimer, 5.2 + gearOverdriveBonus);
       for (let k = 0; k < 6; k++) {
@@ -2042,7 +2042,7 @@ export class CombatWorld {
         rat.bossDmg = totalBossPower * 0.09;
       }
     } else {
-      // 7. 奶蛋·安迪 (rare_beam): 5 giant orbital rainbow Milk-Egg Meteors dropping from sky onto Boss & clusters!
+      // 7. 彩虹金萝卜陨石 (rare_beam): 5 giant orbital rainbow Milk-Egg Meteors dropping from sky onto Boss & clusters!
       for (const bp of this.bossProjectiles) bp.active = false;
       this.overdriveTimer = Math.max(this.overdriveTimer, 6.2 + gearOverdriveBonus);
       const mobs = this.monsters.filter((m) => m.active && m.hp > 0).sort((a, b) => b.hp - a.hp);
@@ -2474,7 +2474,7 @@ export class CombatWorld {
           ue.active = false;
         }
       } else if (ue.kind === 'lunar_tide') {
-        // Super-Weapon Evo ⑧: Textbook P55「思考潮汐的奶月球」— pulls entire screen into gravity well, then tidal-bursts!
+        // Super-Weapon Evo ⑧: Textbook P55「地洞星环引力井」— pulls entire screen into gravity well, then tidal-bursts!
         ue.timer -= dt;
         ue.tickCooldown -= dt;
         const pullR = ue.maxRadius + 55;
@@ -2711,7 +2711,7 @@ export class CombatWorld {
         });
       } else {
         // 10/10 满编转化阶梯：
-        // ① 优先把队伍里的原皮基础蛙就地晋升为你的上阵百变王牌英雄
+        // ① 优先把队伍里的原皮基础鼠就地晋升为你的上阵百变王牌英雄
         let didPromote = false;
         const promoTarget: HeroId =
           heroType !== 'basic'
@@ -2732,7 +2732,7 @@ export class CombatWorld {
           }
         }
 
-        // ② 全员已无白蛙可晋升时 -> 触发「自走棋式局内升星进化」(★1 -> ★2 黄金精锐 -> ★3 炫彩传说，零重叠零膨胀！)
+        // ② 全员已无白板鼠可晋升时 -> 触发「自走棋式局内升星进化」(★1 -> ★2 黄金精锐 -> ★3 炫彩传说，零重叠零膨胀！)
         if (!didPromote) {
           let bestIdx = -1;
           let minTier: 1 | 2 | 3 = 3;
@@ -2775,7 +2775,7 @@ export class CombatWorld {
   }
 
   /**
-   * 后期百变军团觉醒门：按比例将队伍中大批原皮奶蛙直接晋升为王牌百变奶蛙，
+   * 后期百变军团觉醒门：按比例将队伍中大批原皮土拨鼠直接晋升为王牌土拨鼠英雄，
    * 并激活全队百变英雄伤害光环（队伍越庞大，转化爆发越壮观，彻底解决后期召唤单只鸡肋）。
    */
   public promoteFrogsToHero(heroType: HeroId, pct: number): { promoted: number; spawned: number } {
@@ -3328,7 +3328,7 @@ export class CombatWorld {
   }
 
   /**
-   * 教材 P30/P33/P34「流动奶蛙立牌机关炮」：踩踏立牌踏板后在左右路肩部署双侧自动发射台！
+   * 教材 P30/P33/P34「流动土拨鼠立牌机关炮」：踩踏立牌踏板后在左右路肩部署双侧自动发射台！
    */
   private updateStandeeTurrets(dt: number): void {
     if (this.standeeTurretTimer <= 0) return;
@@ -4111,27 +4111,27 @@ export class CombatWorld {
       const roll = Math.floor(this.rng.nextFloat() * 5);
       const baseHp = Math.max(25, this.stage.summonHp);
       if (roll === 0) {
-        this.midEventBannerText = '突发抽象 · 财迷蛙集体翘班狂奔!';
+        this.midEventBannerText = '突发事件 · 财迷仓鼠集体翘班狂奔!';
         for (let i = 0; i < 6; i++) {
           this.spawnMonster('golden_thief', (i % 2) as 0 | 1, baseHp * 0.95, (i - 2.5) * 24, -22 - i * 22);
         }
       } else if (roll === 1) {
-        this.midEventBannerText = '突发抽象 · 暴暴蛙红线碰瓷冲锋!';
+        this.midEventBannerText = '突发事件 · 狂暴野狗红线碰瓷冲锋!';
         for (let i = 0; i < 6; i++) {
           this.spawnMonster(i % 2 === 0 ? 'beetle' : 'monkey_imp', (i % 2) as 0 | 1, baseHp * 1.15, (i - 2.5) * 26, -24 - i * 22);
         }
       } else if (roll === 2) {
-        this.midEventBannerText = '突发抽象 · 三盾铁壁蛙路边拦车!';
+        this.midEventBannerText = '突发事件 · 铁钳盾兵路边拦车!';
         this.spawnMonster('crab', 0, baseHp * 2.15, -20, -30);
         this.spawnMonster('crab', 1, baseHp * 2.15, 20, -30);
         this.spawnMonster(this.stage.id >= 12 ? 'twin_shield_cart' : 'crab', 0, baseHp * 2.0, 26, -64);
       } else if (roll === 3) {
-        this.midEventBannerText = '突发抽象 · 精神污染弹幕大联欢!';
+        this.midEventBannerText = '突发事件 · 静音弹幕大联欢!';
         for (let i = 0; i < 6; i++) {
           this.spawnMonster(i % 2 === 0 ? 'void_cultist' : 'shroom', (i % 2) as 0 | 1, baseHp * 1.1, (i - 2.5) * 28, -26 - i * 22);
         }
       } else {
-        this.midEventBannerText = '突发抽象 · 世蛙会手滑掉了黄金罐头!';
+        this.midEventBannerText = '突发事件 · 物业巡逻手滑掉了脆萝卜罐头!';
         for (const br of this.barrels) {
           if (!br.active) {
             br.active = true;
@@ -4684,7 +4684,7 @@ export class CombatWorld {
       this.runCoins += cBonus;
       this.events.push('COIN_PICKUP', target.x, target.y - 8, cBonus, false, 'caishen');
     }
-    // 《奶国杀》大笑传染弹 (direct card OR egg_cyclone combo): 22% chance to trigger contagious belly-laugh stun!
+    // 草原尖叫大笑传染弹 (direct card OR egg_cyclone combo): 22% chance to trigger contagious belly-laugh stun!
     if (
       isMonster &&
       ((this.pickedSkills.laugh_virus || 0) > 0 || hasComboEvo(this.pickedSkills, 'egg_cyclone')) &&
@@ -5282,7 +5282,7 @@ export class CombatWorld {
                 hitDmg *= m.trait === 'heavy_shield' ? 0.45 : 0.55;
               }
             }
-            // v5.5.0 aura_shield (奶盾传道士): nearby monsters within 125px gain 30% damage reduction until preacher is sniped!
+            // v5.5.0 aura_shield (草药牧师獾): nearby monsters within 125px gain 30% damage reduction until preacher is sniped!
             if (m.trait !== 'aura_shield') {
               for (let hi = 0; hi < this.monsters.length; hi++) {
                 const h = this.monsters[hi];
@@ -6242,7 +6242,7 @@ export class CombatWorld {
     switch (bs.bossId) {
       // ==================== TIER 1: 入门特色机制（简洁、易读、各具辨识度） ====================
       case 'mutant_slime': {
-        // 趴地巨口蛤蟆：毒液宽扇 ↔ 狂暴落地小毒沼圈（绝不给它违和的激光/大螺旋）
+        // 草原暴躁灰熊：毒液宽扇 ↔ 狂暴落地小毒沼圈（绝不给它违和的激光/大螺旋）
         if (bs.enraged && stepIdx % 2 === 1) {
           this.events.push('AOE_RING', bs.x, bs.y + 24, 56);
           const count = chapter >= 3 ? 3 : 2;
@@ -6334,7 +6334,7 @@ export class CombatWorld {
 
       // ==================== TIER 2: 进阶鲜明机制分化（Ch.2-5 招牌绝活） ====================
       case 'mutant_glutton': {
-        // 双头饕餮连体蛙王：专精「满屏弹珠台辣油乱弹」+ 双头异向连喷
+        // 双头荒漠巨蜥王：专精「满屏弹珠台辣油乱弹」+ 双头异向连喷
         const bounces = bs.enraged ? 3 : 2;
         if (stepIdx % 2 === 1) {
           const pinballs = bs.enraged ? 6 : 4;
@@ -6371,7 +6371,7 @@ export class CombatWorld {
       }
 
       case 'mutant_anchor': {
-        // 深海蛛蟹蛙王：左右两侧「双钳封边激光列」逼你走中路 ↔ 宽幅钩索弧网
+        // 重甲铁钳巨蟹：左右两侧「双钳封边激光列」逼你走中路 ↔ 宽幅钩索弧网
         if (stepIdx % 2 === 1) {
           // Twin outer pincer laser columns compressing the player inward!
           const inset = bs.enraged ? 82 : 58;
@@ -6500,7 +6500,7 @@ export class CombatWorld {
 
       // ==================== TIER 3: 高阶复合全屏弹幕地狱（Ch.6-10 终盘压轴） ====================
       case 'mutant_mummy': {
-        // 黄金蝎甲蛙王：双侧 X 型交叉诅咒刃阵 ↔ 追踪金甲虫 + 诅咒红圈
+        // 沙漠赤尾毒蝎：双侧 X 型交叉诅咒刃阵 ↔ 追踪金甲虫 + 诅咒红圈
         if (stepIdx % 2 === 1) {
           this.fireBossHomingSalvo(bs, bs.enraged ? 3 : 2, spd * 0.72, heavyDmg);
           this.spawnEnemyHazard('meteor_ring', this.squadX, this.squadY, 0, 54, heavyDmg, 0.92, 0.26);
@@ -6559,7 +6559,7 @@ export class CombatWorld {
       }
 
       case 'mutant_golem': {
-        // 远古符文晶石巨蛙：专精「冰霜十字（一纵一横）棱镜激光」+ 折射冰枪阵
+        // 远古符文晶石巨像：专精「冰霜十字（一纵一横）棱镜激光」+ 折射冰枪阵
         this.events.push('FROST_RING', bs.x, bs.y + 20, 56);
         if (stepIdx % 2 === 1) {
           // Cross-hair crystal laser centered on player!
@@ -6597,7 +6597,7 @@ export class CombatWorld {
       }
 
       case 'mutant_starship': {
-        // 母舰歼星机械巨蛙：双翼 8 弹轨道齐射 ↔ 「双道横扫歼星激光 + 追踪无人机导弹」
+        // 母舰歼星机械巨兽：双翼 8 弹轨道齐射 ↔ 「双道横扫歼星激光 + 追踪无人机导弹」
         if (stepIdx % 2 === 1) {
           const y1 = Math.max(350, Math.min(PLAYFIELD_H - 150, this.squadY - 45));
           const y2 = Math.min(PLAYFIELD_H - 72, y1 + 115);
@@ -6619,7 +6619,7 @@ export class CombatWorld {
       }
 
       case 'dark_astro': {
-        // 深空奇点黑洞宇航蛙：中心巨型慢速奇点核 + 14 弹星旋弹幕 ↔ 「全屏星陨红圈阵 + 追踪脉冲」
+        // 深空奇点黑洞宇航鼠：中心巨型慢速奇点核 + 14 弹星旋弹幕 ↔ 「全屏星陨红圈阵 + 追踪脉冲」
         this.events.push('FROST_RING', bs.x, bs.y + 28, 54);
         if (stepIdx % 2 === 1) {
           this.fireBossFullScreenHazard(bs, 'meteor_ring', heavyDmg);
@@ -6632,7 +6632,7 @@ export class CombatWorld {
       }
 
       case 'dark_mecha': {
-        // 终焉暴走赤红高达蛙（最终大魔王！）：三段全武器终焉弹幕地狱压轴演出
+        // 终焉暴走赤红高达鼠（最终大魔王！）：三段全武器终焉弹幕地狱压轴演出
         const mechaCycle = stepIdx % 3;
         if (mechaCycle === 0) {
           // Salvo 1: Twin shoulder 8-missile fan + 2 Homing Missiles
@@ -6694,7 +6694,7 @@ export class CombatWorld {
       }
 
       case 'mutant_vamp_lord': {
-        // 吸血蝠蛙领主：3连扇形暗红血弹 + 召唤吸血蝙蝠蛙 + 2发追踪吸血球（命中回3%血量）
+        // 夜行吸血蝙蝠领主：3连扇形暗红血弹 + 召唤夜行吸血蝙蝠 + 2发追踪吸血球（命中回3%血量）
         const fan = bs.enraged ? [-92, -46, 0, 46, 92] : [-56, 0, 56];
         for (const ox of fan) {
           this.fireBossProjectile(bs.x, bs.y + 34, bs.aimX + ox, bs.aimY, spd * 0.98, 8, 0, 'heavy', normalDmg);
@@ -6707,7 +6707,7 @@ export class CombatWorld {
       }
 
       case 'mutant_jester_king': {
-        // 疯癫小丑蛙王：跨道瞬移对侧 + 7弹交错戏法弹幕 + 召唤小丑跳跳蛙
+        // 马戏团大魔术狐：跨道瞬移对侧 + 7弹交错戏法弹幕 + 召唤马戏杂耍狐
         const minBx = this.getPlayableMinX(38);
         const maxBx = this.getPlayableMaxX(38);
         bs.x = bs.x > ROAD_CENTER ? minBx + 18 : maxBx - 18;
@@ -6749,7 +6749,7 @@ export class CombatWorld {
       }
 
       case 'mutant_phantom_ninja': {
-        // 幽影忍蛙：影袭切位 + 3路穿透反弹手里剑 (bouncesLeft = 1)
+        // 幽影忍鼬：影袭切位 + 3路穿透反弹手里剑 (bouncesLeft = 1)
         const minNx = this.getPlayableMinX(36);
         const maxNx = this.getPlayableMaxX(36);
         bs.x = Math.max(minNx, Math.min(maxNx, PLAYFIELD_W - this.squadX));
@@ -7025,7 +7025,7 @@ export class CombatWorld {
     const cx = g.x + g.w * 0.5;
     if (g.isMystery) {
       this.addFrogs('basic', 2, false);
-      this.events.push('GATE_COLLECTED', cx, gateY, 2, true, 'basic', '盲盒保底 蛙蛙 +2');
+      this.events.push('GATE_COLLECTED', cx, gateY, 2, true, 'basic', '盲盒保底 鼠鼠 +2');
       return;
     }
 
@@ -7050,9 +7050,9 @@ export class CombatWorld {
       if (g.value > 0) {
         const res = this.addFrogs('basic', g.value, false);
         if (res.added > 0 && res.promoted === 0 && res.starredUp === 0) {
-          label = `奶蛙 +${res.added}`;
+          label = `土拨鼠 +${res.added}`;
         } else if (res.promoted > 0 && res.starredUp > 0) {
-          label = `满编晋升${res.promoted}英雄 · ${res.starredUp}蛙升星!`;
+          label = `满编晋升${res.promoted}英雄 · ${res.starredUp}鼠升星!`;
         } else if (res.promoted > 0) {
           label = `满编晋升：${res.promoted}只变王牌英雄!`;
         } else if (res.starredUp > 0) {
@@ -7063,7 +7063,7 @@ export class CombatWorld {
       } else if (g.value < 0) {
         const loss = Math.min(this.totalFrogCount - 1, Math.abs(g.value));
         if (loss > 0) this.removeFrogs(loss);
-        label = loss > 0 ? `蛙蛙 -${loss}` : '险些减员';
+        label = loss > 0 ? `鼠鼠 -${loss}` : '险些减员';
       }
     } else if (g.kind === 'mult_frog') {
       const addN = Math.max(2, Math.min(MAX_SQUAD_FROGS, this.totalFrogCount * (g.value - 1)));
@@ -7122,7 +7122,7 @@ export class CombatWorld {
       if (!g.isMaxed && this.totalFrogCount >= 2) {
         const sac = Math.max(1, Math.min(this.totalFrogCount - 1, Math.floor(this.totalFrogCount * 0.2)));
         this.removeFrogs(sac);
-        label = `愤怒模式 · 火力+${pct}% (-${sac}蛙)`;
+        label = `愤怒模式 · 火力+${pct}% (-${sac}鼠)`;
       } else {
         label = `无损愤怒模式 · 火力+${pct}%`;
       }
@@ -7134,13 +7134,13 @@ export class CombatWorld {
   private grantBarrelReward(br: BarrelSlot): void {
     const coinBonus = Math.max(3, Math.round(3.5 * this.getStageCoinUnit() * this.lineupSynergy.coinMult));
     this.runCoins += coinBonus;
-    // 《奶蛙学》黄桃罐头惊喜彩蛋掉落（38% 概率：+1 护盾 + 额外金币喷泉！）
+    // 82年特级脆萝卜罐头惊喜彩蛋掉落（38% 概率：+1 护盾 + 额外金币喷泉！）
     if (this.rng.nextFloat() < 0.38) {
       this.peachCanCount++;
       this.shieldCharges = Math.min(this.getMaxShields(), this.shieldCharges + 1);
       const peachCoins = Math.max(8, Math.round(8 * this.getStageCoinUnit()));
       this.runCoins += peachCoins;
-      this.events.push('GATE_UPGRADED', br.x, br.y, peachCoins, true, 'angel', '黄桃罐头! 护盾+1 暴富!');
+      this.events.push('GATE_UPGRADED', br.x, br.y, peachCoins, true, 'angel', '脆萝卜罐头! 护盾+1 暴富!');
     }
 
     const rw = br.reward;

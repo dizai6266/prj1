@@ -19,7 +19,7 @@ const TARGETS: TargetSpec[] = [
     outDir: path.join(ROOT, 'dist/wechat'),
     projectFile: 'project.config.json',
     projectJson: {
-      description: '百变奶蛙突击 - 微信小游戏包',
+      description: '鼠鼠开炮 - 微信小游戏包',
       packOptions: { ignore: [] },
       setting: {
         urlCheck: false,
@@ -30,7 +30,7 @@ const TARGETS: TargetSpec[] = [
       compileType: 'game',
       libVersion: '3.3.4',
       appid: 'touristappid',
-      projectname: 'naiwa-assault-wechat'
+      projectname: 'shushu-kaipao-wechat'
     }
   },
   {
@@ -40,8 +40,8 @@ const TARGETS: TargetSpec[] = [
     projectFile: 'project.tt.json',
     projectJson: {
       miniprogramRoot: './',
-      projectname: 'naiwa-assault-douyin',
-      description: '百变奶蛙突击 - 抖音小游戏包',
+      projectname: 'shushu-kaipao-douyin',
+      description: '鼠鼠开炮 - 抖音小游戏包',
       appid: 'testAppId',
       setting: {
         urlCheck: false,

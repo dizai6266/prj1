@@ -256,28 +256,8 @@ export class MiniGameAdapter implements IPlatformAdapter {
   }
 
   public playMemeUltAudio(memeId: UltimateMemeId): void {
+    // 100% original procedural WebAudio marmot scream & comedy sting (zero external copyrighted MP3s!)
     this.audio.playMemeUltSting(memeId);
-    if (this.audio.isMuted() || !this.api.createInnerAudioContext) return;
-    this.stopActiveInnerVoice();
-    try {
-      const inner = this.api.createInnerAudioContext();
-      this.activeInnerVoice = inner;
-      const cleanup = () => {
-        if (this.activeInnerVoice === inner) this.activeInnerVoice = null;
-        try {
-          inner.destroy();
-        } catch {
-          // ignore
-        }
-      };
-      inner.src = `assets/audio/ult_${memeId}.mp3`;
-      inner.volume = 0.92;
-      inner.onEnded?.(cleanup);
-      inner.onError?.(cleanup);
-      inner.play();
-    } catch {
-      // Fallback already played via AudioSynth sting
-    }
   }
 
   public setMuted(muted: boolean): void {
