@@ -1785,16 +1785,16 @@ function buildAllNaiwaVillains(rawDir: string): RawSprite[] {
   const pCrawlerFlop = path.join(rawDir, 'mob_crawler_flop.png');
   const pDerpyShroom = path.join(rawDir, 'mob_derpy_shroom.png');
 
-  // (1) mob_slime <- mob_pygmy_runt.png (32x34, original shrunken pale-lime lopsided dwarf Naiwa)
-  list.push(...processVillainVariantPng(pPygmyRunt, 'mob_slime', 32, 34));
+  // (1) mob_slime <- mob_pygmy_runt.png (unified agile mob tier 38x38)
+  list.push(...processVillainVariantPng(pPygmyRunt, 'mob_slime', 38, 38));
 
-  // (2) mob_monkey_imp <- mob_pygmy_runt.png (32x34, warm golden-tan monkey runt + 2px gold headband)
+  // (2) mob_monkey_imp <- mob_pygmy_runt.png (unified agile mob tier 38x38)
   list.push(
     ...processVillainVariantPng(
       pPygmyRunt,
       'mob_monkey_imp',
-      32,
-      34,
+      38,
+      38,
       (r, g, b, _nx, ny) => {
         const lum = rgbLum(r, g, b);
         if (lum < 0.17) return [24, 20, 37];
@@ -1875,16 +1875,16 @@ function buildAllNaiwaVillains(rawDir: string): RawSprite[] {
     )
   );
 
-  // (3) mob_beetle <- mob_crawler_flop.png (38x28, original reddish-amber quadruped belly-crawling Naiwa!)
-  list.push(...processVillainVariantPng(pCrawlerFlop, 'mob_beetle', 38, 28));
+  // (3) mob_beetle <- mob_crawler_flop.png (unified agile mob tier 40x36)
+  list.push(...processVillainVariantPng(pCrawlerFlop, 'mob_beetle', 40, 36));
 
-  // (4) mob_frost_crystal <- mob_crawler_flop.png (38x28, glacial ice-cyan & sapphire crystal-backed belly-crawler!)
+  // (4) mob_frost_crystal <- mob_crawler_flop.png (unified agile mob tier 40x36)
   list.push(
     ...processVillainVariantPng(
       pCrawlerFlop,
       'mob_frost_crystal',
-      38,
-      28,
+      40,
+      36,
       (r, g, b, nx, ny) => {
         const lum = rgbLum(r, g, b);
         if (lum < 0.17) return [15, 23, 42];
@@ -1930,12 +1930,12 @@ function buildAllNaiwaVillains(rawDir: string): RawSprite[] {
     )
   );
 
-  // (5) mob_shroom <- mob_derpy_shroom.png (32x38, original crooked-head lavender derpy shroom Naiwa)
-  list.push(...processVillainVariantPng(pDerpyShroom, 'mob_shroom', 32, 38));
+  // (5) mob_shroom <- mob_derpy_shroom.png (unified agile mob tier 38x40)
+  list.push(...processVillainVariantPng(pDerpyShroom, 'mob_shroom', 38, 40));
 
-  // (6) mob_void_cultist <- mob_derpy_shroom.png (32x38, deep void-indigo & neon-magenta glowing spore derpy Naiwa)
+  // (6) mob_void_cultist <- mob_derpy_shroom.png (unified agile mob tier 38x40)
   list.push(
-    ...processVillainVariantPng(pDerpyShroom, 'mob_void_cultist', 32, 38, (r, g, b, nx, ny) => {
+    ...processVillainVariantPng(pDerpyShroom, 'mob_void_cultist', 38, 40, (r, g, b, nx, ny) => {
       const lum = rgbLum(r, g, b);
       if (lum < 0.16) return [9, 6, 18];
       // Sprouting head mushrooms (top-right) -> blazing neon-magenta spore caps with glowing cyan-mint dots!
@@ -1994,7 +1994,7 @@ function buildAllNaiwaVillains(rawDir: string): RawSprite[] {
   };
 
   // (7) mob_chili_puffer <- mob_twin_heads.png (44x48, original fiery orange-red Two-Headed Conjoined Splitter Naiwa!)
-  list.push(...processVillainVariantPng(pTwinHeads, 'mob_chili_puffer', 44, 48));
+  list.push(...processVillainVariantPng(pTwinHeads, 'mob_chili_puffer', 44, 44));
 
   // (8) mob_crab <- mob_crab_claw_shield.png (46x48, original slate-olive Asymmetric Giant Crab-Claw Shield Naiwa!)
   list.push(...processVillainVariantPng(pCrabClawShield, 'mob_crab', 46, 48));
@@ -2106,7 +2106,7 @@ function buildAllNaiwaVillains(rawDir: string): RawSprite[] {
   const pAncientColossus = path.join(rawDir, 'boss_ancient_colossus.png');
 
   // (1) boss_mutant_slime <- boss_bloated_toad.png (104x92, outline #22C55E, Gaping-Maw Swamp Toad-Naiwa Behemoth!)
-  list.push(...processVillainVariantPng(pBloatedToad, 'boss_mutant_slime', 104, 92, undefined, '#22C55E'));
+  list.push(...processVillainVariantPng(pBloatedToad, 'boss_mutant_slime', 108, 98, undefined, '#22C55E'));
 
   // (2) boss_mutant_lava <- boss_feral_hound.png (100x94, outline #EF4444, Feral Bulldog Hound-Mutated Naiwa Boss!)
   list.push(...processVillainVariantPng(pFeralHound, 'boss_mutant_lava', 100, 94, undefined, '#EF4444'));
@@ -2305,14 +2305,14 @@ function buildAllNaiwaVillains(rawDir: string): RawSprite[] {
 
   // 2b. v5.5.0 8 Brand-New High-Mechanics Monsters (12 -> 20) & 8 Brand-New Regular Bosses (22 -> 30)!
   const v55MobSpecs: { file: string; key: string; w: number; h: number }[] = [
-    { file: 'mob_vamp_frog.png', key: 'mob_vamp_frog', w: 40, h: 42 },
-    { file: 'mob_jester_frog.png', key: 'mob_jester_frog', w: 40, h: 42 },
-    { file: 'mob_healer_frog.png', key: 'mob_healer_frog', w: 40, h: 42 },
-    { file: 'mob_mosquito_frog.png', key: 'mob_mosquito_frog', w: 38, h: 38 },
-    { file: 'mob_bomb_chili_frog.png', key: 'mob_bomb_chili_frog', w: 40, h: 42 },
-    { file: 'mob_ice_thrower.png', key: 'mob_ice_thrower', w: 40, h: 42 },
+    { file: 'mob_vamp_frog.png', key: 'mob_vamp_frog', w: 52, h: 36 },
+    { file: 'mob_jester_frog.png', key: 'mob_jester_frog', w: 40, h: 40 },
+    { file: 'mob_healer_frog.png', key: 'mob_healer_frog', w: 40, h: 40 },
+    { file: 'mob_mosquito_frog.png', key: 'mob_mosquito_frog', w: 44, h: 38 },
+    { file: 'mob_bomb_chili_frog.png', key: 'mob_bomb_chili_frog', w: 40, h: 40 },
+    { file: 'mob_ice_thrower.png', key: 'mob_ice_thrower', w: 40, h: 40 },
     { file: 'mob_twin_shield_cart.png', key: 'mob_twin_shield_cart', w: 46, h: 44 },
-    { file: 'mob_stealth_frog.png', key: 'mob_stealth_frog', w: 38, h: 40 }
+    { file: 'mob_stealth_frog.png', key: 'mob_stealth_frog', w: 44, h: 38 }
   ];
   for (const ms of v55MobSpecs) {
     const p = path.join(rawDir, ms.file);
@@ -2321,14 +2321,14 @@ function buildAllNaiwaVillains(rawDir: string): RawSprite[] {
     }
   }
   const v55BossSpecs: { file: string; key: string; w: number; h: number; rim: string }[] = [
-    { file: 'boss_mutant_vamp_lord.png', key: 'boss_mutant_vamp_lord', w: 104, h: 102, rim: '#BE123C' },
-    { file: 'boss_mutant_jester_king.png', key: 'boss_mutant_jester_king', w: 102, h: 104, rim: '#C026D3' },
-    { file: 'boss_mutant_ice_titan.png', key: 'boss_mutant_ice_titan', w: 104, h: 104, rim: '#0EA5E9' },
-    { file: 'boss_mutant_hive_queen.png', key: 'boss_mutant_hive_queen', w: 104, h: 102, rim: '#EAB308' },
-    { file: 'boss_mutant_phantom_ninja.png', key: 'boss_mutant_phantom_ninja', w: 102, h: 104, rim: '#7C3AED' },
+    { file: 'boss_mutant_vamp_lord.png', key: 'boss_mutant_vamp_lord', w: 114, h: 100, rim: '#BE123C' },
+    { file: 'boss_mutant_jester_king.png', key: 'boss_mutant_jester_king', w: 104, h: 102, rim: '#C026D3' },
+    { file: 'boss_mutant_ice_titan.png', key: 'boss_mutant_ice_titan', w: 104, h: 102, rim: '#0EA5E9' },
+    { file: 'boss_mutant_hive_queen.png', key: 'boss_mutant_hive_queen', w: 106, h: 102, rim: '#EAB308' },
+    { file: 'boss_mutant_phantom_ninja.png', key: 'boss_mutant_phantom_ninja', w: 102, h: 102, rim: '#7C3AED' },
     { file: 'boss_mutant_iron_dreadnought.png', key: 'boss_mutant_iron_dreadnought', w: 106, h: 102, rim: '#64748B' },
-    { file: 'boss_mutant_chili_emperor.png', key: 'boss_mutant_chili_emperor', w: 104, h: 104, rim: '#EA580C' },
-    { file: 'boss_mutant_clockwork_owl.png', key: 'boss_mutant_clockwork_owl', w: 106, h: 104, rim: '#14B8A6' }
+    { file: 'boss_mutant_chili_emperor.png', key: 'boss_mutant_chili_emperor', w: 104, h: 102, rim: '#EA580C' },
+    { file: 'boss_mutant_clockwork_owl.png', key: 'boss_mutant_clockwork_owl', w: 106, h: 102, rim: '#14B8A6' }
   ];
   for (const bs of v55BossSpecs) {
     const p = path.join(rawDir, bs.file);
@@ -2337,20 +2337,20 @@ function buildAllNaiwaVillains(rawDir: string): RawSprite[] {
     }
   }
 
-  // 3. All 10 Radically Differentiated Dark Corrupted Hero Bosses (100~108px, 1:1 silhouette with hero_*.png!)
+  // 3. All 12 Radically Differentiated Dark Corrupted Hero Bosses (unified 98~104px height band!)
   const darkHeroSpecs: { file: string; key: string; w: number; h: number }[] = [
-    { file: 'hero_angel.png', key: 'boss_dark_angel', w: 100, h: 104 },
-    { file: 'hero_devil.png', key: 'boss_dark_devil', w: 102, h: 104 },
-    { file: 'hero_wukong.png', key: 'boss_dark_wukong', w: 104, h: 106 },
-    { file: 'hero_chef.png', key: 'boss_dark_chef', w: 102, h: 106 },
-    { file: 'hero_agent.png', key: 'boss_dark_agent', w: 100, h: 102 },
-    { file: 'hero_pirate.png', key: 'boss_dark_pirate', w: 104, h: 104 },
-    { file: 'hero_wizard.png', key: 'boss_dark_wizard', w: 100, h: 106 },
-    { file: 'hero_pharaoh.png', key: 'boss_dark_pharaoh', w: 104, h: 106 },
-    { file: 'hero_astro.png', key: 'boss_dark_astro', w: 102, h: 104 },
-    { file: 'hero_mecha.png', key: 'boss_dark_mecha', w: 108, h: 108 },
-    { file: 'hero_abyss_dragon.png', key: 'boss_dark_abyss_dragon', w: 112, h: 112 },
-    { file: 'hero_cosmos_god.png', key: 'boss_dark_cosmos_god', w: 114, h: 114 }
+    { file: 'hero_angel.png', key: 'boss_dark_angel', w: 112, h: 102 },
+    { file: 'hero_devil.png', key: 'boss_dark_devil', w: 116, h: 100 },
+    { file: 'hero_wukong.png', key: 'boss_dark_wukong', w: 110, h: 104 },
+    { file: 'hero_chef.png', key: 'boss_dark_chef', w: 102, h: 102 },
+    { file: 'hero_agent.png', key: 'boss_dark_agent', w: 110, h: 98 },
+    { file: 'hero_pirate.png', key: 'boss_dark_pirate', w: 104, h: 102 },
+    { file: 'hero_wizard.png', key: 'boss_dark_wizard', w: 100, h: 102 },
+    { file: 'hero_pharaoh.png', key: 'boss_dark_pharaoh', w: 102, h: 100 },
+    { file: 'hero_astro.png', key: 'boss_dark_astro', w: 100, h: 100 },
+    { file: 'hero_mecha.png', key: 'boss_dark_mecha', w: 106, h: 102 },
+    { file: 'hero_abyss_dragon.png', key: 'boss_dark_abyss_dragon', w: 118, h: 102 },
+    { file: 'hero_cosmos_god.png', key: 'boss_dark_cosmos_god', w: 108, h: 104 }
   ];
   for (const ds of darkHeroSpecs) {
     let p = path.join(rawDir, ds.file);
@@ -7118,27 +7118,28 @@ function main() {
 
   // All 11 Authentic Naiwa Heroes (4 Expressive Frames _0.._3 Each = 44 Hero Frames!)
   const chromaSpecs: { file: string; key: string; w: number; h: number; fallbackFrom?: string }[] = [
-    { file: 'hero_basic.png', key: 'hero_basic', w: 48, h: 52 },
-    { file: 'hero_angel.png', key: 'hero_angel', w: 54, h: 56, fallbackFrom: 'hero_basic.png' },
-    { file: 'hero_devil.png', key: 'hero_devil', w: 56, h: 56, fallbackFrom: 'hero_basic.png' },
-    { file: 'hero_wukong.png', key: 'hero_wukong', w: 56, h: 58, fallbackFrom: 'hero_basic.png' },
-    { file: 'hero_chef.png', key: 'hero_chef', w: 54, h: 58, fallbackFrom: 'hero_basic.png' },
-    { file: 'hero_agent.png', key: 'hero_agent', w: 50, h: 54, fallbackFrom: 'hero_basic.png' },
-    { file: 'hero_pirate.png', key: 'hero_pirate', w: 54, h: 56, fallbackFrom: 'hero_basic.png' },
-    { file: 'hero_wizard.png', key: 'hero_wizard', w: 54, h: 58, fallbackFrom: 'hero_basic.png' },
-    { file: 'hero_pharaoh.png', key: 'hero_pharaoh', w: 54, h: 58, fallbackFrom: 'hero_basic.png' },
-    { file: 'hero_astro.png', key: 'hero_astro', w: 54, h: 56, fallbackFrom: 'hero_basic.png' },
-    { file: 'hero_mecha.png', key: 'hero_mecha', w: 58, h: 58, fallbackFrom: 'hero_basic.png' },
-    // v5.0 9 Brand-New Authentic 16-bit Pixel Naiwa Heroes (Unified height & framing with original 11!)
-    { file: 'hero_caishen.png', key: 'hero_caishen', w: 54, h: 56, fallbackFrom: 'hero_basic.png' },
-    { file: 'hero_kungfu.png', key: 'hero_kungfu', w: 52, h: 54, fallbackFrom: 'hero_basic.png' },
-    { file: 'hero_dj.png', key: 'hero_dj', w: 54, h: 56, fallbackFrom: 'hero_basic.png' },
-    { file: 'hero_thor.png', key: 'hero_thor', w: 56, h: 56, fallbackFrom: 'hero_mecha.png' },
-    { file: 'hero_dino.png', key: 'hero_dino', w: 54, h: 56, fallbackFrom: 'hero_devil.png' },
-    { file: 'hero_neko_astro.png', key: 'hero_neko_astro', w: 54, h: 56, fallbackFrom: 'hero_astro.png' },
-    { file: 'hero_reaper.png', key: 'hero_reaper', w: 56, h: 56, fallbackFrom: 'hero_wizard.png' },
-    { file: 'hero_abyss_dragon.png', key: 'hero_abyss_dragon', w: 56, h: 58, fallbackFrom: 'hero_devil.png' },
-    { file: 'hero_cosmos_god.png', key: 'hero_cosmos_god', w: 56, h: 58, fallbackFrom: 'hero_angel.png' }
+    // Unified Marmot Body-Height Normalization: every hero's actual marmot body (ears-to-feet)
+    // lands on the EXACT same ~46px scale; generous maxW lets wings/rifles/tridents/hammers extend freely without shrinking the body!
+    { file: 'hero_basic.png', key: 'hero_basic', w: 56, h: 52 },
+    { file: 'hero_angel.png', key: 'hero_angel', w: 68, h: 60, fallbackFrom: 'hero_basic.png' },
+    { file: 'hero_devil.png', key: 'hero_devil', w: 68, h: 55, fallbackFrom: 'hero_basic.png' },
+    { file: 'hero_wukong.png', key: 'hero_wukong', w: 68, h: 60, fallbackFrom: 'hero_basic.png' },
+    { file: 'hero_chef.png', key: 'hero_chef', w: 60, h: 58, fallbackFrom: 'hero_basic.png' },
+    { file: 'hero_agent.png', key: 'hero_agent', w: 64, h: 53, fallbackFrom: 'hero_basic.png' },
+    { file: 'hero_pirate.png', key: 'hero_pirate', w: 60, h: 56, fallbackFrom: 'hero_basic.png' },
+    { file: 'hero_wizard.png', key: 'hero_wizard', w: 60, h: 58, fallbackFrom: 'hero_basic.png' },
+    { file: 'hero_pharaoh.png', key: 'hero_pharaoh', w: 58, h: 54, fallbackFrom: 'hero_basic.png' },
+    { file: 'hero_astro.png', key: 'hero_astro', w: 56, h: 53, fallbackFrom: 'hero_basic.png' },
+    { file: 'hero_mecha.png', key: 'hero_mecha', w: 60, h: 54, fallbackFrom: 'hero_basic.png' },
+    { file: 'hero_caishen.png', key: 'hero_caishen', w: 64, h: 56, fallbackFrom: 'hero_basic.png' },
+    { file: 'hero_kungfu.png', key: 'hero_kungfu', w: 60, h: 54, fallbackFrom: 'hero_basic.png' },
+    { file: 'hero_dj.png', key: 'hero_dj', w: 58, h: 54, fallbackFrom: 'hero_basic.png' },
+    { file: 'hero_thor.png', key: 'hero_thor', w: 68, h: 57, fallbackFrom: 'hero_mecha.png' },
+    { file: 'hero_dino.png', key: 'hero_dino', w: 58, h: 54, fallbackFrom: 'hero_devil.png' },
+    { file: 'hero_neko_astro.png', key: 'hero_neko_astro', w: 56, h: 53, fallbackFrom: 'hero_astro.png' },
+    { file: 'hero_reaper.png', key: 'hero_reaper', w: 66, h: 55, fallbackFrom: 'hero_wizard.png' },
+    { file: 'hero_abyss_dragon.png', key: 'hero_abyss_dragon', w: 72, h: 56, fallbackFrom: 'hero_devil.png' },
+    { file: 'hero_cosmos_god.png', key: 'hero_cosmos_god', w: 66, h: 60, fallbackFrom: 'hero_angel.png' }
   ];
 
   for (const spec of chromaSpecs) {

@@ -3282,8 +3282,9 @@ export class GameApp {
       }
     }
 
-    // Core Hero Body Sprite
-    b.drawSprite(spKey, drawX, drawY, fr.w * finalScaleX, fr.h * finalScaleY, 0.5, 0.58, rot);
+    // Core Hero Body Sprite (foot-aligned so hats/halos/plumes rise cleanly above while every marmot shares the exact same ground & eye line!)
+    const footAlignOffsetY = (54 - fr.h) * 0.42 * finalScaleY;
+    b.drawSprite(spKey, drawX, drawY + footAlignOffsetY, fr.w * finalScaleX, fr.h * finalScaleY, 0.5, 0.58, rot);
 
     // 4) Tier 1+ Bespoke Headgear (pixel-calibrated local anchor + rigidly welded to body rotation — zero sliding off forehead!)
     if (ascTier >= 1 && look.headgear === 'pheasant' && b.getFrame('asc_head_pheasant')) {
@@ -7189,9 +7190,8 @@ export class GameApp {
         const lv = this.save.heroes[slotHero]?.level ?? 1;
         const sAscTier = getHeroAscensionTier(lv);
         const sTierScale = sAscTier === 3 ? 1.14 : sAscTier === 2 ? 1.1 : sAscTier === 1 ? 1.05 : 1.0;
-        const refFr = b.getFrame(`hero_${slotHero}_0`) ?? b.getFrame('hero_basic_0');
-        const tallBonus = slotHero === 'wukong' && sAscTier >= 1 ? 10 : 0;
-        const fitScale = (refFr ? Math.min(0.76, 36 / Math.max(46, refFr.h + tallBonus)) : 0.64) / sTierScale;
+        // All 20 marmot heroes share normalized body height in atlas -> keep uniform scale across lineup slots!
+        const fitScale = (slotHero === 'wukong' && sAscTier >= 1 ? 0.60 : 0.65) / sTierScale;
         // Scissor-clip hero sprite strictly to middle portrait zone so plumes/wings NEVER overlap top/bottom badges!
         b.setScissorLogical(sx + 3, sy + 18, slotW - 6, slotH - 34);
         this.drawAnimatedNaiwa(slotHero, sx + slotW * 0.5, sy + 49, fitScale, s * 0.95, 0, 0, 0);
