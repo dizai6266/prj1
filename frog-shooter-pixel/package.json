@@ -1,6 +1,6 @@
 {
   "name": "frog-shooter-pixel",
-  "version": "0.0.1",
+  "version": "0.0.2",
   "description": "百变蛙蛙突击 - 商业级四层解耦 WebGL 像素风跨端工程 (微信/抖音/APK/Web)",
   "private": true,
   "type": "module",

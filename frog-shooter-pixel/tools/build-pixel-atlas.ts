@@ -2055,7 +2055,29 @@ function buildPixelProjectiles(): RawSprite[] {
     list.push(s);
   };
 
-  makeOrb('proj_basic', 10, '#FACC15');
+  // Marmot-native Starter Ammo: 12x16 16-bit Golden Prairie Carrot-Dart Tracer (unmistakable marmot personality!)
+  const basicDart = createBlank('proj_basic', 10, 14);
+  for (let y = 1; y <= 10; y++) {
+    const hw = y <= 2 ? 1 : y <= 6 ? 2 : y <= 9 ? 3 : 2;
+    for (let x = 5 - hw; x <= 4 + hw; x++) {
+      const isCore = y >= 2 && y <= 7 && Math.abs(x - 4.5) <= 1.0;
+      const col = isCore ? '#FFFFFF' : y <= 4 ? '#FEF08A' : y <= 8 ? '#FB923C' : '#EA580C';
+      setPx(basicDart, x, y, hexToRgba(col));
+    }
+  }
+  // Crisp emerald carrot-leaf fletching at tail
+  setPx(basicDart, 3, 11, hexToRgba('#4ADE80'));
+  setPx(basicDart, 4, 11, hexToRgba('#22C55E'));
+  setPx(basicDart, 5, 11, hexToRgba('#22C55E'));
+  setPx(basicDart, 6, 11, hexToRgba('#4ADE80'));
+  setPx(basicDart, 2, 12, hexToRgba('#22C55E'));
+  setPx(basicDart, 4, 12, hexToRgba('#4ADE80'));
+  setPx(basicDart, 5, 12, hexToRgba('#4ADE80'));
+  setPx(basicDart, 7, 12, hexToRgba('#22C55E'));
+  const basicDartOut = apply1pxOutline(basicDart, '#181425');
+  basicDartOut.name = 'proj_basic';
+  list.push(basicDartOut);
+
   makeOrb('proj_wizard', 12, '#C084FC');
   makeOrb('proj_boss', 14, '#FF0055');
 
@@ -3875,31 +3897,174 @@ function buildPropsAndUi(): RawSprite[] {
   handOut.name = 'ui_hand';
   list.push(handOut);
 
-  // Muzzle flash star (16x16)
-  const muz = createBlank('vfx_muzzle', 16, 16);
-  for (let i = 2; i < 14; i++) {
-    setPx(muz, 8, i, hexToRgba('#FFFFFF'));
-    setPx(muz, i, 8, hexToRgba('#FFFFFF'));
-    if (i >= 4 && i <= 11) {
-      setPx(muz, i, i, hexToRgba('#FDE047'));
-      setPx(muz, i, 15 - i, hexToRgba('#FDE047'));
+  // Chunky 16-bit Marmot Comic Starburst Muzzle Flash (20x20, warm golden-orange blast + hot white core)
+  const muz = createBlank('vfx_muzzle', 20, 20);
+  const mcx = 9.5;
+  const mcy = 9.5;
+  for (let y = 0; y < 20; y++) {
+    for (let x = 0; x < 20; x++) {
+      const dx = x - mcx;
+      const dy = y - mcy;
+      const d = Math.hypot(dx, dy);
+      const ang = Math.atan2(dy, dx);
+      // 8 crisp starburst rays (4 long cardinal + 4 medium diagonal)
+      const ray4 = Math.pow(Math.abs(Math.cos(ang * 2)), 5);
+      const ray8 = Math.pow(Math.abs(Math.cos(ang * 4)), 4);
+      const maxR = 3.6 + ray4 * 5.6 + ray8 * 2.4;
+      if (d <= 2.6) {
+        setPx(muz, x, y, [255, 255, 255, 255]);
+      } else if (d <= maxR * 0.62) {
+        setPx(muz, x, y, [254, 240, 138, 245]);
+      } else if (d <= maxR) {
+        setPx(muz, x, y, [251, 146, 60, 210]);
+      }
     }
   }
   list.push(muz);
 
-  // 3-frame pixel smoke puff (20x20)
+  // 3-frame Prairie Marmot Burrow Dust & Cartoon Impact Cloud (22x22: starburst -> sandy prairie clods -> dust ring)
   for (let f = 0; f < 3; f++) {
-    const pf = createBlank(`vfx_puff_${f}`, 20, 20);
-    const rad = 5 + f * 2.2;
-    for (let y = 0; y < 20; y++) {
-      for (let x = 0; x < 20; x++) {
-        const d = Math.hypot(x - 9.5, y - 9.5);
-        if (f < 2 && d <= rad) setPx(pf, x, y, [255, 249, 219, 230 - f * 60]);
-        else if (f === 2 && Math.abs(d - rad) <= 2.2) setPx(pf, x, y, [255, 255, 255, 140]);
+    const pf = createBlank(`vfx_puff_${f}`, 22, 22);
+    const pc = 10.5;
+    if (f === 0) {
+      // Frame 0: Bright warm cream-gold impact pop
+      for (let y = 0; y < 22; y++) {
+        for (let x = 0; x < 22; x++) {
+          const d = Math.hypot(x - pc, y - pc);
+          const ang = Math.atan2(y - pc, x - pc);
+          const rMax = 5.8 + Math.abs(Math.cos(ang * 3)) * 2.6;
+          if (d <= 3.2) setPx(pf, x, y, [255, 255, 245, 250]);
+          else if (d <= rMax * 0.72) setPx(pf, x, y, [253, 230, 138, 225]);
+          else if (d <= rMax) setPx(pf, x, y, [217, 155, 82, 185]);
+        }
+      }
+    } else if (f === 1) {
+      // Frame 1: Fluffy 4-lobe prairie burrow dust puff + flying sandy dirt clods
+      const lobes: [number, number, number][] = [
+        [8, 9, 4.6],
+        [13.5, 9.5, 4.4],
+        [10.5, 13.5, 4.6],
+        [10.5, 7.2, 4.0]
+      ];
+      for (let y = 0; y < 22; y++) {
+        for (let x = 0; x < 22; x++) {
+          let hit = false;
+          let hi = false;
+          for (const [lx, ly, lr] of lobes) {
+            const d = Math.hypot(x - lx, y - ly);
+            if (d <= lr) {
+              hit = true;
+              if (y < ly && d <= lr * 0.65) hi = true;
+            }
+          }
+          if (hit) {
+            setPx(pf, x, y, hi ? [255, 248, 220, 210] : [224, 188, 132, 180]);
+          }
+        }
+      }
+      // Flying prairie dirt pebbles
+      for (const [cx, cy] of [[3, 5], [18, 4], [4, 17], [18, 16]]) {
+        setPx(pf, cx, cy, [164, 100, 34, 220]);
+        setPx(pf, cx + 1, cy, [217, 155, 82, 200]);
+      }
+    } else {
+      // Frame 2: Dissipating warm dust ring + scattered sand flecks
+      for (let y = 0; y < 22; y++) {
+        for (let x = 0; x < 22; x++) {
+          const d = Math.hypot(x - pc, y - pc);
+          if (d >= 6.8 && d <= 9.6) {
+            const wobble = Math.sin(Math.atan2(y - pc, x - pc) * 5);
+            if (wobble > -0.35) {
+              setPx(pf, x, y, [245, 222, 179, Math.round(135 + wobble * 35)]);
+            }
+          }
+        }
+      }
+      for (const [cx, cy] of [[2, 10], [19, 9], [10, 2], [11, 19]]) {
+        setPx(pf, cx, cy, [217, 155, 82, 175]);
       }
     }
     list.push(pf);
   }
+
+  // NEW Marmot-Native VFX 1: vfx_sonic_arc (28x14) — Iconic 3-band Screaming Marmot "AAA!" Acoustic Soundwave Arc!
+  const sonicArc = createBlank('vfx_sonic_arc', 28, 14);
+  for (let x = 1; x < 27; x++) {
+    const nx = (x - 13.5) / 12.5;
+    if (Math.abs(nx) > 1) continue;
+    const yOuter = Math.round(2 + nx * nx * 6.5);
+    const yMid = Math.round(6 + nx * nx * 5.0);
+    const yInner = Math.round(10 + nx * nx * 3.2);
+    // Outer thick blazing gold-white scream wave
+    setPx(sonicArc, x, yOuter, [255, 255, 255, 255]);
+    setPx(sonicArc, x, Math.min(13, yOuter + 1), [253, 224, 71, 235]);
+    setPx(sonicArc, x, Math.min(13, yOuter + 2), [251, 146, 60, 175]);
+    // Middle crisp amber echo wave
+    if (Math.abs(nx) < 0.78) {
+      setPx(sonicArc, x, Math.min(13, yMid), [255, 251, 235, 235]);
+      setPx(sonicArc, x, Math.min(13, yMid + 1), [250, 204, 21, 195]);
+    }
+    // Inner tight soundwave arc
+    if (Math.abs(nx) < 0.48) {
+      setPx(sonicArc, x, Math.min(13, yInner), [255, 255, 255, 210]);
+    }
+  }
+  list.push(sonicArc);
+
+  // NEW Marmot-Native VFX 2: vfx_marmot_paw (22x22) — Blazing Golden-Orange Marmot Paw Shockwave Stamp!
+  const marmotPaw = createBlank('vfx_marmot_paw', 22, 22);
+  // Main chunky palm pad
+  for (let y = 9; y <= 18; y++) {
+    for (let x = 5; x <= 16; x++) {
+      const dx = (x - 10.5) / 5.4;
+      const dy = (y - 13.5) / 4.4;
+      const d = Math.hypot(dx, dy);
+      if (d <= 1.0) {
+        const col = d <= 0.48 ? [255, 255, 240, 255] : d <= 0.78 ? [253, 224, 71, 240] : [249, 115, 22, 215];
+        setPx(marmotPaw, x, y, col as [number, number, number, number]);
+      }
+    }
+  }
+  // 4 cute chunky marmot toe beans + tiny golden claw tips
+  const toes: [number, number][] = [[4.5, 7.5], [8.5, 5.2], [12.8, 5.2], [16.8, 7.5]];
+  for (const [tx, ty] of toes) {
+    for (let y = Math.floor(ty - 3); y <= Math.ceil(ty + 3); y++) {
+      for (let x = Math.floor(tx - 2); x <= Math.ceil(tx + 2); x++) {
+        const d = Math.hypot((x - tx) / 2.1, (y - ty) / 2.6);
+        if (d <= 1.0) {
+          const col = d <= 0.45 ? [255, 255, 255, 255] : [253, 186, 116, 235];
+          setPx(marmotPaw, x, y, col as [number, number, number, number]);
+        }
+      }
+    }
+    setPx(marmotPaw, Math.round(tx), Math.max(0, Math.round(ty - 3)), [255, 255, 255, 245]);
+  }
+  list.push(marmotPaw);
+
+  // NEW Marmot-Native VFX 3: vfx_carrot_spark (14x18) — Gleaming 16-bit Mini Golden Carrot Burst Particle!
+  const carrotSpark = createBlank('vfx_carrot_spark', 12, 16);
+  // Leafy emerald crown at top
+  setPx(carrotSpark, 5, 1, hexToRgba('#4ADE80'));
+  setPx(carrotSpark, 6, 1, hexToRgba('#4ADE80'));
+  setPx(carrotSpark, 4, 2, hexToRgba('#22C55E'));
+  setPx(carrotSpark, 5, 2, hexToRgba('#86EFAC'));
+  setPx(carrotSpark, 6, 2, hexToRgba('#86EFAC'));
+  setPx(carrotSpark, 7, 2, hexToRgba('#22C55E'));
+  setPx(carrotSpark, 5, 3, hexToRgba('#16A34A'));
+  setPx(carrotSpark, 6, 3, hexToRgba('#16A34A'));
+  // Tapered golden-orange crunchy carrot body
+  for (let y = 4; y <= 14; y++) {
+    const hw = y <= 7 ? 3 : y <= 10 ? 2 : y <= 13 ? 1 : 0;
+    for (let x = 5 - hw; x <= 6 + hw; x++) {
+      const hi = x <= 5 && y >= 5 && y <= 10;
+      const ridge = y % 3 === 0 && x >= 6;
+      const col = hi ? '#FEF08A' : ridge ? '#EA580C' : '#FB923C';
+      setPx(carrotSpark, x, y, hexToRgba(col));
+    }
+  }
+  const carrotOut = apply1pxOutline(carrotSpark, '#181425');
+  carrotOut.name = 'vfx_carrot_spark';
+  list.push(carrotOut);
 
   return list;
 }

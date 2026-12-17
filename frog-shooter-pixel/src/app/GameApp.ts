@@ -636,10 +636,10 @@ const HERO_ANIM_PROFILE: Record<HeroId, HeroAnimProfile> = {
 };
 
 const HERO_ASCENSION_LOOK: Record<HeroId, HeroAscensionLookDef> = {
-  basic:        { rgb: [1.0, 0.84, 0.22], backAnim: 'pulse',  backLocalY: -9,  headgear: 'bandana',  headOffset: [2.0, -26.5], t1Name: '热血红头带 + 黄金星纹阵', t2Name: '双联战术火箭推进背包', t3Name: '大笑光轮 + 战术浮游炮阵' },
+  basic:        { rgb: [1.0, 0.84, 0.22], backAnim: 'pulse',  backLocalY: -9,  headgear: 'bandana',  headOffset: [0.0, -24.5], t1Name: '热血红头带 + 黄金星纹阵', t2Name: '双联战术火箭推进背包', t3Name: '大笑光轮 + 战术浮游炮阵' },
   angel:        { rgb: [1.0, 0.92, 0.42], backAnim: 'wing',   backLocalY: -10, t1Name: '双重圣光环 + 飘落羽光', t2Name: '六翼炽天使光羽大背饰', t3Name: '圣殿金色日轮完全体' },
   devil:        { rgb: [1.0, 0.28, 0.22], backAnim: 'wing',   backLocalY: -10, t1Name: '烈焰燃角 + 熔岩裂纹阵', t2Name: '巨型蝠翼烈焰魔翼', t3Name: '炼狱火环 + 燃魂双柱' },
-  wukong:       { rgb: [1.0, 0.72, 0.16], backAnim: 'steady', backLocalY: -9,  headgear: 'pheasant', headOffset: [4.5, -31.5], t1Name: '紫金凤凰双雉鸡长翎', t2Name: '七彩筋斗云 + 齐天战旗', t3Name: '四面齐天靠旗 + 金箍神轮' },
+  wukong:       { rgb: [1.0, 0.72, 0.16], backAnim: 'steady', backLocalY: -9,  headgear: 'pheasant', headOffset: [0.0, -32.0], t1Name: '紫金凤凰双雉鸡长翎', t2Name: '七彩筋斗云 + 齐天战旗', t3Name: '四面齐天靠旗 + 金箍神轮' },
   chef:         { rgb: [1.0, 0.56, 0.18], backAnim: 'steady', backLocalY: -10, t1Name: '特级厨神金龙纹 + 锅气金烟', t2Name: '发光双金勺 + 烈焰龙环', t3Name: '黄金龙魂厨神光轮' },
   agent:        { rgb: [0.18, 0.88, 1.0], backAnim: 'pulse',  backLocalY: -10, t1Name: '全息扫描目镜 + 枪口蓝焰', t2Name: '双联黑科技无人机光翼', t3Name: '红外卫星锁定全息神环' },
   pirate:       { rgb: [0.98, 0.42, 0.28], backAnim: 'steady', backLocalY: -8, t1Name: '金镶骷髅船长徽 + 炮口金焰', t2Name: '黑珍珠双门舰炮 + 红披风', t3Name: '黄金罗盘巨轮光阵' },
@@ -648,7 +648,7 @@ const HERO_ASCENSION_LOOK: Record<HeroId, HeroAscensionLookDef> = {
   astro:        { rgb: [0.42, 0.92, 1.0], backAnim: 'pulse',  backLocalY: -9,  t1Name: '彩虹星云面罩 + 迷你卫星', t2Name: '星际喷射翼 + 土星光环', t3Name: '引力黑洞视界 + 三星环绕' },
   mecha:        { rgb: [0.96, 0.28, 0.46], backAnim: 'pulse', backLocalY: -10, t1Name: '黄金三叉V天线 + 胸核超频', t2Name: '六片蓝红光束浮游翼', t3Name: '全弹发射浮游炮超频光环' },
   caishen:      { rgb: [1.0, 0.86, 0.18], backAnim: 'steady', backLocalY: -11, t1Name: '金翅乌纱光 + 聚宝金气', t2Name: '日进斗金聚宝盆 + 元宝环', t3Name: '黄金铜钱太极巨轮' },
-  kungfu:       { rgb: [1.0, 0.52, 0.16], backAnim: 'steady', backLocalY: -10, headgear: 'bandana',  headOffset: [0.5, -27.5], t1Name: '燃魂红头巾 + 气功金焰拳', t2Name: '金红太极八卦 + 双棍龙影', t3Name: '盘旋金龙武魂神轮' },
+  kungfu:       { rgb: [1.0, 0.52, 0.16], backAnim: 'steady', backLocalY: -10, headgear: 'bandana',  headOffset: [0.0, -25.5], t1Name: '燃魂红头巾 + 气功金焰拳', t2Name: '金红太极八卦 + 双棍龙影', t3Name: '盘旋金龙武魂神轮' },
   dj:           { rgb: [0.18, 0.92, 1.0], backAnim: 'pulse',  backLocalY: -9,  t1Name: '霓虹激光耳机 + 频谱光条', t2Name: '悬浮赛博音响墙 + 均衡器翼', t3Name: '黑胶唱片全息光盘节拍阵' },
   thor:         { rgb: [0.35, 0.82, 1.0], backAnim: 'steady', backLocalY: -9,  t1Name: '振翅银翼雷盔 + 雷锤电弧', t2Name: '阿斯加德绯红战袍 + 雷电翼', t3Name: '彩虹桥极光雷霆神环' },
   dino:         { rgb: [1.0, 0.44, 0.24], backAnim: 'steady', backLocalY: -8,  t1Name: '炽焰尖角龙脊冠 + 双爪火环', t2Name: '燃火霸王龙骨刺 + 烈焰龙尾', t3Name: '远古火山熔核龙王神环' },
@@ -3410,8 +3410,8 @@ export class GameApp {
   }
 
   /**
-   * 为全部 19 款特殊土拨鼠英雄锚定像素级校准的 Additive 发光道具特效（原皮持枪土拨鼠 basic 保持清爽零光效！）
-   * 全部坐标均经 20x 接触表逐帧像素测绘校准（含悟空紧箍咒 (4,-31)、特工激光枪口 (-19,-7) 等全部 19 只！）
+   * 为全部 20 款 F1 沙雕土拨鼠英雄重新像素级测绘校准的 Additive 发光道具特效！
+   * 全部坐标均根据 20 只 F1 土拨鼠 10px 局部坐标网格实测（右手持枪/杖/叉/镰刀/锤，左手厨神炒锅/财神元宝，星神双掌星核等！）
    */
   private enqueueHeroPropGlows(
     hid: HeroId,
@@ -3426,17 +3426,20 @@ export class GameApp {
   ): void {
     const t = this.animTime;
     const sc = (scX + scY) * 0.5;
-    // Basic hero stays 100% crisp & glow-free at Tier 0, and gains heroic golden-star orbiting aura ONLY after ascending Lv.11+!
-    if (hid === 'basic' && ascTier === 0) return;
-
     const cosR = Math.cos(rot);
     const sinR = Math.sin(rot);
 
     const toWorldX = (lx: number, ly: number) => cx + lx * scX * cosR - ly * scY * sinR;
     const toWorldY = (lx: number, ly: number) => cy + lx * scX * sinR + ly * scY * cosR;
 
-    // v5.2.1 Hero-Specific Orbiting Ascension Star Motes (centered rigidly on hero torso via toWorldX/Y!)
-    if (ascTier >= 1) {
+    // Basic hero: crisp firing muzzle burst at right-facing SMG (+16, -2) when shooting, plus headband aura after Lv.11+!
+    if (hid === 'basic') {
+      if (recoil > 0.08) {
+        const mx = toWorldX(16, -2);
+        const my = toWorldY(16, -2);
+        this.pushPropGlow('vfx_muzzle', mx, my, (14 + recoil * 12) * sc, (14 + recoil * 12) * sc, rot + t * 18, 1.0, 0.92, 0.45, Math.min(0.95, recoil * 1.6));
+      }
+      if (ascTier === 0) return;
       const [lr, lg, lb] = HERO_ASCENSION_LOOK[hid].rgb;
       if (ascTier >= 2) {
         const orbCnt = ascTier === 3 ? 3 : 2;
@@ -3449,304 +3452,250 @@ export class GameApp {
           this.pushPropGlow('vfx_sparkle_4pt', ox, oy, (ascTier === 3 ? 14 : 11) * sc, (ascTier === 3 ? 14 : 11) * sc, a * 1.4, lr, lg, lb, 0.88);
         }
       }
-      if (hid === 'basic') {
-        // Basic ascended: golden headband emblem glint rigidly locked to forehead
-        const gx = toWorldX(2.0, -27.0);
-        const gy = toWorldY(2.0, -27.0);
-        this.pushPropGlow('vfx_sparkle_4pt', gx, gy, 12 * sc, 12 * sc, rot + t * 2.2, 1.0, 0.9, 0.35, 0.86);
-        return;
+      // Ascended basic marmot: golden headband emblem glint centered cleanly on forehead (0, -24)
+      const gx = toWorldX(0, -24);
+      const gy = toWorldY(0, -24);
+      this.pushPropGlow('vfx_sparkle_4pt', gx, gy, 12 * sc, 12 * sc, rot + t * 2.2, 1.0, 0.9, 0.35, 0.86);
+      return;
+    }
+
+    // Hero-Specific Orbiting Ascension Star Motes (centered rigidly on hero torso via toWorldX/Y!)
+    if (ascTier >= 2) {
+      const [lr, lg, lb] = HERO_ASCENSION_LOOK[hid].rgb;
+      const orbCnt = ascTier === 3 ? 3 : 2;
+      const centerX = toWorldX(0, -10);
+      const centerY = toWorldY(0, -10);
+      for (let oi = 0; oi < orbCnt; oi++) {
+        const a = t * (ascTier === 3 ? 2.6 : 2.1) + seedOff + (oi / orbCnt) * Math.PI * 2;
+        const ox = centerX + Math.cos(a) * 28 * sc;
+        const oy = centerY + Math.sin(a) * 11 * sc;
+        this.pushPropGlow('vfx_sparkle_4pt', ox, oy, (ascTier === 3 ? 14 : 11) * sc, (ascTier === 3 ? 14 : 11) * sc, a * 1.4, lr, lg, lb, 0.88);
       }
     }
 
     const pulse = 0.76 + 0.24 * Math.sin(t * 7.5 + seedOff * 2.1);
 
     if (hid === 'angel') {
-      const hx = toWorldX(-2, -31);
-      const hy = toWorldY(-2, -31);
-      this.pushPropGlow('vfx_glow_orb', hx, hy, 40 * sc * pulse, 24 * sc * pulse, rot, 1.0, 0.88, 0.32, 0.62);
-      this.pushPropGlow('vfx_halo_glow', hx, hy, 28 * sc, 12 * sc, rot, 1.0, 0.96, 0.72, 0.92 * pulse);
+      // F1 Angel Marmot: centered golden halo (0, -35) + right star wand (+19, -7) + feathered wings (-19/-11, +19/-11)
+      const hx = toWorldX(0, -35);
+      const hy = toWorldY(0, -35);
+      this.pushPropGlow('vfx_glow_orb', hx, hy, 34 * sc * pulse, 18 * sc * pulse, rot, 1.0, 0.88, 0.32, 0.58);
+      this.pushPropGlow('vfx_halo_glow', hx, hy, 26 * sc, 10 * sc, rot, 1.0, 0.96, 0.72, 0.92 * pulse);
 
-      const lx = toWorldX(-16, -13);
-      const ly = toWorldY(-16, -13);
-      const rx = toWorldX(15, -13);
-      const ry = toWorldY(15, -13);
-      this.pushPropGlow('vfx_glow_orb', lx, ly, 20 * sc, 20 * sc, 0, 1.0, 0.92, 0.55, 0.32);
-      this.pushPropGlow('vfx_glow_orb', rx, ry, 20 * sc, 20 * sc, 0, 1.0, 0.92, 0.55, 0.32);
+      const wandX = toWorldX(19, -7);
+      const wandY = toWorldY(19, -7);
+      this.pushPropGlow('vfx_glow_orb', wandX, wandY, (22 + recoil * 8) * sc * pulse, (22 + recoil * 8) * sc * pulse, 0, 1.0, 0.94, 0.48, 0.78);
+      this.pushPropGlow('vfx_sparkle_4pt', wandX, wandY, 14 * sc, 14 * sc, t * 4.2, 1.0, 1.0, 0.85, 0.94);
 
+      const lx = toWorldX(-19, -11);
+      const ly = toWorldY(-19, -11);
+      const rx = toWorldX(19, -14);
+      const ry = toWorldY(19, -14);
       const spT1 = (t * 1.4 + seedOff) % 1;
       const spT2 = (t * 1.4 + seedOff + 0.5) % 1;
-      this.pushPropGlow(
-        'vfx_sparkle_4pt',
-        lx - 3,
-        ly - spT1 * 16 * sc,
-        12 * sc,
-        12 * sc,
-        t * 2,
-        1.0,
-        0.95,
-        0.55,
-        Math.sin(spT1 * Math.PI) * 0.92
-      );
-      this.pushPropGlow(
-        'vfx_sparkle_4pt',
-        rx + 3,
-        ry - spT2 * 16 * sc,
-        11 * sc,
-        11 * sc,
-        -t * 2,
-        1.0,
-        1.0,
-        0.85,
-        Math.sin(spT2 * Math.PI) * 0.88
-      );
+      this.pushPropGlow('vfx_sparkle_4pt', lx - 2 * sc, ly - spT1 * 14 * sc, 11 * sc, 11 * sc, t * 2, 1.0, 0.95, 0.55, Math.sin(spT1 * Math.PI) * 0.88);
+      this.pushPropGlow('vfx_sparkle_4pt', rx + 2 * sc, ry - spT2 * 14 * sc, 10 * sc, 10 * sc, -t * 2, 1.0, 1.0, 0.85, Math.sin(spT2 * Math.PI) * 0.84);
     } else if (hid === 'devil') {
-      const px = toWorldX(-21, -24);
-      const py = toWorldY(-21, -24);
+      // F1 Devil Marmot: flaming pitchfork on RIGHT (+22, -13) + twin devil horns (-7,-29)/(+6,-29)
+      const px = toWorldX(22, -13);
+      const py = toWorldY(22, -13);
       const flicker = 0.82 + 0.26 * Math.sin(t * 21 + seedOff * 5);
-      this.pushPropGlow('vfx_glow_orb', px, py, 36 * sc * flicker, 36 * sc * flicker, 0, 1.0, 0.28, 0.12, 0.72);
-      this.pushPropGlow(
-        'vfx_flame_wisp',
-        px,
-        py - 4 * sc,
-        15 * sc,
-        20 * sc * flicker,
-        rot + Math.sin(t * 17 + seedOff) * 0.14,
-        1.0,
-        0.85,
-        0.35,
-        0.94
-      );
+      this.pushPropGlow('vfx_glow_orb', px, py, (34 + recoil * 8) * sc * flicker, (34 + recoil * 8) * sc * flicker, 0, 1.0, 0.28, 0.12, 0.74);
+      this.pushPropGlow('vfx_flame_wisp', px, py - 4 * sc, 15 * sc, 20 * sc * flicker, rot + Math.sin(t * 17 + seedOff) * 0.14, 1.0, 0.85, 0.35, 0.94);
       const emT = (t * 1.8 + seedOff) % 1;
-      this.pushPropGlow(
-        'vfx_glow_orb',
-        px + Math.sin(t * 9 + seedOff) * 5 * sc,
-        py - 8 * sc - emT * 16 * sc,
-        9 * sc * (1 - emT * 0.5),
-        9 * sc * (1 - emT * 0.5),
-        0,
-        1.0,
-        0.65,
-        0.18,
-        Math.sin(emT * Math.PI) * 0.9
-      );
-      this.pushPropGlow('vfx_glow_orb', toWorldX(-5, -29), toWorldY(-5, -29), 11 * sc, 11 * sc, 0, 1.0, 0.25, 0.2, 0.45);
-      this.pushPropGlow('vfx_glow_orb', toWorldX(8, -29), toWorldY(8, -29), 11 * sc, 11 * sc, 0, 1.0, 0.25, 0.2, 0.45);
+      this.pushPropGlow('vfx_glow_orb', px + Math.sin(t * 9 + seedOff) * 4 * sc, py - 8 * sc - emT * 15 * sc, 8 * sc * (1 - emT * 0.5), 8 * sc * (1 - emT * 0.5), 0, 1.0, 0.65, 0.18, Math.sin(emT * Math.PI) * 0.88);
+      this.pushPropGlow('vfx_glow_orb', toWorldX(-7, -29), toWorldY(-7, -29), 11 * sc, 11 * sc, 0, 1.0, 0.25, 0.2, 0.52);
+      this.pushPropGlow('vfx_glow_orb', toWorldX(6, -29), toWorldY(6, -29), 11 * sc, 11 * sc, 0, 1.0, 0.25, 0.2, 0.52);
     } else if (hid === 'wukong') {
-      // Pixel-verified golden circlet crown right on top of Wukong's headband (4, -31) + staff tips (-20,-14) & (13,6)!
-      const bandX = toWorldX(4, -31);
-      const bandY = toWorldY(4, -31);
-      this.pushPropGlow('vfx_halo_glow', bandX, bandY, 22 * sc, 8 * sc, rot, 1.0, 0.88, 0.28, 0.88 * pulse);
-      this.pushPropGlow('vfx_sparkle_4pt', bandX, bandY - 2 * sc, 12 * sc, 12 * sc, t * 3 + seedOff, 1.0, 0.96, 0.55, 0.94);
+      // F1 Wukong Marmot: centered golden circlet (0, -29) + true diagonal Ruyi Jingu Bang tips (+23,-10) & (-19,+8)!
+      const bandX = toWorldX(0, -29);
+      const bandY = toWorldY(0, -29);
+      this.pushPropGlow('vfx_halo_glow', bandX, bandY, 22 * sc, 8 * sc, rot, 1.0, 0.88, 0.28, 0.86 * pulse);
+      this.pushPropGlow('vfx_sparkle_4pt', bandX, bandY - 2 * sc, 11 * sc, 11 * sc, t * 3 + seedOff, 1.0, 0.96, 0.55, 0.92);
 
-      const tip1X = toWorldX(-20, -14);
-      const tip1Y = toWorldY(-20, -14);
-      const tip2X = toWorldX(13, 6);
-      const tip2Y = toWorldY(13, 6);
-      this.pushPropGlow('vfx_glow_orb', tip1X, tip1Y, 28 * sc * pulse, 28 * sc * pulse, 0, 1.0, 0.72, 0.14, 0.82);
+      const tip1X = toWorldX(23, -10);
+      const tip1Y = toWorldY(23, -10);
+      const tip2X = toWorldX(-19, 8);
+      const tip2Y = toWorldY(-19, 8);
+      this.pushPropGlow('vfx_glow_orb', tip1X, tip1Y, (26 + recoil * 8) * sc * pulse, (26 + recoil * 8) * sc * pulse, 0, 1.0, 0.72, 0.14, 0.82);
       this.pushPropGlow('vfx_sparkle_4pt', tip1X, tip1Y, 14 * sc, 14 * sc, t * 4.5, 1.0, 0.95, 0.45, 0.94);
-      this.pushPropGlow('vfx_glow_orb', tip2X, tip2Y, 22 * sc * pulse, 22 * sc * pulse, 0, 1.0, 0.68, 0.12, 0.72);
-      this.pushPropGlow('vfx_sparkle_4pt', tip2X, tip2Y, 11 * sc, 11 * sc, -t * 4.5, 1.0, 0.92, 0.4, 0.85);
+      this.pushPropGlow('vfx_glow_orb', tip2X, tip2Y, 20 * sc * pulse, 20 * sc * pulse, 0, 1.0, 0.68, 0.12, 0.7);
+      this.pushPropGlow('vfx_sparkle_4pt', tip2X, tip2Y, 10 * sc, 10 * sc, -t * 4.5, 1.0, 0.92, 0.4, 0.84);
     } else if (hid === 'chef') {
-      // Flaming orange-red wok fire wisp (-17, -4) + warm golden steam sparkle!
-      const wokX = toWorldX(-17, -4);
-      const wokY = toWorldY(-17, -4);
+      // F1 Chef Marmot: blazing wok fire on LEFT (-20, -17) + gleaming spatula on RIGHT (+20, -21) + chef hat steam (1, -33)
+      const wokX = toWorldX(-20, -17);
+      const wokY = toWorldY(-20, -17);
       const flamePulse = 0.84 + 0.24 * Math.sin(t * 19 + seedOff * 4);
-      this.pushPropGlow('vfx_glow_orb', wokX, wokY, 32 * sc * flamePulse, 26 * sc, 0, 1.0, 0.42, 0.12, 0.76);
-      this.pushPropGlow(
-        'vfx_flame_wisp',
-        wokX,
-        wokY - 7 * sc,
-        17 * sc,
-        21 * sc * flamePulse,
-        rot + Math.sin(t * 14 + seedOff) * 0.15,
-        1.0,
-        0.78,
-        0.26,
-        0.94
-      );
+      this.pushPropGlow('vfx_glow_orb', wokX, wokY, 30 * sc * flamePulse, 24 * sc, 0, 1.0, 0.42, 0.12, 0.78);
+      this.pushPropGlow('vfx_flame_wisp', wokX, wokY - 6 * sc, 15 * sc, 20 * sc * flamePulse, rot + Math.sin(t * 14 + seedOff) * 0.15, 1.0, 0.78, 0.26, 0.95);
+      const spatX = toWorldX(20, -21);
+      const spatY = toWorldY(20, -21);
+      this.pushPropGlow('vfx_sparkle_4pt', spatX, spatY, 13 * sc, 13 * sc, t * 4.8, 0.92, 0.98, 1.0, 0.9 * pulse);
       const steamT = (t * 1.35 + seedOff) % 1;
-      this.pushPropGlow(
-        'vfx_sparkle_4pt',
-        wokX + Math.sin(t * 6 + seedOff) * 5 * sc,
-        wokY - 12 * sc - steamT * 16 * sc,
-        12 * sc,
-        12 * sc,
-        t * 2.4,
-        1.0,
-        0.92,
-        0.52,
-        Math.sin(steamT * Math.PI) * 0.92
-      );
+      this.pushPropGlow('vfx_sparkle_4pt', wokX + Math.sin(t * 6 + seedOff) * 4 * sc, wokY - 10 * sc - steamT * 14 * sc, 11 * sc, 11 * sc, t * 2.4, 1.0, 0.92, 0.52, Math.sin(steamT * Math.PI) * 0.9);
     } else if (hid === 'agent') {
-      // Pixel-verified sunglasses sweep (6, -27) + gun muzzle (-19, -7) & leftward laser!
+      // F1 Agent Marmot: cool sunglasses glint sweep (0, -18) + right-pointing SMG muzzle (+16, -3) & rightward laser!
       const sweep = Math.sin(t * 4.2 + seedOff * 2.3);
       if (sweep > 0.15) {
-        const gx = toWorldX(6 + (sweep - 0.5) * 6, -27);
-        const gy = toWorldY(6 + (sweep - 0.5) * 6, -27);
-        this.pushPropGlow('vfx_sparkle_4pt', gx, gy, 14 * sc, 11 * sc, 0, 0.42, 0.96, 1.0, (sweep - 0.15) * 1.1);
+        const gx = toWorldX((sweep - 0.5) * 8, -18);
+        const gy = toWorldY((sweep - 0.5) * 8, -18);
+        this.pushPropGlow('vfx_sparkle_4pt', gx, gy, 13 * sc, 10 * sc, 0, 0.42, 0.96, 1.0, (sweep - 0.15) * 1.1);
       }
-      const mx = toWorldX(-19, -7);
-      const my = toWorldY(-19, -7);
-      const laserEndX = toWorldX(-62, -7);
-      const laserEndY = toWorldY(-62, -7);
-      this.pushPropGlow('vfx_glow_orb', mx, my, (19 + recoil * 12) * sc, (19 + recoil * 12) * sc, 0, 0.2, 0.88, 1.0, 0.68);
+      const mx = toWorldX(16, -3);
+      const my = toWorldY(16, -3);
+      const laserEndX = toWorldX(56, -3);
+      const laserEndY = toWorldY(56, -3);
+      this.pushPropGlow('vfx_glow_orb', mx, my, (18 + recoil * 12) * sc, (18 + recoil * 12) * sc, 0, 0.2, 0.88, 1.0, 0.72);
       this.pushPropLaser(mx, my, laserEndX, laserEndY, 1.8, 1.0, 0.18, 0.32, 0.48);
     } else if (hid === 'pirate') {
-      // Pixel-verified brass cannon muzzle (-17, -5) + crimson eyepatch (-1, -24)!
-      const fuseX = toWorldX(-17, -5);
-      const fuseY = toWorldY(-17, -5);
+      // F1 Pirate Marmot: right-pointing blunderbuss cannon (+19, -2) + eyepatch glint (+7, -18) + skull hat (-1, -28)
+      const fuseX = toWorldX(19, -2);
+      const fuseY = toWorldY(19, -2);
       const sparkFlicker = 0.78 + 0.3 * Math.sin(t * 24 + seedOff * 3.7);
-      this.pushPropGlow('vfx_glow_orb', fuseX, fuseY, 26 * sc * sparkFlicker, 26 * sc * sparkFlicker, 0, 1.0, 0.68, 0.18, 0.76);
-      this.pushPropGlow('vfx_sparkle_4pt', fuseX, fuseY - 3 * sc, 15 * sc * sparkFlicker, 15 * sc * sparkFlicker, t * 9, 1.0, 0.94, 0.48, 0.96);
+      this.pushPropGlow('vfx_glow_orb', fuseX, fuseY, (24 + recoil * 10) * sc * sparkFlicker, (24 + recoil * 10) * sc * sparkFlicker, 0, 1.0, 0.68, 0.18, 0.78);
+      this.pushPropGlow('vfx_sparkle_4pt', fuseX, fuseY - 2 * sc, 14 * sc * sparkFlicker, 14 * sc * sparkFlicker, t * 9, 1.0, 0.94, 0.48, 0.96);
 
-      const eyeX = toWorldX(-1, -24);
-      const eyeY = toWorldY(-1, -24);
-      this.pushPropGlow('vfx_glow_orb', eyeX, eyeY, 13 * sc, 13 * sc, 0, 1.0, 0.16, 0.28, 0.72 * pulse);
-      this.pushPropGlow('vfx_sparkle_4pt', eyeX, eyeY, 11 * sc, 9 * sc, 0, 1.0, 0.32, 0.42, 0.88 * pulse);
+      const eyeX = toWorldX(7, -18);
+      const eyeY = toWorldY(7, -18);
+      this.pushPropGlow('vfx_glow_orb', eyeX, eyeY, 11 * sc, 11 * sc, 0, 1.0, 0.16, 0.28, 0.7 * pulse);
+      this.pushPropGlow('vfx_sparkle_4pt', toWorldX(-1, -28), toWorldY(-1, -28), 11 * sc, 11 * sc, 0, 1.0, 0.92, 0.55, 0.8 * pulse);
     } else if (hid === 'wizard') {
-      // Pixel-verified arcane staff purple crystal orb (-18, -19)!
-      const wx = toWorldX(-18, -19);
-      const wy = toWorldY(-18, -19);
-      this.pushPropGlow('vfx_glow_orb', wx, wy, 38 * sc * pulse, 38 * sc * pulse, 0, 0.78, 0.42, 1.0, 0.72);
-      this.pushPropGlow('vfx_glow_orb', wx, wy, 19 * sc, 19 * sc, 0, 0.45, 0.94, 1.0, 0.95);
-
+      // F1 Wizard Marmot: right-hand arcane crystal staff tip (+19, -15) + wizard hat tip (-6, -33)
+      const wx = toWorldX(19, -15);
+      const wy = toWorldY(19, -15);
+      this.pushPropGlow('vfx_glow_orb', wx, wy, (36 + recoil * 8) * sc * pulse, (36 + recoil * 8) * sc * pulse, 0, 0.78, 0.42, 1.0, 0.74);
+      this.pushPropGlow('vfx_glow_orb', wx, wy, 18 * sc, 18 * sc, 0, 0.45, 0.94, 1.0, 0.95);
       const snapRot = Math.floor((t + seedOff) * 15) * 1.57;
       this.pushPropGlow('vfx_lightning_mini', wx, wy, 20 * sc, 20 * sc, snapRot, 0.75, 0.96, 1.0, 0.92);
 
       const orbAng = t * 3.4 + seedOff * 1.7;
-      const ox = cx + Math.cos(orbAng) * 23 * sc;
-      const oy = cy - 8 * sc + Math.sin(orbAng) * 10 * sc;
-      this.pushPropGlow('vfx_sparkle_4pt', ox, oy, 12 * sc, 12 * sc, orbAng, 0.78, 0.62, 1.0, 0.85);
+      this.pushPropGlow('vfx_sparkle_4pt', cx + Math.cos(orbAng) * 23 * sc, cy - 8 * sc + Math.sin(orbAng) * 10 * sc, 12 * sc, 12 * sc, orbAng, 0.78, 0.62, 1.0, 0.85);
     } else if (hid === 'pharaoh') {
-      // Pixel-verified Ankh loop (-17, -15) + golden cobra crown (3, -30)!
-      const ankhX = toWorldX(-17, -15);
-      const ankhY = toWorldY(-17, -15);
-      this.pushPropGlow('vfx_glow_orb', ankhX, ankhY, 36 * sc * pulse, 36 * sc * pulse, 0, 1.0, 0.84, 0.22, 0.76);
-      this.pushPropGlow('vfx_halo_glow', ankhX, ankhY, 24 * sc, 24 * sc, t * 2.2, 0.28, 0.95, 0.98, 0.92 * pulse);
-      this.pushPropGlow('vfx_glow_orb', ankhX, ankhY, 15 * sc, 15 * sc, 0, 1.0, 0.96, 0.62, 0.95);
+      // F1 Pharaoh Marmot: right-hand golden Ankh staff (+19, -14) + centered cobra crown (0, -28)
+      const ankhX = toWorldX(19, -14);
+      const ankhY = toWorldY(19, -14);
+      this.pushPropGlow('vfx_glow_orb', ankhX, ankhY, (34 + recoil * 8) * sc * pulse, (34 + recoil * 8) * sc * pulse, 0, 1.0, 0.84, 0.22, 0.76);
+      this.pushPropGlow('vfx_halo_glow', ankhX, ankhY, 22 * sc, 22 * sc, t * 2.2, 0.28, 0.95, 0.98, 0.92 * pulse);
+      this.pushPropGlow('vfx_glow_orb', ankhX, ankhY, 14 * sc, 14 * sc, 0, 1.0, 0.96, 0.62, 0.94);
 
-      const crownX = toWorldX(3, -30);
-      const crownY = toWorldY(3, -30);
-      this.pushPropGlow('vfx_sparkle_4pt', crownX, crownY, 13 * sc, 13 * sc, 0, 1.0, 0.9, 0.35, 0.9 * pulse);
+      const crownX = toWorldX(0, -28);
+      const crownY = toWorldY(0, -28);
+      this.pushPropGlow('vfx_sparkle_4pt', crownX, crownY, 13 * sc, 13 * sc, 0, 1.0, 0.9, 0.35, 0.92 * pulse);
     } else if (hid === 'astro') {
-      // Pixel-verified helmet visor (3, -22) + gravity gun (-16, -6)!
-      const visX = toWorldX(3, -22);
-      const visY = toWorldY(3, -22);
-      this.pushPropGlow('vfx_glow_orb', visX, visY, 26 * sc, 18 * sc, rot, 0.38, 0.88, 1.0, 0.56 * pulse);
-      this.pushPropGlow('vfx_halo_glow', visX, visY - 2 * sc, 20 * sc, 10 * sc, rot, 0.72, 0.58, 1.0, 0.78);
+      // F1 Astro Marmot: glass helmet rim (0, -19) + right-pointing gravity gun (+14, -2) + orbiting satellite
+      const visX = toWorldX(0, -19);
+      const visY = toWorldY(0, -19);
+      this.pushPropGlow('vfx_glow_orb', visX, visY, 24 * sc, 16 * sc, rot, 0.38, 0.88, 1.0, 0.46 * pulse);
+      this.pushPropGlow('vfx_halo_glow', visX, visY - 3 * sc, 22 * sc, 10 * sc, rot, 0.72, 0.58, 1.0, 0.72);
 
-      const gunX = toWorldX(-16, -6);
-      const gunY = toWorldY(-16, -6);
-      this.pushPropGlow('vfx_glow_orb', gunX, gunY, (26 + recoil * 10) * sc * pulse, (26 + recoil * 10) * sc * pulse, 0, 0.55, 0.36, 1.0, 0.82);
-      this.pushPropGlow('vfx_glow_orb', gunX, gunY, 13 * sc, 13 * sc, 0, 0.38, 0.96, 1.0, 0.95);
+      const gunX = toWorldX(14, -2);
+      const gunY = toWorldY(14, -2);
+      this.pushPropGlow('vfx_glow_orb', gunX, gunY, (24 + recoil * 10) * sc * pulse, (24 + recoil * 10) * sc * pulse, 0, 0.55, 0.36, 1.0, 0.82);
+      this.pushPropGlow('vfx_glow_orb', gunX, gunY, 12 * sc, 12 * sc, 0, 0.38, 0.96, 1.0, 0.95);
 
       const satAng = t * 3.8 + seedOff * 2.0;
-      this.pushPropGlow(
-        'vfx_sparkle_4pt',
-        cx + Math.cos(satAng) * 24 * sc,
-        cy - 6 * sc + Math.sin(satAng) * 11 * sc,
-        12 * sc,
-        12 * sc,
-        -satAng,
-        0.48,
-        0.96,
-        1.0,
-        0.92
-      );
+      this.pushPropGlow('vfx_sparkle_4pt', cx + Math.cos(satAng) * 24 * sc, cy - 6 * sc + Math.sin(satAng) * 11 * sc, 12 * sc, 12 * sc, -satAng, 0.48, 0.96, 1.0, 0.92);
     } else if (hid === 'mecha') {
-      // Pixel-verified chest reactor (0, -8) + V-fin (0, -30) + shoulder thrusters (-18,-10)/(18,-10)!
-      const coreX = toWorldX(0, -8);
-      const coreY = toWorldY(0, -8);
-      this.pushPropGlow('vfx_glow_orb', coreX, coreY, (22 + recoil * 8) * sc * pulse, (22 + recoil * 8) * sc * pulse, 0, 0.15, 0.94, 1.0, 0.88);
+      // F1 Mecha Marmot: chest reactor (0, +2) + V-fin crest (0, -28) + shoulder thrusters (-16,-6)/(+16,-6) + right cannon (+18,+1)
+      const coreX = toWorldX(0, 2);
+      const coreY = toWorldY(0, 2);
+      this.pushPropGlow('vfx_glow_orb', coreX, coreY, (20 + recoil * 8) * sc * pulse, (20 + recoil * 8) * sc * pulse, 0, 0.15, 0.94, 1.0, 0.86);
 
-      const vfinX = toWorldX(0, -30);
-      const vfinY = toWorldY(0, -30);
+      const vfinX = toWorldX(0, -28);
+      const vfinY = toWorldY(0, -28);
       this.pushPropGlow('vfx_sparkle_4pt', vfinX, vfinY, 15 * sc, 12 * sc, rot, 1.0, 0.82, 0.25, 0.94 * pulse);
 
-      const shLX = toWorldX(-18, -10);
-      const shLY = toWorldY(-18, -10);
-      const shRX = toWorldX(18, -10);
-      const shRY = toWorldY(18, -10);
-      this.pushPropGlow('vfx_flame_wisp', shLX, shLY, 13 * sc, 17 * sc * pulse, rot - 0.35, 1.0, 0.26, 0.42, 0.88);
-      this.pushPropGlow('vfx_flame_wisp', shRX, shRY, 13 * sc, 17 * sc * pulse, rot + 0.35, 0.22, 0.92, 1.0, 0.88);
+      const shLX = toWorldX(-16, -6);
+      const shLY = toWorldY(-16, -6);
+      const shRX = toWorldX(16, -6);
+      const shRY = toWorldY(16, -6);
+      this.pushPropGlow('vfx_flame_wisp', shLX, shLY, 12 * sc, 16 * sc * pulse, rot - 0.35, 1.0, 0.26, 0.42, 0.86);
+      this.pushPropGlow('vfx_flame_wisp', shRX, shRY, 12 * sc, 16 * sc * pulse, rot + 0.35, 0.22, 0.92, 1.0, 0.86);
     } else if (hid === 'caishen') {
-      // Unified pixel Caishen: golden ingot (-18, -7) + jade ruyi wand (16, -13) + official hat jewel (1, -28)!
-      const ingX = toWorldX(-18, -7);
-      const ingY = toWorldY(-18, -7);
-      this.pushPropGlow('vfx_glow_orb', ingX, ingY, 28 * sc * pulse, 22 * sc * pulse, 0, 1.0, 0.84, 0.18, 0.78);
+      // F1 Caishen Marmot: golden ingot on LEFT (-18, -6) + golden ruyi on RIGHT (+19, -7) + official hat jewel (0, -30)
+      const ingX = toWorldX(-18, -6);
+      const ingY = toWorldY(-18, -6);
+      this.pushPropGlow('vfx_glow_orb', ingX, ingY, 26 * sc * pulse, 20 * sc * pulse, 0, 1.0, 0.84, 0.18, 0.78);
       this.pushPropGlow('vfx_sparkle_4pt', ingX, ingY - 2 * sc, 13 * sc, 13 * sc, t * 4, 1.0, 0.96, 0.52, 0.94);
-      this.pushPropGlow('vfx_sparkle_4pt', toWorldX(16, -13), toWorldY(16, -13), 12 * sc, 12 * sc, -t * 3, 1.0, 0.88, 0.32, 0.88 * pulse);
-      this.pushPropGlow('vfx_glow_orb', toWorldX(1, -28), toWorldY(1, -28), 16 * sc, 12 * sc, 0, 1.0, 0.78, 0.2, 0.62 * pulse);
+      this.pushPropGlow('vfx_sparkle_4pt', toWorldX(19, -7), toWorldY(19, -7), 12 * sc, 12 * sc, -t * 3, 1.0, 0.88, 0.32, 0.9 * pulse);
+      this.pushPropGlow('vfx_glow_orb', toWorldX(0, -30), toWorldY(0, -30), 16 * sc, 12 * sc, 0, 1.0, 0.78, 0.2, 0.64 * pulse);
     } else if (hid === 'kungfu') {
-      // Unified pixel Kungfu: dual nunchuck chi sparks (-10, -2) & (2, 0) + martial spirit glint!
-      const n1X = toWorldX(-10, -2);
-      const n1Y = toWorldY(-10, -2);
-      const n2X = toWorldX(2, 0);
-      const n2Y = toWorldY(2, 0);
-      this.pushPropGlow('vfx_glow_orb', n1X, n1Y, (20 + recoil * 8) * sc * pulse, 20 * sc * pulse, 0, 1.0, 0.72, 0.18, 0.74);
-      this.pushPropGlow('vfx_glow_orb', n2X, n2Y, 16 * sc * pulse, 16 * sc * pulse, 0, 1.0, 0.84, 0.28, 0.66);
-      this.pushPropGlow('vfx_sparkle_4pt', n1X, n1Y, 12 * sc, 12 * sc, t * 4.5, 1.0, 0.92, 0.42, 0.86 * pulse);
+      // F1 Kungfu Marmot: swinging dual nunchuck chi tips (-16, +4) & (+19, -4)!
+      const n1X = toWorldX(-16, 4);
+      const n1Y = toWorldY(-16, 4);
+      const n2X = toWorldX(19, -4);
+      const n2Y = toWorldY(19, -4);
+      this.pushPropGlow('vfx_glow_orb', n1X, n1Y, (18 + recoil * 8) * sc * pulse, 18 * sc * pulse, 0, 1.0, 0.72, 0.18, 0.72);
+      this.pushPropGlow('vfx_glow_orb', n2X, n2Y, (22 + recoil * 8) * sc * pulse, 22 * sc * pulse, 0, 1.0, 0.84, 0.28, 0.78);
+      this.pushPropGlow('vfx_sparkle_4pt', n2X, n2Y, 13 * sc, 13 * sc, t * 4.5, 1.0, 0.92, 0.42, 0.9 * pulse);
     } else if (hid === 'dj') {
-      // Unified pixel DJ: neon cyber visor (-1, -22) + cyan soundwave blaster muzzle (-16, -7)!
-      const visX = toWorldX(-1, -22);
-      const visY = toWorldY(-1, -22);
-      this.pushPropGlow('vfx_halo_glow', visX, visY, 24 * sc, 9 * sc, rot, 0.18, 0.94, 1.0, 0.86 * pulse);
-      const tbX = toWorldX(-16, -7);
-      const tbY = toWorldY(-16, -7);
+      // F1 DJ Marmot: neon headphone headband (0, -23) + left earcup (-12, -19) + right soundwave blaster (+14, -1)
+      const visX = toWorldX(0, -23);
+      const visY = toWorldY(0, -23);
+      this.pushPropGlow('vfx_halo_glow', visX, visY, 22 * sc, 8 * sc, rot, 0.18, 0.94, 1.0, 0.84 * pulse);
       const beat = 0.82 + 0.28 * Math.abs(Math.sin(t * 10 + seedOff));
-      this.pushPropGlow('vfx_glow_orb', tbX, tbY, 26 * sc * beat, 22 * sc * beat, 0, 0.18, 0.94, 1.0, 0.78);
+      this.pushPropGlow('vfx_glow_orb', toWorldX(-12, -19), toWorldY(-12, -19), 14 * sc * beat, 14 * sc * beat, 0, 0.92, 0.32, 0.98, 0.74);
+      const tbX = toWorldX(14, -1);
+      const tbY = toWorldY(14, -1);
+      this.pushPropGlow('vfx_glow_orb', tbX, tbY, (24 + recoil * 8) * sc * beat, 20 * sc * beat, 0, 0.18, 0.94, 1.0, 0.8);
       this.pushPropGlow('vfx_sparkle_4pt', tbX, tbY, 13 * sc * beat, 13 * sc * beat, t * 5, 0.96, 0.35, 0.88, 0.92);
     } else if (hid === 'thor') {
-      // Unified pixel Thunder Viking: crackling warhammer (-19, -14) + winged helmet crest (1, -29)!
-      const hamX = toWorldX(-19, -14);
-      const hamY = toWorldY(-19, -14);
-      this.pushPropGlow('vfx_glow_orb', hamX, hamY, 32 * sc * pulse, 32 * sc * pulse, 0, 0.26, 0.86, 1.0, 0.8);
+      // F1 Thor Marmot: crackling Mjolnir warhammer on RIGHT (+21, -4) + Viking helmet crest (0, -30)
+      const hamX = toWorldX(21, -4);
+      const hamY = toWorldY(21, -4);
+      this.pushPropGlow('vfx_glow_orb', hamX, hamY, (32 + recoil * 8) * sc * pulse, (32 + recoil * 8) * sc * pulse, 0, 0.26, 0.86, 1.0, 0.82);
       const snapRot = Math.floor((t + seedOff) * 16) * 1.57;
       this.pushPropGlow('vfx_lightning_mini', hamX, hamY, 22 * sc, 22 * sc, snapRot, 0.65, 0.96, 1.0, 0.94);
-      this.pushPropGlow('vfx_sparkle_4pt', toWorldX(1, -29), toWorldY(1, -29), 13 * sc, 11 * sc, rot, 0.85, 0.96, 1.0, 0.88 * pulse);
+      this.pushPropGlow('vfx_sparkle_4pt', toWorldX(0, -30), toWorldY(0, -30), 13 * sc, 11 * sc, rot, 0.85, 0.96, 1.0, 0.88 * pulse);
     } else if (hid === 'dino') {
-      // Unified pixel Dino: compact left-side flame blaster nozzle (-15, -7) + dino hood crest (1, -29)!
+      // F1 Dino Marmot: right-pointing flamethrower barrel (+19, -1) + dino skull crest (-1, -27)
       const flick = 0.84 + 0.24 * Math.sin(t * 20 + seedOff * 4);
-      const muzX = toWorldX(-15, -7);
-      const muzY = toWorldY(-15, -7);
-      this.pushPropGlow('vfx_glow_orb', muzX, muzY, (24 + recoil * 8) * sc * flick, 22 * sc * flick, 0, 1.0, 0.44, 0.12, 0.78);
-      this.pushPropGlow('vfx_flame_wisp', muzX - 2 * sc, muzY - 2 * sc, 13 * sc, 16 * sc * flick, rot - 0.18, 1.0, 0.72, 0.22, 0.92);
-      this.pushPropGlow('vfx_glow_orb', toWorldX(1, -29), toWorldY(1, -29), 16 * sc, 12 * sc, 0, 1.0, 0.42, 0.14, 0.52 * pulse);
+      const muzX = toWorldX(19, -1);
+      const muzY = toWorldY(19, -1);
+      this.pushPropGlow('vfx_glow_orb', muzX, muzY, (24 + recoil * 10) * sc * flick, 20 * sc * flick, 0, 1.0, 0.44, 0.12, 0.8);
+      this.pushPropGlow('vfx_flame_wisp', muzX + 3 * sc, muzY - 2 * sc, 13 * sc, 16 * sc * flick, rot + 0.42, 1.0, 0.72, 0.22, 0.94);
+      this.pushPropGlow('vfx_glow_orb', toWorldX(-1, -27), toWorldY(-1, -27), 15 * sc, 11 * sc, 0, 1.0, 0.42, 0.14, 0.52 * pulse);
     } else if (hid === 'neko_astro') {
-      // Unified pixel Neko Astro: glowing star wand tip (-16, -16) + golden collar bell (0, -9)!
-      const wX = toWorldX(-16, -16);
-      const wY = toWorldY(-16, -16);
-      this.pushPropGlow('vfx_glow_orb', wX, wY, 28 * sc * pulse, 28 * sc * pulse, 0, 0.98, 0.48, 0.86, 0.78);
+      // F1 Neko Astro Marmot: right-pointing pink-gold star blaster (+15, -1) + twin cat-ear helmet glints (-9,-27)/(+8,-27)
+      const wX = toWorldX(15, -1);
+      const wY = toWorldY(15, -1);
+      this.pushPropGlow('vfx_glow_orb', wX, wY, (24 + recoil * 8) * sc * pulse, (24 + recoil * 8) * sc * pulse, 0, 0.98, 0.48, 0.86, 0.78);
       this.pushPropGlow('vfx_sparkle_4pt', wX, wY, 14 * sc, 14 * sc, t * 4, 1.0, 0.95, 0.55, 0.95);
-      this.pushPropGlow('vfx_glow_orb', toWorldX(0, -9), toWorldY(0, -9), 15 * sc, 15 * sc, 0, 1.0, 0.88, 0.28, 0.74 * pulse);
+      this.pushPropGlow('vfx_sparkle_4pt', toWorldX(-9, -27), toWorldY(-9, -27), 10 * sc, 10 * sc, t * 3, 1.0, 0.65, 0.9, 0.84 * pulse);
+      this.pushPropGlow('vfx_sparkle_4pt', toWorldX(8, -27), toWorldY(8, -27), 10 * sc, 10 * sc, -t * 3, 1.0, 0.65, 0.9, 0.84 * pulse);
     } else if (hid === 'reaper') {
-      // Unified pixel Reaper: crescent scythe blade (-19, -18) + hooded shadow aura (2, -24)!
-      const scX2 = toWorldX(-19, -18);
-      const scY2 = toWorldY(-19, -18);
-      this.pushPropGlow('vfx_glow_orb', scX2, scY2, 32 * sc * pulse, 32 * sc * pulse, 0, 0.72, 0.25, 1.0, 0.8);
-      this.pushPropGlow('vfx_sparkle_4pt', scX2, scY2, 15 * sc, 15 * sc, t * 5, 0.88, 0.65, 1.0, 0.94);
-      this.pushPropGlow('vfx_glow_orb', toWorldX(2, -24), toWorldY(2, -24), 16 * sc * pulse, 14 * sc * pulse, 0, 0.58, 0.22, 0.92, 0.46);
+      // F1 Reaper Marmot: right-side cyan-violet crescent scythe blade (+19, -9) + hooded shadow aura (0, -23)
+      const scX2 = toWorldX(19, -9);
+      const scY2 = toWorldY(19, -9);
+      this.pushPropGlow('vfx_glow_orb', scX2, scY2, (32 + recoil * 8) * sc * pulse, (32 + recoil * 8) * sc * pulse, 0, 0.52, 0.86, 1.0, 0.78);
+      this.pushPropGlow('vfx_sparkle_4pt', scX2, scY2, 15 * sc, 15 * sc, t * 5, 0.82, 0.75, 1.0, 0.94);
+      this.pushPropGlow('vfx_glow_orb', toWorldX(0, -23), toWorldY(0, -23), 15 * sc * pulse, 13 * sc * pulse, 0, 0.58, 0.22, 0.92, 0.44);
     } else if (hid === 'abyss_dragon') {
-      // Unified pixel Abyss Dragon: emerald orb staff (-18, -21) + crimson-gold dragon crown (1, -30)!
-      const orbX = toWorldX(-18, -21);
-      const orbY = toWorldY(-18, -21);
-      this.pushPropGlow('vfx_glow_orb', orbX, orbY, 36 * sc * pulse, 36 * sc * pulse, 0, 0.22, 0.96, 0.62, 0.84);
-      this.pushPropGlow('vfx_halo_glow', orbX, orbY, 22 * sc, 22 * sc, t * 3, 1.0, 0.42, 0.2, 0.86);
-      this.pushPropGlow('vfx_sparkle_4pt', toWorldX(1, -30), toWorldY(1, -30), 15 * sc, 13 * sc, rot, 1.0, 0.84, 0.28, 0.94 * pulse);
+      // F1 Abyss Dragon Marmot: blazing right-hand dragon trident (+22, -17) + twin dragon horns (-7,-29)/(+6,-29)
+      const orbX = toWorldX(22, -17);
+      const orbY = toWorldY(22, -17);
+      this.pushPropGlow('vfx_glow_orb', orbX, orbY, (34 + recoil * 8) * sc * pulse, (34 + recoil * 8) * sc * pulse, 0, 1.0, 0.36, 0.16, 0.84);
+      this.pushPropGlow('vfx_flame_wisp', orbX, orbY - 3 * sc, 14 * sc, 18 * sc * pulse, rot + 0.22, 1.0, 0.72, 0.22, 0.92);
+      this.pushPropGlow('vfx_sparkle_4pt', toWorldX(-7, -29), toWorldY(-7, -29), 11 * sc, 11 * sc, rot, 1.0, 0.84, 0.28, 0.88 * pulse);
+      this.pushPropGlow('vfx_sparkle_4pt', toWorldX(6, -29), toWorldY(6, -29), 11 * sc, 11 * sc, -rot, 0.22, 0.96, 0.62, 0.88 * pulse);
     } else if (hid === 'cosmos_god') {
-      // Unified pixel Cosmos God: star scepter (-17, -18) + hovering golden halo (2, -31) + orbiting star!
-      const sepX = toWorldX(-17, -18);
-      const sepY = toWorldY(-17, -18);
-      this.pushPropGlow('vfx_glow_orb', sepX, sepY, 36 * sc * pulse, 36 * sc * pulse, 0, 0.52, 0.72, 1.0, 0.86);
-      this.pushPropGlow('vfx_sparkle_4pt', sepX, sepY, 16 * sc, 16 * sc, t * 5, 1.0, 0.95, 0.62, 0.96);
-      const hX = toWorldX(2, -31);
-      const hY = toWorldY(2, -31);
-      this.pushPropGlow('vfx_halo_glow', hX, hY, 30 * sc, 12 * sc, rot, 0.96, 0.86, 1.0, 0.92 * pulse);
+      // F1 Cosmos God Marmot: BOTH levitating cosmic orbs (-21,-13) & (+21,-13) + radiant 12-star halo (0,-33) + orbiting star!
+      const orbLX = toWorldX(-21, -13);
+      const orbLY = toWorldY(-21, -13);
+      const orbRX = toWorldX(21, -13);
+      const orbRY = toWorldY(21, -13);
+      this.pushPropGlow('vfx_glow_orb', orbLX, orbLY, 26 * sc * pulse, 26 * sc * pulse, 0, 0.38, 0.82, 1.0, 0.84);
+      this.pushPropGlow('vfx_sparkle_4pt', orbLX, orbLY, 14 * sc, 14 * sc, t * 5, 1.0, 0.95, 0.62, 0.95);
+      this.pushPropGlow('vfx_glow_orb', orbRX, orbRY, 26 * sc * pulse, 26 * sc * pulse, 0, 0.88, 0.45, 1.0, 0.84);
+      this.pushPropGlow('vfx_sparkle_4pt', orbRX, orbRY, 14 * sc, 14 * sc, -t * 5, 1.0, 0.95, 0.62, 0.95);
+      const hX = toWorldX(0, -33);
+      const hY = toWorldY(0, -33);
+      this.pushPropGlow('vfx_halo_glow', hX, hY, 32 * sc, 13 * sc, rot, 1.0, 0.9, 0.55, 0.9 * pulse);
       const stAng = t * 4.2 + seedOff;
       this.pushPropGlow('vfx_sparkle_4pt', cx + Math.cos(stAng) * 26 * sc, cy - 12 * sc + Math.sin(stAng) * 11 * sc, 13 * sc, 13 * sc, stAng, 0.48, 0.94, 1.0, 0.92);
     }
 
-    // Universal Equipped Armory Elemental Visuals on Leading Special Frogs (basic already returned above)
+    // Universal Equipped Armory Elemental Visuals on Leading Special Marmots (basic already returned above)
     const amLv = this.save.armory.equipped.ammo?.level ?? 0;
     if (amLv > 0 && (seedOff === 0 || seedOff < 1.8)) {
       const iceAng = -t * 3.1 + seedOff;
@@ -5168,11 +5117,19 @@ export class GameApp {
       const uy = ue.y + oy;
 
       if (ue.kind === 'sonic_wave') {
+        // Marmot Scream Acoustic Wave: expanding golden ring + 6 radial screaming soundwave arcs!
         const p = 1 - Math.max(0, ue.timer) / Math.max(0.01, ue.maxTimer);
-        const alpha = Math.sin(Math.min(1, p) * Math.PI) * 0.9;
+        const alpha = Math.sin(Math.min(1, p) * Math.PI) * 0.92;
         const d = ue.radius * 2;
+        const arcSp = this.resolveSprite('vfx_sonic_arc', 'vfx_shield_ring');
         b.setAdditive(true);
-        b.drawSprite('vfx_shield_ring', ux, uy, d, d * 0.86, 0.5, 0.5, t * 4, 1.0, 0.88, 0.2, alpha);
+        b.drawSprite('vfx_shield_ring', ux, uy, d, d * 0.86, 0.5, 0.5, t * 4, 1.0, 0.88, 0.2, alpha * 0.72);
+        for (let ai = 0; ai < 6; ai++) {
+          const ang = (ai / 6) * Math.PI * 2 + p * 0.7;
+          const ax = ux + Math.cos(ang) * ue.radius * 0.94;
+          const ay = uy + Math.sin(ang) * ue.radius * 0.82;
+          b.drawSprite(arcSp, ax, ay, 36 + p * 16, 18 + p * 8, 0.5, 0.5, ang + Math.PI * 0.5, 1.0, 0.92, 0.35, alpha);
+        }
         b.setAdditive(false);
       } else if (ue.kind === 'reflected_orb') {
         b.setAdditive(true);
@@ -5181,11 +5138,15 @@ export class GameApp {
         b.drawSprite('vfx_sparkle_4pt', ux, uy, 16, 16, 0.5, 0.5, t * 12, 1.0, 1.0, 0.82, 0.98);
         b.setAdditive(false);
       } else if (ue.kind === 'giant_fist') {
+        // Marmot Burrow-Dash Punch: blazing Marmot Paw shockwave trail + punch sprite!
         const fIdx = Math.floor(t * 14 + i) % 4;
         const fSp = this.resolveSprite(`ult_boxing_${fIdx}`, 'ult_boxing');
+        const pawSp = this.resolveSprite('vfx_marmot_paw', 'vfx_fire_ring');
         b.setAdditive(true);
         b.drawLine(ux, uy + 58, ux, uy - 12, 14, 1.0, 0.42, 0.14, 0.72);
-        b.drawSprite('vfx_fire_ring', ux, uy - 14, 86, 46, 0.5, 0.5, t * 10, 1.0, 0.62, 0.16, 0.88);
+        b.drawSprite(pawSp, ux, uy - 20, 44, 44, 0.5, 0.5, Math.sin(t * 18 + i) * 0.16, 1.0, 0.78, 0.24, 0.92);
+        b.drawSprite(pawSp, ux, uy + 24, 34, 34, 0.5, 0.5, 0, 1.0, 0.52, 0.14, 0.58);
+        b.drawSprite('vfx_fire_ring', ux, uy - 14, 86, 46, 0.5, 0.5, t * 10, 1.0, 0.62, 0.16, 0.82);
         b.setAdditive(false);
         b.drawSprite(fSp, ux, uy, 64, 64, 0.5, 0.5, Math.sin(t * 28 + i) * 0.12);
       } else if (ue.kind === 'sniper_lock') {
@@ -5226,24 +5187,30 @@ export class GameApp {
           b.setAdditive(false);
         }
       } else if (ue.kind === 'egg_meteor') {
+        // Rainbow Golden Carrot Meteor: golden carrot shower burst on impact!
         const tx = ue.targetX;
         const ty = ue.targetY + oy;
         if (ue.phase === 0) {
           const p = 1 - Math.max(0, ue.timer) / Math.max(0.01, ue.maxTimer);
           const fIdx = Math.floor(t * 10 + i) % 4;
           const eggSp = this.resolveSprite(`ult_rare_beam_${fIdx}`, 'ult_rare_beam');
-          // Crisp ground lock reticle
           b.setAdditive(true);
-          b.drawSprite('vfx_fire_ring', tx, ty, 64 * (1.2 - p * 0.4), 34 * (1.2 - p * 0.4), 0.5, 0.5, t * 9, 1.0, 0.38, 0.68, 0.85);
+          b.drawSprite('vfx_fire_ring', tx, ty, 64 * (1.2 - p * 0.4), 34 * (1.2 - p * 0.4), 0.5, 0.5, t * 9, 1.0, 0.58, 0.22, 0.85);
           b.drawLine(ux + 28, uy - 64, ux, uy, 12, 1.0, 0.78, 0.25, 0.8);
           b.setAdditive(false);
-          // Real falling Milk-Egg sprite streaking into target!
           b.drawSprite(eggSp, ux, uy, 56, 56, 0.5, 0.5, p * 4.2);
         } else {
           const fa = Math.max(0, ue.timer / 0.22);
+          const prog = 1 - fa;
+          const carSp = this.resolveSprite('vfx_carrot_spark', 'vfx_sparkle_4pt');
           b.setAdditive(true);
           b.drawSprite('vfx_fire_ring', tx, ty, 130 * (1.25 - fa * 0.4), 100 * (1.25 - fa * 0.4), 0.5, 0.5, t * 10, 1.0, 0.62, 0.22, fa);
           b.setAdditive(false);
+          for (let ci = 0; ci < 5; ci++) {
+            const ang = (ci / 5) * Math.PI * 2 + i * 0.8;
+            const dist = 16 + prog * 48;
+            b.drawSprite(carSp, tx + Math.cos(ang) * dist, ty + Math.sin(ang) * dist * 0.72, 18, 22, 0.5, 0.5, ang + prog * 4, 1, 1, 1, Math.min(1, fa * 1.4));
+          }
         }
       } else if (ue.kind === 'taunt_totem') {
         const fIdx = Math.floor(t * 9 + i) % 4;
@@ -5251,6 +5218,8 @@ export class GameApp {
         const urgent = ue.timer < 0.75;
         const hop = Math.abs(Math.sin(t * (urgent ? 18 : 10) + i * 1.3)) * (urgent ? 10 : 6);
         b.drawSprite('shadow_oval', ux, uy + 20, 44, 12, 0.5, 0.5, 0, 1, 1, 1, 0.65);
+        b.drawSprite('vfx_puff_1', ux - 18, uy + 14, 22, 22, 0.5, 0.5, t * 4, 1, 1, 1, 0.52);
+        b.drawSprite('vfx_puff_1', ux + 18, uy + 14, 22, 22, 0.5, 0.5, -t * 4, 1, 1, 1, 0.52);
         b.setAdditive(true);
         b.drawSprite('vfx_fire_ring', ux, uy + 14, 78 + Math.sin(t * 10) * 8, 38, 0.5, 0.5, t * 3, 1.0, urgent ? 0.28 : 0.78, 0.14, 0.72);
         b.setAdditive(false);
@@ -5263,6 +5232,8 @@ export class GameApp {
         const rSp = this.resolveSprite(`ult_naishu_${fIdx}`, 'ult_naishu');
         const hop = Math.abs(Math.sin(t * 20 + i)) * 7;
         const flipRot = Math.max(-0.28, Math.min(0.28, ue.vx * 0.0008));
+        // Prairie sprint dust puff behind charging baby marmots!
+        b.drawSprite('vfx_puff_1', ux - ue.vx * 0.03, uy + 10 - ue.vy * 0.03, 20, 20, 0.5, 0.5, t * 8 + i, 1, 1, 1, 0.56);
         b.drawSprite('shadow_oval', ux, uy + 16, 28, 8, 0.5, 0.5, 0, 1, 1, 1, 0.55);
         b.drawSprite(rSp, ux, uy - hop, 44, 44, 0.5, 0.5, flipRot);
       } else if (ue.kind === 'balloon_chariot') {
@@ -5510,55 +5481,83 @@ export class GameApp {
       return;
     }
 
+    // Pixel-calibrated F1 Dark Corrupted Marmot Boss VFX across ALL 12 Dark Bosses (verified against dark_boss_vfx_grid.png!)
     const sc = span / 126;
     if (bossId === 'dark_angel') {
       b.drawSprite('vfx_shield_ring', bx, by + 6, 148 * sc * pulseA, 148 * sc * pulseA, 0.5, 0.5, this.animTime * 1.8, 1.0, 0.22, 0.42, 0.84);
-      this.pushPropGlow('vfx_glow_orb', bx - 2, by - 52 * sc, 64 * sc * pulseA, 36 * sc * pulseA, 0, 1.0, 0.2, 0.38, 0.85);
-      this.pushPropGlow('vfx_sparkle_4pt', bx - 46 * sc, by - 8 + Math.sin(this.animTime * 5) * 8, 23 * sc, 23 * sc, this.animTime * 3, 1.0, 0.35, 0.52, 0.92);
-      this.pushPropGlow('vfx_sparkle_4pt', bx + 46 * sc, by - 8 - Math.sin(this.animTime * 5) * 8, 23 * sc, 23 * sc, -this.animTime * 3, 1.0, 0.82, 0.3, 0.92);
+      this.pushPropGlow('vfx_halo_glow', bx, by - 49 * sc, 54 * sc * pulseA, 22 * sc * pulseA, 0, 1.0, 0.24, 0.42, 0.92);
+      this.pushPropGlow('vfx_glow_orb', bx + 34 * sc, by - 6 * sc, 42 * sc * pulseA, 42 * sc * pulseA, 0, 1.0, 0.32, 0.48, 0.82);
+      this.pushPropGlow('vfx_sparkle_4pt', bx - 46 * sc, by - 14 * sc + Math.sin(this.animTime * 5) * 8, 22 * sc, 22 * sc, this.animTime * 3, 1.0, 0.35, 0.52, 0.92);
+      this.pushPropGlow('vfx_sparkle_4pt', bx + 46 * sc, by - 14 * sc - Math.sin(this.animTime * 5) * 8, 22 * sc, 22 * sc, -this.animTime * 3, 1.0, 0.82, 0.3, 0.92);
     } else if (bossId === 'dark_devil') {
+      // Right-hand blazing pitchfork (+40*sc, -16*sc) + twin devil horns (-12/-44, +12/-44)
       b.drawSprite('vfx_fire_ring', bx, by + 8, 154 * sc * pulseA, 154 * sc * pulseA, 0.5, 0.5, -this.animTime * 3.0, 1.0, 0.48, 0.12, 0.88);
-      this.pushPropGlow('vfx_glow_orb', bx - 38 * sc, by - 26 * sc, 68 * sc * pulseA, 68 * sc * pulseA, 0, 1.0, 0.45, 0.1, 0.85);
-      this.pushPropGlow('vfx_flame_wisp', bx - 38 * sc, by - 34 * sc, 28 * sc, 38 * sc * pulseA, 0, 1.0, 0.88, 0.3, 0.96);
-      this.pushPropGlow('vfx_flame_wisp', bx - 24 * sc, by - 54 * sc, 16 * sc, 22 * sc, -0.25, 1.0, 0.55, 0.15, 0.85);
-      this.pushPropGlow('vfx_flame_wisp', bx + 22 * sc, by - 54 * sc, 16 * sc, 22 * sc, 0.25, 1.0, 0.55, 0.15, 0.85);
+      this.pushPropGlow('vfx_glow_orb', bx + 40 * sc, by - 16 * sc, 64 * sc * pulseA, 64 * sc * pulseA, 0, 1.0, 0.45, 0.1, 0.85);
+      this.pushPropGlow('vfx_flame_wisp', bx + 40 * sc, by - 24 * sc, 28 * sc, 38 * sc * pulseA, 0.12, 1.0, 0.88, 0.3, 0.96);
+      this.pushPropGlow('vfx_flame_wisp', bx - 12 * sc, by - 46 * sc, 15 * sc, 22 * sc, -0.22, 1.0, 0.55, 0.15, 0.86);
+      this.pushPropGlow('vfx_flame_wisp', bx + 12 * sc, by - 46 * sc, 15 * sc, 22 * sc, 0.22, 1.0, 0.55, 0.15, 0.86);
     } else if (bossId === 'dark_wukong') {
-      b.drawSprite('vfx_fire_ring', bx, by + 6, 152 * sc * pulseA, 152 * sc * pulseA, 0.5, 0.5, this.animTime * 2.8, 1.0, 0.72, 0.16, 0.86);
-      this.pushPropGlow('vfx_halo_glow', bx, by - 46 * sc, 56 * sc * pulseA, 22 * sc * pulseA, 0, 1.0, 0.3, 0.18, 0.92);
-      this.pushPropGlow('vfx_glow_orb', bx - 44 * sc, by - 24 * sc, 52 * sc * pulseA, 52 * sc * pulseA, 0, 1.0, 0.68, 0.12, 0.88);
-      this.pushPropGlow('vfx_glow_orb', bx + 42 * sc, by + 16 * sc, 48 * sc * pulseA, 48 * sc * pulseA, 0, 1.0, 0.4, 0.12, 0.84);
+      // Centered headband (0, -40*sc) + true diagonal staff tips (+44*sc, -12*sc) & (-36*sc, +18*sc)
+      b.drawSprite('vfx_fire_ring', bx, by + 6, 152 * sc * pulseA, 152 * sc * pulseA, 0.5, 0.5, this.animTime * 2.8, 0.78, 0.32, 1.0, 0.86);
+      this.pushPropGlow('vfx_halo_glow', bx, by - 40 * sc, 54 * sc * pulseA, 20 * sc * pulseA, 0, 1.0, 0.42, 0.88, 0.92);
+      this.pushPropGlow('vfx_glow_orb', bx + 44 * sc, by - 12 * sc, 50 * sc * pulseA, 50 * sc * pulseA, 0, 0.76, 0.38, 1.0, 0.88);
+      this.pushPropGlow('vfx_glow_orb', bx - 36 * sc, by + 18 * sc, 44 * sc * pulseA, 44 * sc * pulseA, 0, 1.0, 0.68, 0.2, 0.84);
     } else if (bossId === 'dark_chef') {
-      b.drawSprite('vfx_fire_ring', bx, by + 8, 150 * sc * pulseA, 150 * sc * pulseA, 0.5, 0.5, -this.animTime * 2.4, 1.0, 0.32, 0.1, 0.88);
-      this.pushPropGlow('vfx_flame_wisp', bx - 36 * sc, by - 14 * sc, 30 * sc, 40 * sc * pulseA, -0.15, 1.0, 0.62, 0.18, 0.94);
-      this.pushPropGlow('vfx_glow_orb', bx, by - 18 * sc, 72 * sc * pulseA, 72 * sc * pulseA, 0, 1.0, 0.25, 0.12, 0.68);
+      // Left toxic wok flames (-42*sc, -24*sc) + right glowing spatula (+42*sc, -30*sc)
+      b.drawSprite('vfx_fire_ring', bx, by + 8, 150 * sc * pulseA, 150 * sc * pulseA, 0.5, 0.5, -this.animTime * 2.4, 0.42, 0.96, 0.24, 0.86);
+      this.pushPropGlow('vfx_flame_wisp', bx - 42 * sc, by - 24 * sc, 28 * sc, 38 * sc * pulseA, -0.15, 0.58, 1.0, 0.28, 0.94);
+      this.pushPropGlow('vfx_glow_orb', bx - 42 * sc, by - 18 * sc, 52 * sc * pulseA, 44 * sc * pulseA, 0, 0.32, 0.92, 0.18, 0.72);
+      this.pushPropGlow('vfx_sparkle_4pt', bx + 42 * sc, by - 30 * sc, 24 * sc, 24 * sc, this.animTime * 5, 0.72, 1.0, 0.48, 0.94);
     } else if (bossId === 'dark_agent') {
+      // Right-facing cyan SMG muzzle (+34*sc, -2*sc) + crimson shades glint (+4*sc, -26*sc)
       b.drawSprite('vfx_ice_ring', bx, by + 6, 146 * sc, 146 * sc, 0.5, 0.5, this.animTime * 2.6, 0.15, 0.92, 1.0, 0.82);
-      this.pushPropGlow('vfx_glow_orb', bx - 38 * sc, by + 4 * sc, 48 * sc * pulseA, 48 * sc * pulseA, 0, 0.15, 0.9, 1.0, 0.82);
-      this.pushPropGlow('vfx_sparkle_4pt', bx + 8 * sc, by - 28 * sc, 22 * sc, 16 * sc, 0, 1.0, 0.1, 0.38, 0.95);
-      this.pushPropGlow('vfx_lightning_mini', bx + 34 * sc, by - 18 * sc, 24 * sc, 24 * sc, Math.floor(this.animTime * 16) * 1.57, 0.2, 0.95, 1.0, 0.88);
+      this.pushPropGlow('vfx_glow_orb', bx + 34 * sc, by - 2 * sc, 48 * sc * pulseA, 48 * sc * pulseA, 0, 0.15, 0.9, 1.0, 0.86);
+      this.pushPropGlow('vfx_lightning_mini', bx + 36 * sc, by - 2 * sc, 26 * sc, 26 * sc, Math.floor(this.animTime * 16) * 1.57, 0.2, 0.95, 1.0, 0.9);
+      this.pushPropGlow('vfx_sparkle_4pt', bx + 4 * sc, by - 26 * sc, 22 * sc, 16 * sc, 0, 1.0, 0.14, 0.36, 0.95);
     } else if (bossId === 'dark_pirate') {
-      b.drawSprite('vfx_shield_ring', bx, by + 6, 152 * sc * pulseA, 152 * sc * pulseA, 0.5, 0.5, -this.animTime * 2.1, 0.25, 0.82, 1.0, 0.84);
-      this.pushPropGlow('vfx_glow_orb', bx - 42 * sc, by - 6 * sc, 56 * sc * pulseA, 56 * sc * pulseA, 0, 1.0, 0.52, 0.14, 0.86);
-      this.pushPropGlow('vfx_sparkle_4pt', bx + 14 * sc, by - 26 * sc, 22 * sc, 18 * sc, this.animTime * 6, 1.0, 0.18, 0.32, 0.95);
+      // Right-facing blunderbuss cannon (+42*sc, -2*sc) + eyepatch crimson glint (+14*sc, -26*sc)
+      b.drawSprite('vfx_shield_ring', bx, by + 6, 152 * sc * pulseA, 152 * sc * pulseA, 0.5, 0.5, -this.animTime * 2.1, 0.25, 0.88, 0.92, 0.84);
+      this.pushPropGlow('vfx_glow_orb', bx + 42 * sc, by - 2 * sc, 54 * sc * pulseA, 54 * sc * pulseA, 0, 0.25, 0.92, 0.96, 0.86);
+      this.pushPropGlow('vfx_sparkle_4pt', bx + 14 * sc, by - 26 * sc, 22 * sc, 18 * sc, this.animTime * 6, 1.0, 0.2, 0.34, 0.95);
     } else if (bossId === 'dark_pharaoh') {
+      // Right-hand golden Ankh (+40*sc, -18*sc) + cobra crown (0, -42*sc)
       b.drawSprite('vfx_shield_ring', bx, by + 6, 154 * sc * pulseA, 154 * sc * pulseA, 0.5, 0.5, this.animTime * 2.3, 1.0, 0.78, 0.18, 0.88);
-      this.pushPropGlow('vfx_halo_glow', bx - 38 * sc, by - 22 * sc, 46 * sc * pulseA, 46 * sc * pulseA, this.animTime * 3, 0.22, 0.95, 0.95, 0.92);
-      this.pushPropGlow('vfx_glow_orb', bx, by - 46 * sc, 50 * sc * pulseA, 32 * sc * pulseA, 0, 1.0, 0.82, 0.2, 0.82);
+      this.pushPropGlow('vfx_halo_glow', bx + 40 * sc, by - 18 * sc, 46 * sc * pulseA, 46 * sc * pulseA, this.animTime * 3, 1.0, 0.86, 0.24, 0.92);
+      this.pushPropGlow('vfx_glow_orb', bx, by - 42 * sc, 48 * sc * pulseA, 30 * sc * pulseA, 0, 1.0, 0.82, 0.2, 0.82);
     } else if (bossId === 'dark_astro') {
-      b.drawSprite('vfx_ice_ring', bx, by + 6, 156 * sc * pulseA, 156 * sc * pulseA, 0.5, 0.5, -this.animTime * 2.9, 0.58, 0.38, 1.0, 0.88);
-      this.pushPropGlow('vfx_glow_orb', bx, by - 12 * sc, 82 * sc * pulseA, 82 * sc * pulseA, 0, 0.45, 0.22, 0.98, 0.72);
+      // Right-facing void blaster (+30*sc, -2*sc) + helmet rim (0, -34*sc) + orbiting satellite
+      b.drawSprite('vfx_ice_ring', bx, by + 6, 156 * sc * pulseA, 156 * sc * pulseA, 0.5, 0.5, -this.animTime * 2.9, 0.68, 0.38, 1.0, 0.88);
+      this.pushPropGlow('vfx_glow_orb', bx + 30 * sc, by - 2 * sc, 54 * sc * pulseA, 54 * sc * pulseA, 0, 0.62, 0.32, 1.0, 0.82);
+      this.pushPropGlow('vfx_halo_glow', bx, by - 34 * sc, 48 * sc * pulseA, 22 * sc * pulseA, 0, 0.45, 0.92, 1.0, 0.76);
       const orbA = this.animTime * 3.8;
       this.pushPropGlow('vfx_sparkle_4pt', bx + Math.cos(orbA) * 56 * sc, by + Math.sin(orbA) * 26 * sc, 22 * sc, 22 * sc, -orbA, 0.38, 0.96, 1.0, 0.95);
     } else if (bossId === 'dark_mecha') {
+      // Crimson chest core (0, +6*sc) + V-fin (0, -44*sc) + shoulder thrusters (-38/-12, +38/-12)
       b.drawSprite('vfx_fire_ring', bx, by + 6, 160 * sc * pulseA, 160 * sc * pulseA, 0.5, 0.5, this.animTime * 3.5, 1.0, 0.18, 0.38, 0.9);
-      this.pushPropGlow('vfx_glow_orb', bx, by + 2 * sc, 56 * sc * pulseA, 56 * sc * pulseA, 0, 0.18, 0.95, 1.0, 0.92);
-      this.pushPropGlow('vfx_flame_wisp', bx - 44 * sc, by - 18 * sc, 24 * sc, 34 * sc * pulseA, -0.3, 1.0, 0.22, 0.42, 0.94);
-      this.pushPropGlow('vfx_flame_wisp', bx + 44 * sc, by - 18 * sc, 24 * sc, 34 * sc * pulseA, 0.3, 1.0, 0.22, 0.42, 0.94);
+      this.pushPropGlow('vfx_glow_orb', bx, by + 6 * sc, 52 * sc * pulseA, 52 * sc * pulseA, 0, 1.0, 0.25, 0.35, 0.92);
+      this.pushPropGlow('vfx_sparkle_4pt', bx, by - 44 * sc, 28 * sc, 22 * sc, 0, 1.0, 0.84, 0.28, 0.94 * pulseA);
+      this.pushPropGlow('vfx_flame_wisp', bx - 38 * sc, by - 12 * sc, 24 * sc, 34 * sc * pulseA, -0.3, 1.0, 0.22, 0.42, 0.94);
+      this.pushPropGlow('vfx_flame_wisp', bx + 38 * sc, by - 12 * sc, 24 * sc, 34 * sc * pulseA, 0.3, 1.0, 0.22, 0.42, 0.94);
+    } else if (bossId === 'dark_abyss_dragon') {
+      // Dedicated Dark Abyss Dragon Marmot Boss: right-hand crimson trident (+44*sc, -26*sc) + twin horns (-14/-44, +12/-44)
+      b.drawSprite('vfx_fire_ring', bx, by + 6, 164 * sc * pulseA, 164 * sc * pulseA, 0.5, 0.5, -this.animTime * 3.2, 0.96, 0.18, 0.38, 0.9);
+      this.pushPropGlow('vfx_glow_orb', bx + 44 * sc, by - 26 * sc, 62 * sc * pulseA, 62 * sc * pulseA, 0, 1.0, 0.24, 0.32, 0.88);
+      this.pushPropGlow('vfx_flame_wisp', bx + 44 * sc, by - 34 * sc, 26 * sc, 38 * sc * pulseA, 0.22, 1.0, 0.48, 0.18, 0.96);
+      this.pushPropGlow('vfx_sparkle_4pt', bx - 14 * sc, by - 44 * sc, 20 * sc, 20 * sc, this.animTime * 4, 1.0, 0.32, 0.45, 0.92);
+      this.pushPropGlow('vfx_sparkle_4pt', bx + 12 * sc, by - 44 * sc, 20 * sc, 20 * sc, -this.animTime * 4, 0.82, 0.32, 1.0, 0.92);
+    } else if (bossId === 'dark_cosmos_god') {
+      // Dedicated Dark Cosmos God Marmot Boss: galactic halo (0, -46*sc) + BOTH levitating void orbs (-46,-14) & (+46,-14)!
+      b.drawSprite('vfx_shield_ring', bx, by + 6, 168 * sc * pulseA, 168 * sc * pulseA, 0.5, 0.5, this.animTime * 2.5, 0.72, 0.36, 1.0, 0.9);
+      this.pushPropGlow('vfx_halo_glow', bx, by - 46 * sc, 66 * sc * pulseA, 26 * sc * pulseA, 0, 0.88, 0.58, 1.0, 0.94);
+      this.pushPropGlow('vfx_glow_orb', bx - 46 * sc, by - 14 * sc, 54 * sc * pulseA, 54 * sc * pulseA, 0, 0.88, 0.32, 1.0, 0.88);
+      this.pushPropGlow('vfx_glow_orb', bx + 46 * sc, by - 14 * sc, 54 * sc * pulseA, 54 * sc * pulseA, 0, 0.38, 0.86, 1.0, 0.88);
+      const orbA = this.animTime * 3.6;
+      this.pushPropGlow('vfx_sparkle_4pt', bx + Math.cos(orbA) * 60 * sc, by + Math.sin(orbA) * 28 * sc, 24 * sc, 24 * sc, orbA, 1.0, 0.92, 0.58, 0.96);
     } else {
-      // dark_wizard
+      // dark_wizard: right-hand emerald-cyan staff crystal (+38*sc, -18*sc) + arcane lightning
       b.drawSprite('vfx_shield_ring', bx, by + 6, 152 * sc * pulseA, 152 * sc * pulseA, 0.5, 0.5, -this.animTime * 2.2, 0.2, 0.95, 0.65, 0.85);
-      this.pushPropGlow('vfx_glow_orb', bx - 36 * sc, by - 24 * sc, 66 * sc * pulseA, 66 * sc * pulseA, 0, 0.18, 0.95, 0.65, 0.82);
-      this.pushPropGlow('vfx_lightning_mini', bx - 36 * sc, by - 24 * sc, 32 * sc, 32 * sc, Math.floor(this.animTime * 15) * 1.57, 0.75, 0.45, 1.0, 0.95);
+      this.pushPropGlow('vfx_glow_orb', bx + 38 * sc, by - 18 * sc, 62 * sc * pulseA, 62 * sc * pulseA, 0, 0.18, 0.95, 0.85, 0.84);
+      this.pushPropGlow('vfx_lightning_mini', bx + 38 * sc, by - 18 * sc, 32 * sc, 32 * sc, Math.floor(this.animTime * 15) * 1.57, 0.75, 0.45, 1.0, 0.95);
       const orbA = this.animTime * 3.2;
       this.pushPropGlow('vfx_sparkle_4pt', bx + Math.cos(orbA) * 52 * sc, by + Math.sin(orbA) * 24 * sc, 20 * sc, 20 * sc, orbA, 0.35, 1.0, 0.72, 0.9);
     }
