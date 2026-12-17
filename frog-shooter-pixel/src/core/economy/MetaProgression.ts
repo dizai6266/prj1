@@ -483,6 +483,73 @@ export function getHeroTierDef(level: number): HeroAscensionTierDef {
   return HERO_ASCENSION_TIERS[getHeroAscensionTier(level)];
 }
 
+/**
+ * Returns the maximum hero level currently permitted by the player's cleared Ascension Stage gates:
+ * - Before S20 cleared -> Lv.10 (Tier 0)
+ * - S20 cleared, before S100 -> Lv.20 (Tier 1)
+ * - S100 cleared, before S200 -> Lv.30 (Tier 2)
+ * - S200+ cleared -> Lv.40 (Tier 3)
+ */
+export function getUnlockedHeroLevelCap(save: Readonly<SaveSnapshot>): number {
+  let cap = HERO_ASCENSION_TIERS[0].maxLv;
+  for (const tierDef of HERO_ASCENSION_TIERS) {
+    if (
+      tierDef.reqClearStage <= 0 ||
+      save.unlockedStage > tierDef.reqClearStage ||
+      Boolean(save.clearedStages?.[tierDef.reqClearStage])
+    ) {
+      cap = Math.max(cap, tierDef.maxLv);
+    }
+  }
+  return Math.min(MAX_HERO_LEVEL, cap);
+}
+
+/**
+ * Safely grants free/reward hero star-up levels (from Dark Boss purification, 100-flyer reward, or Milestones)
+ * while STRICTLY respecting the player's current Ascension Stage cap (`getUnlockedHeroLevelCap`).
+ * Any excess levels blocked by the Ascension cap are automatically converted into fair coin compensation!
+ */
+export function grantBoundedHeroStarUp(
+  save: SaveSnapshot,
+  heroId: HeroId,
+  delta: number
+): {
+  appliedLevels: number;
+  cappedLevels: number;
+  compensatedCoins: number;
+  newLevel: number;
+  cap: number;
+} {
+  const hs = save.heroes[heroId];
+  const cap = getUnlockedHeroLevelCap(save);
+  const reqDelta = Math.max(0, Math.floor(delta));
+  if (!hs?.unlocked || reqDelta <= 0) {
+    return { appliedLevels: 0, cappedLevels: 0, compensatedCoins: 0, newLevel: hs?.level ?? 1, cap };
+  }
+  const curLv = Math.max(1, hs.level || 1);
+  // Never downgrade a legacy save that was already above cap, and never exceed cap on new free star-ups
+  const effectiveCeiling = Math.max(curLv, cap);
+  const targetLv = Math.min(MAX_HERO_LEVEL, effectiveCeiling, curLv + reqDelta);
+  const appliedLevels = Math.max(0, targetLv - curLv);
+  const cappedLevels = Math.max(0, reqDelta - appliedLevels);
+  hs.level = targetLv;
+
+  let compensatedCoins = 0;
+  if (cappedLevels > 0) {
+    const refCost = getHeroCost(save, heroId);
+    const unitComp = Math.max(800, Math.round((refCost > 0 ? refCost : 1800) * 0.65));
+    compensatedCoins = unitComp * cappedLevels;
+    save.coins += compensatedCoins;
+  }
+  return {
+    appliedLevels,
+    cappedLevels,
+    compensatedCoins,
+    newLevel: hs.level,
+    cap
+  };
+}
+
 export const HERO_FACTION_MAP: Record<HeroId, HeroFaction> = {
   basic: 'basic',
   angel: 'arcane',
@@ -1953,8 +2020,10 @@ export function claimFlyer100GrandReward(save: SaveSnapshot): {
   for (const hid of ALL_HERO_IDS) {
     const cfg = ConfigRegistry.bundle.heroes[hid];
     if (cfg?.unlockMode === 'ad' && save.heroes[hid]?.unlocked) {
-      save.heroes[hid].level = Math.min(MAX_HERO_LEVEL, save.heroes[hid].level + 2);
-      upgradedHeroes.push(hid);
+      const res = grantBoundedHeroStarUp(save, hid, 2);
+      if (res.appliedLevels > 0) {
+        upgradedHeroes.push(hid);
+      }
     }
   }
   return { ok: true, coins, crates, upgradedHeroes };
@@ -2016,8 +2085,8 @@ export function claimNaiwaMilestone(
   save.armory.pendingCrates += def.crates;
   if (def.allStarUp) {
     for (const hid of ALL_HERO_IDS) {
-      if (save.heroes[hid]?.unlocked && save.heroes[hid].level < MAX_HERO_LEVEL) {
-        save.heroes[hid].level = Math.min(MAX_HERO_LEVEL, save.heroes[hid].level + 1);
+      if (save.heroes[hid]?.unlocked) {
+        grantBoundedHeroStarUp(save, hid, 1);
       }
     }
   }

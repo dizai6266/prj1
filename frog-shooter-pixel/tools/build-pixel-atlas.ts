@@ -1048,8 +1048,8 @@ function processDarkCorruptedHeroBoss(
 
   const cropW = Math.max(1, maxX - minX + 1);
   const cropH = Math.max(1, maxY - minY + 1);
-  const padX = 6;
-  const padY = 6;
+  const padX = 3;
+  const padY = 3;
   const scale = Math.min((targetMaxW - padX * 2 - 2) / cropW, (targetMaxH - padY * 2 - 2) / cropH);
   const outW = Math.max(16, Math.round(cropW * scale));
   const outH = Math.max(16, Math.round(cropH * scale));
@@ -1057,324 +1057,194 @@ function processDarkCorruptedHeroBoss(
   const padH = outH + padY * 2;
   const baseCore = createBlank(`${bossKey}_base`, padW, padH);
 
-  // Bespoke Per-Boss Corrupted Palette Shader (10 radically distinct dark overlord archetypes!)
+  // High-Readability Luminance-Preserving Dark Corrupted Marmot Shader (12 bespoke evil overlord palettes!)
+  // Preserves 100% of F1's 16-bit cel-shading, googly eyes, buck teeth, screaming mouth & costume detail — ZERO pitch-black mud or blocky blotches!
+  type RGB = [number, number, number];
+  interface DarkBossPalette {
+    fur: [RGB, RGB, RGB, RGB];      // shadow -> mid -> light -> cream belly (medium-dark readable value, never crushed black!)
+    accent: [RGB, RGB, RGB];        // corrupted costume / weapon / wings ramp (deep -> vibrant -> bright highlight)
+    eyeSclera: RGB;                 // bright glowing evil sclera so F1's googly eyes pop instantly!
+    mouth: [RGB, RGB];              // deep mouth -> tongue / blush highlight
+    goldShift: [RGB, RGB];          // metallic/gold trim dark -> bright
+  }
+
+  const DARK_BOSS_PALETTES: Record<string, DarkBossPalette> = {
+    boss_dark_angel: {
+      // 堕落血月天使：冷银紫灰暗毛 + 绯红血翼 + 亮金邪眼
+      fur: [[58, 52, 82], [96, 86, 128], [148, 136, 178], [203, 194, 224]],
+      accent: [[136, 19, 55], [225, 29, 72], [253, 164, 175]],
+      eyeSclera: [254, 240, 138],
+      mouth: [[127, 29, 29], [244, 63, 94]],
+      goldShift: [[180, 83, 9], [250, 204, 21]]
+    },
+    boss_dark_devil: {
+      // 熔岩炎魔：火山暗褐炭毛 + 炽烈橙红魔翼与三叉戟 + 明黄邪眼
+      fur: [[74, 42, 46], [122, 68, 66], [176, 106, 92], [234, 162, 126]],
+      accent: [[154, 52, 18], [249, 115, 22], [253, 224, 71]],
+      eyeSclera: [254, 249, 195],
+      mouth: [[127, 29, 29], [251, 146, 60]],
+      goldShift: [[217, 119, 6], [254, 240, 138]]
+    },
+    boss_dark_wukong: {
+      // 暗影六耳魔圣：深靛紫炭毛 + 幻紫猩红战甲翎羽 + 霓虹紫金眼
+      fur: [[59, 44, 88], [98, 76, 138], [148, 122, 188], [206, 186, 232]],
+      accent: [[126, 34, 206], [192, 132, 252], [245, 208, 254]],
+      eyeSclera: [254, 240, 138],
+      mouth: [[136, 19, 55], [244, 114, 182]],
+      goldShift: [[202, 138, 4], [253, 224, 71]]
+    },
+    boss_dark_chef: {
+      // 幽冥毒厨神：深梅紫毛皮 + 荧光毒绿烈焰与锅铲 + 亮酸绿邪眼
+      fur: [[68, 48, 92], [112, 82, 142], [162, 130, 190], [214, 192, 234]],
+      accent: [[21, 128, 61], [132, 204, 22], [217, 249, 157]],
+      eyeSclera: [217, 249, 157],
+      mouth: [[88, 28, 135], [163, 230, 53]],
+      goldShift: [[77, 124, 15], [190, 242, 100]]
+    },
+    boss_dark_agent: {
+      // 赛博叛徒特工：冷钢蓝灰毛皮 + 霓虹电光青西装/激光枪 + 猩红邪眼
+      fur: [[48, 66, 92], [86, 112, 146], [136, 166, 198], [196, 218, 238]],
+      accent: [[14, 116, 144], [34, 211, 238], [165, 243, 252]],
+      eyeSclera: [254, 205, 211],
+      mouth: [[136, 19, 55], [251, 113, 133]],
+      goldShift: [[2, 132, 199], [103, 232, 249]]
+    },
+    boss_dark_pirate: {
+      // 幽灵鬼船长：深海碧青幽灵毛 + 鬼火青绿骷髅帽/火铳 + 暗绯大衣
+      fur: [[32, 82, 92], [58, 128, 138], [104, 178, 184], [172, 228, 226]],
+      accent: [[136, 19, 55], [190, 24, 93], [94, 234, 212]],
+      eyeSclera: [204, 251, 241],
+      mouth: [[88, 28, 135], [45, 212, 191]],
+      goldShift: [[13, 148, 136], [153, 246, 228]]
+    },
+    boss_dark_wizard: {
+      // 暗黑亡灵大法师：苍蓝紫影毛皮 + 剧毒碧玉星帽/法袍 + 荧光绿邪眼
+      fur: [[52, 62, 102], [88, 102, 152], [138, 154, 202], [198, 208, 238]],
+      accent: [[107, 33, 168], [168, 85, 247], [94, 234, 212]],
+      eyeSclera: [167, 243, 208],
+      mouth: [[76, 29, 149], [52, 211, 153]],
+      goldShift: [[16, 185, 129], [167, 243, 208]]
+    },
+    boss_dark_pharaoh: {
+      // 诅咒暗金法老：古墓青铜灰毛 + 猩红暗金法老冠与十字杖 + 血红邪眼
+      fur: [[74, 62, 54], [118, 100, 86], [168, 146, 126], [220, 202, 180]],
+      accent: [[153, 27, 27], [220, 38, 38], [250, 204, 21]],
+      eyeSclera: [254, 202, 202],
+      mouth: [[127, 29, 29], [239, 68, 68]],
+      goldShift: [[180, 83, 9], [253, 224, 71]]
+    },
+    boss_dark_astro: {
+      // 虚空黑洞宇航鼠：星尘紫灰毛皮 + 深空紫电宇航服与霓虹粉青头盔 + 冰青邪眼
+      fur: [[62, 52, 98], [104, 88, 152], [156, 140, 204], [212, 200, 242]],
+      accent: [[107, 33, 168], [217, 70, 239], [103, 232, 249]],
+      eyeSclera: [165, 243, 252],
+      mouth: [[112, 26, 117], [232, 121, 249]],
+      goldShift: [[147, 51, 234], [240, 171, 252]]
+    },
+    boss_dark_mecha: {
+      // 暴走赤红高达：冷钛灰暗毛 + 猩红重装高达装甲 + 霓虹亮粉/电青反应炉
+      fur: [[58, 64, 82], [96, 106, 130], [148, 158, 182], [206, 214, 230]],
+      accent: [[153, 27, 27], [220, 38, 38], [253, 164, 175]],
+      eyeSclera: [254, 240, 138],
+      mouth: [[136, 19, 55], [255, 0, 85]],
+      goldShift: [[190, 18, 60], [251, 113, 133]]
+    },
+    boss_dark_abyss_dragon: {
+      // 深渊暗龙皇：深紫黑曜毛皮 + 炽红炎金龙甲与龙翼 + 熔金邪眼
+      fur: [[66, 44, 78], [110, 74, 126], [164, 118, 178], [218, 180, 228]],
+      accent: [[153, 27, 27], [239, 68, 68], [251, 146, 60]],
+      eyeSclera: [254, 240, 138],
+      mouth: [[127, 29, 29], [249, 115, 22]],
+      goldShift: [[217, 119, 6], [253, 224, 71]]
+    },
+    boss_dark_cosmos_god: {
+      // 终焉星海魔神：苍银星灰毛皮 + 炽紫鎏金星界披风与日轮光环 + 耀白邪眼
+      fur: [[58, 56, 94], [98, 96, 148], [150, 148, 198], [212, 210, 242]],
+      accent: [[107, 33, 168], [217, 70, 239], [253, 224, 71]],
+      eyeSclera: [255, 255, 255],
+      mouth: [[134, 25, 143], [244, 114, 182]],
+      goldShift: [[192, 132, 252], [254, 240, 138]]
+    }
+  };
+
+  const pal = DARK_BOSS_PALETTES[bossKey] ?? DARK_BOSS_PALETTES.boss_dark_mecha;
+
+  const ramp3Step = (t: number, c0: RGB, c1: RGB, c2: RGB): RGB => {
+    if (t < 0.34) return c0;
+    if (t < 0.72) return c1;
+    return c2;
+  };
+
+  const ramp4 = (t: number, c0: RGB, c1: RGB, c2: RGB, c3: RGB): RGB => {
+    const u = Math.max(0, Math.min(1, t));
+    if (u < 0.28) return c0;
+    if (u < 0.54) return c1;
+    if (u < 0.80) return c2;
+    return c3;
+  };
+
   const remapByArchetype = (
     r: number,
     g: number,
     b: number,
     nx: number,
-    ny: number,
-    px: number,
-    py: number
-  ): [number, number, number] => {
-    const isEyeMint = g > r + 8 && g > 125 && ny < 0.48;
-    // Strict mint-green Naiwa eye ring detector (avoids cyan glass / turquoise gems where b >= g)
-    const isStrictEyeMint = g > r + 12 && g > b + 12 && g > 120 && ny < 0.34;
-    const isUpperPupil = r < 52 && g < 52 && b < 62 && ny > 0.08 && ny < 0.36;
-    const isWhiteOrCream = r > 210 && g > 195 && b > 150;
-    const isYellowSkin = (r > 130 && g > 80 && b < 135 && r > b + 28) || (r > 165 && g > 115 && b < 140);
-    const lum = (r + g) / 510;
+    ny: number
+  ): RGB => {
+    const lum = (0.299 * r + 0.587 * g + 0.114 * b) / 255;
+    const maxC = Math.max(r, g, b);
+    const minC = Math.min(r, g, b);
+    const sat = maxC > 0 ? (maxC - minC) / maxC : 0;
 
-    if (bossKey === 'boss_dark_angel') {
-      // ARCHETYPE 1: Fallen Blood-Moon Seraph (Dark Slate-Obsidian Skin + Scarlet Blood Wings + Gold-Red Judgment Eyes!)
-      if (isEyeMint) return [250, 204, 21];
-      if (isUpperPupil && ny > 0.14) return [255, 0, 85];
-      if (isWhiteOrCream) {
-        const isCenterBelly = nx >= 0.26 && nx <= 0.68 && ny >= 0.44;
-        if (!isCenterBelly) {
-          return ny < 0.48 ? [244, 63, 94] : [159, 18, 57];
-        }
-        const cross = Math.abs(nx - 0.46) < 0.022 || Math.abs(ny - 0.61) < 0.018;
-        return cross ? [225, 29, 72] : [71, 85, 105];
-      }
-      if (isYellowSkin) {
-        if (ny < 0.13) return [244, 63, 94];
-        return lum > 0.82 ? [51, 65, 85] : lum > 0.66 ? [30, 41, 59] : [15, 23, 42];
-      }
+    // 1. Keep crisp dark pixel outlines intact (never muddy!)
+    if (lum < 0.17) {
       return [24, 20, 37];
     }
 
-    if (bossKey === 'boss_dark_devil') {
-      // ARCHETYPE 2: Magma Inferno Overlord (Charred Volcanic Basalt + Glowing Molten Lava Belly Fissures!)
-      if (isEyeMint) return [253, 224, 71];
-      if (isUpperPupil && ny > 0.14) return [255, 255, 255];
-      const lavaCrack = ny > 0.44 && ny < 0.74 && Math.abs(((px * 3 + py * 2) % 19) - 9) === 0;
-      if (lavaCrack) return (px + py) % 2 === 0 ? [253, 224, 71] : [249, 115, 22];
-      if (isWhiteOrCream) {
-        return (px + py * 2) % 7 === 0 ? [253, 224, 71] : [234, 88, 12];
-      }
-      if (isYellowSkin) {
-        return lum > 0.82 ? [74, 59, 44] : lum > 0.66 ? [54, 48, 51] : [24, 20, 37];
-      }
-      if (r > 165 && g < 95) return [251, 146, 60];
-      return [24, 20, 37];
+    // 2. Preserve F1's iconic wide googly eyes & gleaming white buck teeth in face region!
+    const inFaceBox = nx >= 0.22 && nx <= 0.78 && ny >= 0.12 && ny <= 0.54;
+    if (inFaceBox && minC > 208 && sat < 0.18) {
+      // Upper eyes -> bright glowing evil sclera; lower mouth -> crisp gleaming white buck teeth!
+      return ny < 0.34 ? pal.eyeSclera : [255, 255, 255];
     }
 
-    if (bossKey === 'boss_dark_agent') {
-      // ARCHETYPE 3: Rogue Half-Cyborg Terminator (Right Half Dark Chrome Cyborg Skull + Neon Cyan Cyber Suit!)
-      const isCyborgHalf = nx > 0.51;
-      if (ny > 0.19 && ny < 0.29 && nx > 0.28 && nx < 0.72 && r < 75) {
-        return isCyborgHalf ? [255, 0, 85] : [34, 211, 238];
-      }
-      if (isWhiteOrCream) {
-        return [56, 189, 248];
-      }
-      if (isYellowSkin) {
-        if (isCyborgHalf) {
-          if (Math.abs(nx - 0.52) < 0.025) return [34, 211, 238];
-          return lum > 0.75 ? [148, 163, 184] : [71, 85, 105];
-        }
-        return lum > 0.78 ? [30, 41, 59] : [15, 23, 42];
-      }
-      if (r > 160 && g < 90) return [34, 211, 238];
-      if (ny > 0.46 && ny < 0.80 && px % 11 === 0 && (py + px) % 4 !== 0) {
-        return [14, 165, 233];
-      }
-      return [15, 23, 42];
+    // 3. ONLY real rosy pink cheeks / pink tongue / deep crimson mouth interior (STRICTLY excludes golden-tan fur where g - b > 35!)
+    const isPinkBlushOrTongue = r > 175 && r > g + 35 && (g - b) < 30 && b > 75;
+    const isDarkMouthCavity = r > 58 && g < 62 && b < 68 && r > g + 18;
+    if (inFaceBox && (isPinkBlushOrTongue || isDarkMouthCavity)) {
+      return isPinkBlushOrTongue ? pal.mouth[1] : pal.mouth[0];
     }
 
-    if (bossKey === 'boss_dark_wizard') {
-      // ARCHETYPE 4: Abyssal Necro-Lich Archmage (Dark Jade-Obsidian Body + Gold-Runed Violet Cloak!)
-      if (isEyeMint) return [52, 211, 153];
-      if (isUpperPupil && ny > 0.14) return [250, 204, 21];
-      if (isWhiteOrCream) {
-        return (px + py) % 9 === 0 ? [52, 211, 153] : [6, 78, 59];
-      }
-      if (isYellowSkin) {
-        return lum > 0.82 ? [5, 150, 105] : lum > 0.66 ? [6, 95, 70] : [6, 78, 59];
-      }
-      if ((px * 5 + py * 7) % 19 === 0 && ny > 0.35) {
-        return [250, 204, 21];
-      }
-      return b > r ? [76, 29, 149] : [46, 16, 101];
+    // 4. Golden-tan marmot fur & warm cream belly -> smooth 4-stop corrupted overlord fur ramp (100% readable 3D volume, zero square face blotches!)
+    const isWarmFurOrCream =
+      r >= g &&
+      g >= b - 8 &&
+      (r - b) >= 16 &&
+      !(r > 205 && g > 175 && b < 75 && ny < 0.24) && // keep bright gold crowns/halos in goldShift!
+      !(r > 180 && g < 88 && b < 88);                 // keep bright crimson capes/plumes in accent!
+
+    if (isWarmFurOrCream) {
+      const t = (lum - 0.20) / 0.72;
+      return ramp4(t, pal.fur[0], pal.fur[1], pal.fur[2], pal.fur[3]);
     }
 
-    if (bossKey === 'boss_dark_wukong') {
-      // ARCHETYPE 5: Six-Eared Shadow Demon Ape (Dark Iron-Charcoal Fur + Glowing Violet-Gold Crown + Amethyst Eyes + Violet-Crimson Tiger Armor!)
-      if (isStrictEyeMint) return [232, 121, 249]; // Blazing amethyst eyes
-      if (isUpperPupil && ny >= 0.08 && ny <= 0.18 && nx >= 0.42 && nx <= 0.75) {
-        return [254, 240, 138]; // Glowing gold-white demon pupils
-      }
-      // Golden headband fillet at top of crown
-      if (ny < 0.095 && (isYellowSkin || (r > 150 && g > 100))) {
-        return (px + py) % 3 === 0 ? [192, 132, 252] : [250, 204, 21];
-      }
-      // Ruyi staff golden tips (upper-left & lower-right)
-      if (isYellowSkin && ((nx < 0.25 && ny > 0.24 && ny < 0.46) || (nx > 0.72 && ny > 0.62 && ny < 0.79))) {
-        return (px + py) % 3 === 0 ? [232, 121, 249] : [250, 204, 21];
-      }
-      // Tiger skirt -> Dark violet-crimson tiger armor keeping dark tiger stripes
-      if (ny >= 0.59 && ny <= 0.84 && r > 155 && g > 75 && b < 115) {
-        return g > 135 ? [168, 85, 247] : [126, 34, 206];
-      }
-      // Red shoulder pauldrons, staff shaft & waist sash -> Blood-crimson & dark amethyst
-      if (r > 145 && g < 85) {
-        return lum > 0.42 ? [225, 29, 72] : [136, 19, 55];
-      }
-      if (isWhiteOrCream) {
-        // Dark slate-obsidian chest with glowing violet demon scar!
-        const scar = ny > 0.36 && ny < 0.58 && Math.abs((nx - 0.54) + (ny - 0.47) * 0.65) < 0.02;
-        return scar ? [232, 121, 249] : [58, 68, 102];
-      }
-      if (isYellowSkin) {
-        return lum > 0.80 ? [51, 65, 85] : lum > 0.66 ? [38, 43, 68] : [24, 20, 37];
-      }
-      return [24, 20, 37];
+    // 5. Bright golden trims / halos / crowns / lightning / glowing energy -> corrupted high-contrast metallic glow
+    if (r > 185 && g > 145 && b < 115) {
+      return lum > 0.72 ? pal.goldShift[1] : pal.goldShift[0];
     }
 
-    if (bossKey === 'boss_dark_chef') {
-      // ARCHETYPE 6: Gluttonous Poison-Cauldron Demon Chef (Bruised Dark-Plum Skin + Soot Toque w/ Toxic-Lime Splatter + Venomous Green Eyes + Toxic Wok!)
-      if (isStrictEyeMint) return [163, 230, 53]; // Glowing venomous lime-green eyes
-      if (isUpperPupil && ny >= 0.17 && ny <= 0.26 && nx >= 0.49 && nx <= 0.77) {
-        return [236, 252, 203]; // Bright acid core
-      }
-      // Roaring fire inside wok -> Bubbling toxic neon-green & acid-yellow cauldron brew!
-      if (nx < 0.39 && ny > 0.40 && ny < 0.66 && r > 165 && b < 115) {
-        if (g > 185) return [217, 249, 157];
-        if (g > 100) return [132, 204, 22];
-        return (px + py) % 3 === 0 ? [168, 85, 247] : [34, 197, 94];
-      }
-      // Chef toque -> Blackened soot toque stained with neon toxic-lime splatter!
-      if (ny < 0.16 && r > 160 && g > 160 && b > 165) {
-        if ((px * 3 + py * 5) % 13 <= 1 && ny < 0.12) return [163, 230, 53];
-        return lum > 0.88 ? [51, 65, 85] : [30, 41, 59];
-      }
-      // White butcher apron -> Soot-charcoal stained with toxic green drops
-      if (ny >= 0.58 && nx >= 0.36 && r > 165 && g > 165 && b > 165) {
-        return (px * 5 + py * 7) % 17 === 0 ? [132, 204, 22] : [42, 46, 53];
-      }
-      // Steel spatula blade -> Poison-coated dark steel
-      if (nx >= 0.36 && nx <= 0.62 && ny >= 0.40 && ny < 0.58 && Math.abs(r - b) < 25 && r > 110) {
-        return lum > 0.65 ? [132, 204, 22] : [71, 85, 105];
-      }
-      // Red neckerchief -> Dark toxic purple scarf
-      if (r > 145 && g < 85 && ny >= 0.26 && ny <= 0.46) {
-        return [126, 34, 206];
-      }
-      if (isWhiteOrCream) {
-        return (px + py) % 11 === 0 ? [132, 204, 22] : [76, 29, 149];
-      }
-      if (isYellowSkin) {
-        // Bruised dark-plum skin
-        return lum > 0.80 ? [88, 28, 135] : lum > 0.66 ? [59, 7, 100] : [27, 19, 48];
-      }
-      return [24, 20, 37];
+    // 6. Saturated costume pieces (robes, capes, armor, staffs, wings, blasters) -> crisp 3-step corrupted accent ramp
+    if (sat >= 0.24) {
+      const t = (lum - 0.18) / 0.68;
+      return ramp3Step(t, pal.accent[0], pal.accent[1], pal.accent[2]);
     }
 
-    if (bossKey === 'boss_dark_pirate') {
-      // ARCHETYPE 7: Abyssal Ghost-Ship Blackbeard (Spectral Deep-Sea Teal-Slate Skin + Ghostly Cyan Eye & Cursed Crimson Rune Eyepatch + Barnacle Navy Coat!)
-      if (isStrictEyeMint) return [45, 212, 191]; // Ghostly cyan-emerald single eye
-      if (isUpperPupil && ny >= 0.16 && ny <= 0.24 && nx >= 0.58 && nx <= 0.72) {
-        return [204, 251, 241]; // Spectral seafoam eye core
-      }
-      // Right-eye black eyepatch -> Cursed crimson X-rune eyepatch!
-      if (r < 60 && g < 60 && b < 70 && ny >= 0.16 && ny <= 0.25 && nx >= 0.40 && nx <= 0.54) {
-        const rune =
-          Math.abs((nx - 0.47) - (ny - 0.205)) < 0.016 ||
-          Math.abs((nx - 0.47) + (ny - 0.205)) < 0.016;
-        return rune ? [255, 0, 85] : [18, 14, 30];
-      }
-      // Tricorn white skull emblem -> Spectral glowing seafoam skull
-      if (ny < 0.14 && r > 175 && g > 180 && b > 180) {
-        return [94, 234, 212];
-      }
-      // Gold tricorn outer rim & blunderbuss brass muzzle ring (exclude forehead skin!)
-      if (
-        isYellowSkin &&
-        (ny < 0.125 || (ny < 0.165 && (nx < 0.40 || nx > 0.80)) || (nx < 0.16 && ny > 0.42 && ny < 0.56))
-      ) {
-        return [234, 179, 8];
-      }
-      if (isWhiteOrCream) {
-        // Spectral phantom rib-stripes across sea-mist belly
-        return py % 5 === 0 && Math.abs(nx - 0.54) < 0.11 ? [94, 234, 212] : [21, 94, 117];
-      }
-      if (isYellowSkin) {
-        // Spectral deep-sea teal-slate phantom skin
-        return lum > 0.80 ? [17, 94, 89] : lum > 0.66 ? [22, 78, 99] : [15, 23, 42];
-      }
-      if (r > 145 && g < 85) {
-        return [159, 18, 57]; // Cursed crimson coat lapels
-      }
-      // Barnacle-encrusted dark navy coat & tricorn
-      if (b >= r && r < 95) {
-        if ((px * 5 + py * 7) % 17 === 0 && ny > 0.27) return [94, 234, 212];
-        return lum > 0.22 ? [27, 36, 54] : [15, 23, 42];
-      }
-      return [30, 41, 59];
+    // 7. Neutral whites / silvers / dark armor grays (angel wings, chef hat, astro suit, steel weapons) -> crisp shaded corrupted steel/accent!
+    const t = (lum - 0.18) / 0.76;
+    if (bossKey === 'boss_dark_angel' || bossKey === 'boss_dark_mecha' || bossKey === 'boss_dark_devil') {
+      return ramp3Step(t, pal.accent[0], pal.accent[1], pal.accent[2]);
     }
-
-    if (bossKey === 'boss_dark_pharaoh') {
-      // ARCHETYPE 8: Underworld Anubis Death-Pharaoh (Obsidian-Jackal Black Skin + Royal Gold & Blood-Crimson Nemes Stripes + Blazing Ruby-Gold Eyes!)
-      if (isStrictEyeMint) return [255, 0, 85]; // Blazing ruby eyes
-      if (isUpperPupil && ny >= 0.15 && ny <= 0.25 && nx >= 0.42 && nx <= 0.72) {
-        return [250, 204, 21]; // Solar gold Anubis pupil
-      }
-      // Royal-blue Nemes stripes -> Blood-crimson Nemes crown bands!
-      if (b > r + 25 && b > 95) {
-        return lum > 0.42 ? [220, 38, 38] : [153, 27, 27];
-      }
-      // Turquoise collar gems -> Blood-ruby & gold jewels
-      if (g > 145 && b > 135 && ny >= 0.32 && ny <= 0.44) {
-        return [255, 0, 85];
-      }
-      if (isYellowSkin) {
-        // Preserve gleaming royal gold on Nemes headdress stripes, Uraeus cobra, headband rim, collar & Ankh staff (exclude forehead skin!)
-        const isForeheadOrFace = ny >= 0.135 && ny < 0.33 && nx >= 0.44 && nx <= 0.70 && !(ny < 0.16 && nx >= 0.48 && nx <= 0.56);
-        const isGoldCrownOrAnkh =
-          !isForeheadOrFace &&
-          (ny < 0.135 ||
-            (ny < 0.16 && nx >= 0.48 && nx <= 0.56) ||
-            (ny < 0.44 && (nx < 0.44 || nx > 0.70)) ||
-            (ny >= 0.33 && ny <= 0.43 && nx >= 0.43 && nx <= 0.67) ||
-            (nx >= 0.24 && nx <= 0.68 && ny >= 0.41 && ny <= 0.70 && Math.abs((ny - 0.43) - (nx - 0.28) * 0.68) < 0.034));
-        if (isGoldCrownOrAnkh) {
-          return lum > 0.74 ? [250, 204, 21] : [202, 138, 4];
-        }
-        // Obsidian-jackal black skin!
-        return lum > 0.80 ? [35, 39, 51] : lum > 0.66 ? [24, 20, 37] : [13, 13, 18];
-      }
-      // Belly & mummy linen wraps
-      if (r > 180 && g > 165 && b > 125) {
-        const isCenterBelly = nx >= 0.38 && nx <= 0.68 && ny >= 0.43 && ny <= 0.71 && r > 215;
-        if (isCenterBelly) {
-          return py % 6 === 0 && Math.abs(nx - 0.53) < 0.08 ? [250, 204, 21] : [35, 39, 51];
-        }
-        return lum > 0.80 ? [122, 107, 72] : [82, 71, 46];
-      }
-      return [18, 14, 30];
-    }
-
-    if (bossKey === 'boss_dark_astro') {
-      // ARCHETYPE 9: Void-Singularity Alien Astronaut (Dark Obsidian-Titanium Spacesuit + Magenta-Violet Visor Cracks + Twin Star-Core Cyan Eyes!)
-      if (isStrictEyeMint) return [34, 211, 238]; // Twin star-core cyan eyes
-      if (isUpperPupil && ny >= 0.15 && ny <= 0.25 && nx >= 0.43 && nx <= 0.73) {
-        return [255, 255, 255]; // Blazing white star-core
-      }
-      // Face inside visor -> Pitch-dark cosmic void with glowing magenta-violet singularity cracks!
-      if (ny < 0.33 && isYellowSkin) {
-        const visorCrack =
-          ny > 0.08 &&
-          ny < 0.29 &&
-          (Math.abs((px - py) % 14) === 0 || Math.abs((px + py * 2) % 19) === 0);
-        return visorCrack ? [232, 121, 249] : [13, 13, 18];
-      }
-      // Helmet glass dome -> Smoked dark-amethyst visor shell with glowing fracture seam
-      if (ny < 0.33 && r > 155 && g > 185 && b > 195) {
-        const domeCrack = Math.abs((nx - 0.62) + (ny - 0.12) * 0.85) < 0.02;
-        if (domeCrack) return [255, 0, 85];
-        return lum > 0.93 ? [168, 85, 247] : [46, 16, 101];
-      }
-      // White & shaded-gray spacesuit -> Dark obsidian-titanium plating!
-      if (ny >= 0.32 && r > 130 && g > 150 && b > 160 && b - r < 44) {
-        return lum > 0.91 ? [51, 65, 85] : lum > 0.76 ? [30, 41, 59] : [15, 23, 42];
-      }
-      // Raygun energy cells
-      if (ny >= 0.38 && isYellowSkin) {
-        return [34, 211, 238];
-      }
-      // Teal collar ring, chest module & raygun body -> Void-purple & magenta plasma hardware
-      if (b >= r + 18 && ny >= 0.29) {
-        return lum > 0.55 ? [192, 132, 252] : [107, 33, 168];
-      }
-      return [15, 23, 42];
-    }
-
-    // ARCHETYPE 10: boss_dark_mecha -> Nemesis Crimson-Obsidian Gundam Overlord (Gunmetal Black & Blood-Crimson Heavy Armor + Neon-Magenta V-Fin & Reactor!)
-    if (isStrictEyeMint) return [255, 0, 85]; // Blazing neon-magenta Gundam eyes
-    if (isUpperPupil && ny >= 0.15 && ny <= 0.25 && nx >= 0.36 && nx <= 0.65) {
-      return [255, 255, 255]; // White-hot laser eye core
-    }
-    // Golden V-fin crest -> Blazing neon-magenta V-fin!
-    if (ny < 0.165 && isYellowSkin) {
-      return lum > 0.78 ? [255, 0, 85] : [232, 121, 249];
-    }
-    // Cyan chest reactor core, head sensor & twin beam-rifle energy slits -> Blazing neon-magenta reactor!
-    if (g > 175 && b > 175 && r < 135) {
-      return g > 230 && b > 230 ? [255, 228, 230] : [255, 0, 85];
-    }
-    // Royal-blue chest/shoulder/boot armor -> Blood-crimson heavy armor plating!
-    if (b > r + 25 && b > 95) {
-      return lum > 0.42 ? [220, 38, 38] : [153, 27, 27];
-    }
-    // Red waist skirt trim & forehead gem -> Glowing neon-crimson
-    if (r > 150 && g < 85) {
-      return [255, 0, 85];
-    }
-    // White mecha armor -> Dark gunmetal black & obsidian plating!
-    if (r > 165 && g > 170 && b > 180) {
-      return lum > 0.90 ? [71, 85, 105] : lum > 0.76 ? [35, 39, 51] : [24, 20, 37];
-    }
-    if (isYellowSkin) {
-      // Chest vents & boot rings keep burnished amber-gold; face & inner frame become dark gunmetal
-      if ((ny >= 0.38 && ny <= 0.46) || ny >= 0.81) return [245, 158, 11];
-      return lum > 0.78 ? [51, 65, 85] : [24, 20, 37];
-    }
-    return [24, 20, 37];
+    return ramp4(t, pal.fur[0], pal.accent[0], pal.fur[2], pal.accent[2]);
   };
-
-  let headSumX = 0;
-  let headCount = 0;
 
   for (let oy = 0; oy < outH; oy++) {
     const ny = oy / outH;
@@ -1389,215 +1259,14 @@ function processDarkCorruptedHeroBoss(
           data[si * 4 + 1],
           data[si * 4 + 2],
           nx,
-          ny,
-          ox,
-          oy
+          ny
         );
         const [dr, dg, db] = snapToPalette(rawR, rawG, rawB);
         setPx(baseCore, ox + padX, oy + padY, [dr, dg, db, 255]);
-        if (ny <= 0.14) {
-          headSumX += ox + padX;
-          headCount++;
-        }
       }
     }
   }
   denoisePixelSprite(baseCore);
-
-  // Paint Custom Silhouette-Differentiating Boss Props onto each of the 10 Dark Overlords!
-  const cx = Math.round(padW * 0.5);
-  const headCx = headCount > 0 ? Math.round(headSumX / headCount) : cx;
-
-  if (bossKey === 'boss_dark_angel') {
-    const cBlood = hexToRgba('#F43F5E');
-    const cGold = hexToRgba('#FACC15');
-    for (let dx = -13; dx <= 11; dx++) {
-      if (Math.abs(dx + 1) >= 2) {
-        const hy = padY + 3 + Math.round((dx + 1) * (dx + 1) * 0.025);
-        setPx(baseCore, cx + dx, hy, Math.abs(dx) % 4 === 0 ? cGold : cBlood);
-        if (Math.abs(dx) % 4 === 0) setPx(baseCore, cx + dx, hy - 2, cBlood);
-      }
-    }
-  } else if (bossKey === 'boss_dark_devil') {
-    const cLava = hexToRgba('#F97316');
-    const cSolar = hexToRgba('#FDE047');
-    for (let h = 0; h < 11; h++) {
-      const curve = Math.round(h * 0.7);
-      const col = h > 6 ? cSolar : cLava;
-      setPx(baseCore, cx - 12 - curve, padY + 10 - h, col);
-      setPx(baseCore, cx - 11 - curve, padY + 10 - h, col);
-      setPx(baseCore, cx + 11 + curve, padY + 10 - h, col);
-      setPx(baseCore, cx + 10 + curve, padY + 10 - h, col);
-    }
-  } else if (bossKey === 'boss_dark_agent') {
-    const cChrome = hexToRgba('#94A3B8');
-    const cPodDark = hexToRgba('#1E293B');
-    const cNeon = hexToRgba('#22D3EE');
-    const podY = Math.round(padH * 0.34);
-    const px0 = cx + 17;
-    for (let py = podY; py <= podY + 10; py++) {
-      for (let px = px0 - 4; px <= px0 + 4; px++) {
-        if (px >= 1 && px < padW - 1) {
-          setPx(
-            baseCore,
-            px,
-            py,
-            py === podY + 2 && Math.abs(px - px0) <= 1 ? cNeon : py < podY + 5 ? cChrome : cPodDark
-          );
-        }
-      }
-    }
-    for (let ay = 0; ay <= 7; ay++) {
-      setPx(baseCore, cx + 8, padY + 8 - ay, ay >= 6 ? hexToRgba('#FF0055') : cChrome);
-    }
-  } else if (bossKey === 'boss_dark_wizard') {
-    const orbX = Math.round(padW * 0.16);
-    const orbY = Math.round(padH * 0.28);
-    for (let y = orbY - 8; y <= orbY + 8; y++) {
-      for (let x = orbX - 8; x <= orbX + 8; x++) {
-        if (x < 1 || x >= padW - 1 || y < 1 || y >= padH - 1) continue;
-        const d = Math.hypot(x - orbX, y - orbY);
-        if (d <= 3.2) setPx(baseCore, x, y, hexToRgba('#090612'));
-        else if (d <= 5.5) setPx(baseCore, x, y, hexToRgba('#34D399'));
-        else if (d <= 7.6 && (x + y) % 2 === 0) setPx(baseCore, x, y, hexToRgba('#E879F9'));
-      }
-    }
-  } else if (bossKey === 'boss_dark_wukong') {
-    // 1) Demonic Violet-Gold Headband Crown Spikes + Six-Eared Demon Ape tufts
-    const cGold = hexToRgba('#FACC15');
-    const cViol = hexToRgba('#E879F9');
-    const cAmeth = hexToRgba('#A855F7');
-    for (let h = 0; h < 7; h++) {
-      setPx(baseCore, headCx - 2 - Math.floor(h * 0.5), Math.max(1, padY + 6 - h), h >= 5 ? cViol : cGold);
-      setPx(baseCore, headCx + 2 + Math.floor(h * 0.5), Math.max(1, padY + 6 - h), h >= 5 ? cViol : cGold);
-    }
-    setPx(baseCore, headCx, Math.max(1, padY - 1), cViol);
-    setPx(baseCore, headCx, padY, cViol);
-    setPx(baseCore, headCx, padY + 1, cGold);
-    // Six-ear glowing double tufts flanking head
-    const earY = padY + Math.round(outH * 0.13);
-    for (const dir of [-1, 1]) {
-      for (let e = 0; e < 3; e++) {
-        setPx(baseCore, headCx + dir * (13 + e), earY - 2 + e, cAmeth);
-        setPx(baseCore, headCx + dir * (13 + e), earY + 1 + e, cViol);
-      }
-    }
-    // 2) Purple-Lightning Aura Sparks crackling around Ruyi Staff upper tip!
-    const stX = padX + Math.round(outW * 0.09);
-    const stY = padY + Math.round(outH * 0.34);
-    const sparks = [
-      [-3, -5], [-2, -4], [-1, -3], [0, -5], [1, -6], [2, -4],
-      [-4, 2], [-3, 3], [-2, 4], [3, -2], [4, -3], [5, -1]
-    ];
-    for (const [dx, dy] of sparks) {
-      setPx(baseCore, stX + dx, stY + dy, (dx + dy) % 2 === 0 ? hexToRgba('#FFFFFF') : cViol);
-    }
-  } else if (bossKey === 'boss_dark_chef') {
-    // Bubbling Toxic Green Cauldron Orbs & Poison Vapor rising above Wok!
-    const wokX = padX + Math.round(outW * 0.17);
-    const wokY = padY + Math.round(outH * 0.43);
-    const cLime = hexToRgba('#84CC16');
-    const cAcid = hexToRgba('#A3E635');
-    const cHi = hexToRgba('#ECFCCB');
-    const bubbles: [number, number, number][] = [
-      [wokX - 6, wokY - 4, 2.4],
-      [wokX + 1, wokY - 8, 3.1],
-      [wokX + 7, wokY - 3, 2.2],
-      [wokX - 2, wokY - 14, 1.8]
-    ];
-    for (const [bx, by, br] of bubbles) {
-      for (let y = Math.floor(by - br); y <= Math.ceil(by + br); y++) {
-        for (let x = Math.floor(bx - br); x <= Math.ceil(bx + br); x++) {
-          const d = Math.hypot(x - bx, y - by);
-          if (d <= br) {
-            setPx(baseCore, x, y, x < bx && y < by ? cHi : d > br - 0.9 ? cLime : cAcid);
-          }
-        }
-      }
-    }
-  } else if (bossKey === 'boss_dark_pirate') {
-    // Spectral Green-Teal Phantom Flames flickering above Tricorn Hat + Ghostly Muzzle Wisp!
-    const cTeal = hexToRgba('#2DD4BF');
-    const cFoam = hexToRgba('#5EEAD4');
-    const cCore = hexToRgba('#CCFBF1');
-    const flameOffsets = [-10, -5, 0, 5, 10];
-    for (const dx of flameOffsets) {
-      const fh = dx === 0 ? 6 : Math.abs(dx) === 5 ? 5 : 4;
-      const baseY = padY + (Math.abs(dx) === 10 ? 7 : 3);
-      for (let fy = 0; fy < fh; fy++) {
-        const col = fy === 0 ? cCore : fy < fh - 1 ? cFoam : cTeal;
-        setPx(baseCore, headCx + dx + (fy % 2), Math.max(1, baseY - fy), col);
-      }
-    }
-    // Ghostly soul-flame at blunderbuss muzzle
-    const muzX = padX + 2;
-    const muzY = padY + Math.round(outH * 0.46);
-    for (let fy = 0; fy < 5; fy++) {
-      setPx(baseCore, muzX + (fy % 2), muzY - 2 - fy, fy < 2 ? cCore : cTeal);
-    }
-  } else if (bossKey === 'boss_dark_pharaoh') {
-    // Cursed Blood-Ankh Solar Disk floating above Uraeus Cobra + Twin Anubis Jackal Horns!
-    const diskX = headCx - 2;
-    const diskY = padY + 2;
-    const cGold = hexToRgba('#FACC15');
-    const cBlood = hexToRgba('#FF0055');
-    const cObs = hexToRgba('#181425');
-    for (let y = diskY - 3; y <= diskY + 3; y++) {
-      for (let x = diskX - 3; x <= diskX + 3; x++) {
-        if (y < 1) continue;
-        const d = Math.hypot(x - diskX, y - diskY);
-        if (d <= 2.0) setPx(baseCore, x, y, cBlood);
-        else if (d <= 3.3) setPx(baseCore, x, y, cGold);
-      }
-    }
-    // Twin Anubis jackal ear-spires flanking the solar disk
-    for (let h = 0; h < 7; h++) {
-      setPx(baseCore, headCx - 11, Math.max(1, padY + 7 - h), h >= 5 ? cGold : cObs);
-      setPx(baseCore, headCx - 10, Math.max(1, padY + 7 - h), cGold);
-      setPx(baseCore, headCx + 8, Math.max(1, padY + 7 - h), h >= 5 ? cGold : cObs);
-      setPx(baseCore, headCx + 7, Math.max(1, padY + 7 - h), cGold);
-    }
-  } else if (bossKey === 'boss_dark_astro') {
-    // Orbiting Void-Purple & Star-Cyan Gravity Ring Dots around Helmet!
-    const ringCy = padY + Math.round(outH * 0.20);
-    const cMag = hexToRgba('#E879F9');
-    const cPurp = hexToRgba('#A855F7');
-    const cCyan = hexToRgba('#22D3EE');
-    const cWhite = hexToRgba('#FFFFFF');
-    for (let i = 0; i < 12; i++) {
-      const ang = (i / 12) * Math.PI * 2;
-      // Draw front arc and wide outer orbit nodes
-      if (Math.sin(ang) > -0.35 || Math.abs(Math.cos(ang)) > 0.78) {
-        const ox = Math.round(headCx + Math.cos(ang) * 21);
-        const oy = Math.round(ringCy + Math.sin(ang) * 7 - Math.cos(ang) * 3);
-        if (ox >= 2 && ox < padW - 2 && oy >= 2 && oy < padH - 2) {
-          const col = i % 3 === 0 ? cCyan : i % 2 === 0 ? cMag : cPurp;
-          setPx(baseCore, ox, oy, col);
-          setPx(baseCore, ox + 1, oy, i % 4 === 0 ? cWhite : col);
-        }
-      }
-    }
-  } else if (bossKey === 'boss_dark_mecha') {
-    // Twin Back-Mounted Red/Magenta Plasma Thruster Wings!
-    const wingBaseY = padY + Math.round(outH * 0.30);
-    const cArmor = hexToRgba('#1E293B');
-    const cPlasma = hexToRgba('#FF0055');
-    const cCore = hexToRgba('#FFE4E6');
-    for (const dir of [-1, 1]) {
-      for (let s = 0; s < 13; s++) {
-        const wx = headCx + dir * (16 + s);
-        const wy = wingBaseY - Math.round(s * 0.85);
-        if (wx < 2 || wx >= padW - 2 || wy < 2) continue;
-        setPx(baseCore, wx, wy, cArmor);
-        setPx(baseCore, wx, wy + 1, cPlasma);
-        setPx(baseCore, wx, wy + 2, s % 3 === 0 ? cCore : cPlasma);
-        if (s % 4 === 2 && wy + 4 < padH - 2) {
-          setPx(baseCore, wx, wy + 3, cPlasma);
-          setPx(baseCore, wx, wy + 4, cCore);
-        }
-      }
-    }
-  }
 
   // Frame 1: Menacing 3px stomp-squat!
   const m1 = createBlank(`${bossKey}_1`, padW, padH);
@@ -2321,14 +1990,14 @@ function buildAllNaiwaVillains(rawDir: string): RawSprite[] {
     }
   }
   const v55BossSpecs: { file: string; key: string; w: number; h: number; rim: string }[] = [
-    { file: 'boss_mutant_vamp_lord.png', key: 'boss_mutant_vamp_lord', w: 114, h: 100, rim: '#BE123C' },
-    { file: 'boss_mutant_jester_king.png', key: 'boss_mutant_jester_king', w: 104, h: 102, rim: '#C026D3' },
-    { file: 'boss_mutant_ice_titan.png', key: 'boss_mutant_ice_titan', w: 104, h: 102, rim: '#0EA5E9' },
-    { file: 'boss_mutant_hive_queen.png', key: 'boss_mutant_hive_queen', w: 106, h: 102, rim: '#EAB308' },
-    { file: 'boss_mutant_phantom_ninja.png', key: 'boss_mutant_phantom_ninja', w: 102, h: 102, rim: '#7C3AED' },
-    { file: 'boss_mutant_iron_dreadnought.png', key: 'boss_mutant_iron_dreadnought', w: 106, h: 102, rim: '#64748B' },
-    { file: 'boss_mutant_chili_emperor.png', key: 'boss_mutant_chili_emperor', w: 104, h: 102, rim: '#EA580C' },
-    { file: 'boss_mutant_clockwork_owl.png', key: 'boss_mutant_clockwork_owl', w: 106, h: 102, rim: '#14B8A6' }
+    { file: 'boss_mutant_vamp_lord.png', key: 'boss_mutant_vamp_lord', w: 106, h: 96, rim: '#BE123C' },
+    { file: 'boss_mutant_jester_king.png', key: 'boss_mutant_jester_king', w: 98, h: 96, rim: '#C026D3' },
+    { file: 'boss_mutant_ice_titan.png', key: 'boss_mutant_ice_titan', w: 98, h: 96, rim: '#0EA5E9' },
+    { file: 'boss_mutant_hive_queen.png', key: 'boss_mutant_hive_queen', w: 100, h: 96, rim: '#EAB308' },
+    { file: 'boss_mutant_phantom_ninja.png', key: 'boss_mutant_phantom_ninja', w: 96, h: 96, rim: '#7C3AED' },
+    { file: 'boss_mutant_iron_dreadnought.png', key: 'boss_mutant_iron_dreadnought', w: 100, h: 96, rim: '#64748B' },
+    { file: 'boss_mutant_chili_emperor.png', key: 'boss_mutant_chili_emperor', w: 98, h: 96, rim: '#EA580C' },
+    { file: 'boss_mutant_clockwork_owl.png', key: 'boss_mutant_clockwork_owl', w: 100, h: 96, rim: '#14B8A6' }
   ];
   for (const bs of v55BossSpecs) {
     const p = path.join(rawDir, bs.file);
@@ -2337,20 +2006,20 @@ function buildAllNaiwaVillains(rawDir: string): RawSprite[] {
     }
   }
 
-  // 3. All 12 Radically Differentiated Dark Corrupted Hero Bosses (unified 94~100px height band!)
+  // 3. All 12 Radically Differentiated Dark Corrupted Hero Bosses (unified 94~98px height band, all >= 92px & < 400KB atlas!)
   const darkHeroSpecs: { file: string; key: string; w: number; h: number }[] = [
-    { file: 'hero_angel.png', key: 'boss_dark_angel', w: 108, h: 98 },
-    { file: 'hero_devil.png', key: 'boss_dark_devil', w: 112, h: 96 },
-    { file: 'hero_wukong.png', key: 'boss_dark_wukong', w: 106, h: 100 },
-    { file: 'hero_chef.png', key: 'boss_dark_chef', w: 98, h: 98 },
-    { file: 'hero_agent.png', key: 'boss_dark_agent', w: 106, h: 94 },
-    { file: 'hero_pirate.png', key: 'boss_dark_pirate', w: 100, h: 98 },
-    { file: 'hero_wizard.png', key: 'boss_dark_wizard', w: 96, h: 98 },
-    { file: 'hero_pharaoh.png', key: 'boss_dark_pharaoh', w: 98, h: 96 },
-    { file: 'hero_astro.png', key: 'boss_dark_astro', w: 96, h: 96 },
-    { file: 'hero_mecha.png', key: 'boss_dark_mecha', w: 102, h: 98 },
-    { file: 'hero_abyss_dragon.png', key: 'boss_dark_abyss_dragon', w: 114, h: 98 },
-    { file: 'hero_cosmos_god.png', key: 'boss_dark_cosmos_god', w: 104, h: 100 }
+    { file: 'hero_angel.png', key: 'boss_dark_angel', w: 102, h: 94 },
+    { file: 'hero_devil.png', key: 'boss_dark_devil', w: 106, h: 94 },
+    { file: 'hero_wukong.png', key: 'boss_dark_wukong', w: 102, h: 96 },
+    { file: 'hero_chef.png', key: 'boss_dark_chef', w: 96, h: 94 },
+    { file: 'hero_agent.png', key: 'boss_dark_agent', w: 102, h: 94 },
+    { file: 'hero_pirate.png', key: 'boss_dark_pirate', w: 96, h: 94 },
+    { file: 'hero_wizard.png', key: 'boss_dark_wizard', w: 94, h: 94 },
+    { file: 'hero_pharaoh.png', key: 'boss_dark_pharaoh', w: 96, h: 94 },
+    { file: 'hero_astro.png', key: 'boss_dark_astro', w: 94, h: 94 },
+    { file: 'hero_mecha.png', key: 'boss_dark_mecha', w: 98, h: 94 },
+    { file: 'hero_abyss_dragon.png', key: 'boss_dark_abyss_dragon', w: 108, h: 94 },
+    { file: 'hero_cosmos_god.png', key: 'boss_dark_cosmos_god', w: 100, h: 96 }
   ];
   for (const ds of darkHeroSpecs) {
     let p = path.join(rawDir, ds.file);

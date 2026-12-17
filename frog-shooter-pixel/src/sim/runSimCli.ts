@@ -18,7 +18,7 @@ import {
   createInitialSave,
   getHeroAscensionTier,
   getUpgradeCost,
-  MAX_HERO_LEVEL,
+  grantBoundedHeroStarUp,
   SaveSnapshot,
   SPECIAL_HERO_IDS,
   upgradeHeroLevel
@@ -226,14 +226,11 @@ for (let stg = 1; stg <= 300; stg++) {
           } else if (stg === 100 || stg === 200 || stg === 300) {
             for (const hid of ALL_HERO_IDS) {
               if (careerSave.heroes[hid].unlocked) {
-                careerSave.heroes[hid].level = Math.min(MAX_HERO_LEVEL, careerSave.heroes[hid].level + 1);
+                grantBoundedHeroStarUp(careerSave, hid, 1);
               }
             }
           } else {
-            careerSave.heroes[bCfg.purifyHeroId].level = Math.min(
-              MAX_HERO_LEVEL,
-              careerSave.heroes[bCfg.purifyHeroId].level + 1
-            );
+            grantBoundedHeroStarUp(careerSave, bCfg.purifyHeroId, 1);
           }
         }
       }

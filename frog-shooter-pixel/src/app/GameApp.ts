@@ -121,6 +121,8 @@ import {
   getUltimateUpgradeCost,
   getUnlockedArmorySlots,
   getUpgradeCost,
+  getUnlockedHeroLevelCap,
+  grantBoundedHeroStarUp,
   HERO_ASCENSION_TIERS,
   HERO_FACTION_MAP,
   HeroAscensionTier,
@@ -2546,28 +2548,40 @@ export class GameApp {
           triggerPurifyCutscene = true;
         } else if (wasFrontierMilestone && (stg.id === 100 || hs.level < HERO_MAX_STAR)) {
           let allStarUp = false;
+          let totalApplied = 0;
+          let totalCompCoins = 0;
+          const ascCap = getUnlockedHeroLevelCap(this.save);
           if (stg.id === 100) {
             allStarUp = true;
             for (const heroId of ALL_HERO_IDS) {
               if (this.save.heroes[heroId]?.unlocked) {
-                this.save.heroes[heroId].level = Math.min(HERO_MAX_STAR, this.save.heroes[heroId].level + 1);
+                const res = grantBoundedHeroStarUp(this.save, heroId, 1);
+                totalApplied += res.appliedLevels;
+                totalCompCoins += res.compensatedCoins;
               }
             }
           } else {
-            hs.level = Math.min(HERO_MAX_STAR, hs.level + 1);
+            const res = grantBoundedHeroStarUp(this.save, hid, 1);
+            totalApplied = res.appliedLevels;
+            totalCompCoins = res.compensatedCoins;
           }
-          this.purifyScene = {
-            bossId: stg.bossId,
-            heroId: hid,
-            timer: 0,
-            flashTriggered: false,
-            shatterTriggered: false,
-            wasNewUnlock: false,
-            newLevel: hs.level,
-            allHeroesStarUp: allStarUp
-          };
-          for (const sh of this.purifyShards) sh.active = false;
-          triggerPurifyCutscene = true;
+          if (totalApplied > 0) {
+            this.purifyScene = {
+              bossId: stg.bossId,
+              heroId: hid,
+              timer: 0,
+              flashTriggered: false,
+              shatterTriggered: false,
+              wasNewUnlock: false,
+              newLevel: hs.level,
+              allHeroesStarUp: allStarUp
+            };
+            for (const sh of this.purifyShards) sh.active = false;
+            triggerPurifyCutscene = true;
+          } else if (totalCompCoins > 0) {
+            const hName = ConfigRegistry.bundle.heroes[hid]?.name ?? '土拨鼠';
+            this.showToast(`【${hName}】已达当前进阶上限 Lv.${ascCap}，净化升星折算 +${formatCompactNum(totalCompCoins)} 币补偿！`, 4.0);
+          }
         }
       }
     } else {

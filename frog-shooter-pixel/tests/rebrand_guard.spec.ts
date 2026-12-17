@@ -1,6 +1,12 @@
 import * as fs from 'node:fs';
 import * as path from 'node:path';
 import { describe, expect, it } from 'vitest';
+import {
+  claimFlyer100GrandReward,
+  createInitialSave,
+  getUnlockedHeroLevelCap,
+  grantBoundedHeroStarUp
+} from '../src/core/economy/MetaProgression';
 
 const ROOT = process.cwd();
 const FORBIDDEN_LEGACY_IP = /奶蛙|世蛙会|奶学|奶国|奶托邦|奶屎|奶蛋|潘多拉奶盒|青蛙|蛤蟆|黄桃罐头|百变奶蛙/;
@@ -63,5 +69,47 @@ describe('《鼠鼠开炮 v1.0.0》 Original IP & Copyright Compliance Guard', (
     const gradle = fs.readFileSync(path.join(ROOT, 'platforms/android-apk/android/app/build.gradle'), 'utf-8');
     expect(gradle).toContain('applicationId "com.marmot.pixelassault"');
     expect(gradle).toContain('versionName "1.0.0"');
+  });
+
+  it('strictly enforces Ascension Stage Level Caps on stage/flyer/milestone free star-ups and compensates capped levels in coins', () => {
+    const save = createInitialSave();
+    // Before Stage 20 cleared -> Lv.10 cap
+    save.unlockedStage = 15;
+    expect(getUnlockedHeroLevelCap(save)).toBe(10);
+    save.heroes.basic.level = 10;
+    const coinsBefore10 = save.coins;
+    const res10 = grantBoundedHeroStarUp(save, 'basic', 1);
+    expect(res10.newLevel).toBe(10);
+    expect(res10.appliedLevels).toBe(0);
+    expect(res10.cappedLevels).toBe(1);
+    expect(res10.compensatedCoins).toBeGreaterThanOrEqual(800);
+    expect(save.coins).toBe(coinsBefore10 + res10.compensatedCoins);
+
+    // Stage 60 (past S20, BEFORE S100!) -> Lv.20 cap strictly enforced (never jumps to Lv.21/22!)
+    save.unlockedStage = 60;
+    save.clearedStages[20] = true;
+    expect(getUnlockedHeroLevelCap(save)).toBe(20);
+    save.heroes.angel = { unlocked: true, level: 20 };
+    const coinsBefore20 = save.coins;
+    const res20 = grantBoundedHeroStarUp(save, 'angel', 1);
+    expect(res20.newLevel).toBe(20);
+    expect(save.heroes.angel.level).toBe(20);
+    expect(res20.cappedLevels).toBe(1);
+    expect(save.coins).toBeGreaterThan(coinsBefore20);
+
+    // 100-flyer reward before S100 also respects Lv.20 cap!
+    save.totalFlyersSent = 100;
+    save.heroes.dino = { unlocked: true, level: 19 };
+    const flyRes = claimFlyer100GrandReward(save);
+    expect(flyRes.ok).toBe(true);
+    expect(save.heroes.dino.level).toBe(20);
+
+    // After S100 cleared -> Lv.30 cap opens cleanly!
+    save.unlockedStage = 101;
+    save.clearedStages[100] = true;
+    expect(getUnlockedHeroLevelCap(save)).toBe(30);
+    const res30 = grantBoundedHeroStarUp(save, 'angel', 1);
+    expect(res30.newLevel).toBe(21);
+    expect(res30.appliedLevels).toBe(1);
   });
 });
