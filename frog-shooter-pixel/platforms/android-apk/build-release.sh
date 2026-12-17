@@ -20,7 +20,8 @@ cd "$ROOT/platforms/android-apk/android"
 APK_REL="app/build/outputs/apk/release/app-release.apk"
 "$ANDROID_HOME/build-tools/34.0.0/apksigner" verify --verbose "$APK_REL" | head -n 6
 
-OUT_NAME="${1:-鼠鼠开炮-v1.0.0.apk}"
+PKG_VER="$(node -p "require('$ROOT/package.json').version")"
+OUT_NAME="${1:-鼠鼠开炮-v${PKG_VER}.apk}"
 cp "$APK_REL" "/Users/dizai/Documents/prj1/$OUT_NAME"
 cp "$APK_REL" "$ROOT/releases/$OUT_NAME"
 ls -lh "/Users/dizai/Documents/prj1/$OUT_NAME"

@@ -10,12 +10,12 @@ android {
     namespace "com.naiwa.pixelassault"
     compileSdk rootProject.ext.compileSdkVersion
     defaultConfig {
-        // Keep legacy applicationId so installing v1.0.0 APK seamlessly upgrades old installs & inherits 100% of saves
+        // Keep legacy applicationId & monotonic versionCode (>= 100) so installing v0.0.x APK seamlessly upgrades old installs & inherits 100% of saves
         applicationId "com.naiwa.pixelassault"
         minSdkVersion rootProject.ext.minSdkVersion
         targetSdkVersion rootProject.ext.targetSdkVersion
-        versionCode 100
-        versionName "1.0.0"
+        versionCode 101
+        versionName "0.0.1"
         testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
         aaptOptions {
              // Files and dirs to omit from the packaged assets dir, modified to accommodate modern web apps.

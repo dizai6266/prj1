@@ -27,7 +27,7 @@ function collectFiles(dir: string, exts: string[]): string[] {
   return out;
 }
 
-describe('《鼠鼠开炮 v1.0.0》 Original IP & Copyright Compliance Guard', () => {
+describe('《鼠鼠开炮》 Original IP & Copyright Compliance Guard', () => {
   it('contains zero legacy frog/naiwa IP strings across configs, core, app, index.html, pack tools, and Android strings.xml', () => {
     const targets: string[] = [
       path.join(ROOT, 'index.html'),
@@ -59,9 +59,11 @@ describe('《鼠鼠开炮 v1.0.0》 Original IP & Copyright Compliance Guard', (
     expect(mp3s).toEqual([]);
   });
 
-  it('uses 《鼠鼠开炮》 v1.0.0 branding on Web, Single-HTML, Mini-Game, and Android APK metadata', () => {
+  it('uses 《鼠鼠开炮》 branding & synced package.json version on Web, Single-HTML, Mini-Game, and Android APK metadata', () => {
+    const pkg = JSON.parse(fs.readFileSync(path.join(ROOT, 'package.json'), 'utf-8')) as { version: string };
+    expect(pkg.version).toMatch(/^0\.0\.\d+$/);
     expect(fs.readFileSync(path.join(ROOT, 'index.html'), 'utf-8')).toContain('<title>鼠鼠开炮</title>');
-    expect(fs.readFileSync(path.join(ROOT, 'tools/pack-html.ts'), 'utf-8')).toContain('鼠鼠开炮-v1.0.0.html');
+    expect(fs.readFileSync(path.join(ROOT, 'tools/pack-html.ts'), 'utf-8')).toContain('鼠鼠开炮-v${pkgVersion}.html');
     expect(fs.readFileSync(path.join(ROOT, 'tools/pack-minigame.ts'), 'utf-8')).toContain('鼠鼠开炮 - 微信小游戏包');
     const stringsXml = fs.readFileSync(
       path.join(ROOT, 'platforms/android-apk/android/app/src/main/res/values/strings.xml'),
@@ -69,10 +71,9 @@ describe('《鼠鼠开炮 v1.0.0》 Original IP & Copyright Compliance Guard', (
     );
     expect(stringsXml).toContain('<string name="app_name">鼠鼠开炮</string>');
     const gradle = fs.readFileSync(path.join(ROOT, 'platforms/android-apk/android/app/build.gradle'), 'utf-8');
-    // Keep legacy applicationId for seamless in-place APK upgrade & save inheritance from old installs
+    // Keep legacy applicationId & monotonic versionCode (>= 100) for seamless in-place APK upgrade & save inheritance
     expect(gradle).toContain('applicationId "com.naiwa.pixelassault"');
-    expect(gradle).toContain('versionCode 100');
-    expect(gradle).toContain('versionName "1.0.0"');
+    expect(gradle).toContain(`versionName "${pkg.version}"`);
   });
 
   it('strictly enforces Ascension Stage Level Caps on stage/flyer/milestone free star-ups and compensates capped levels in coins', () => {

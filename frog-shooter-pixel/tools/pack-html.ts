@@ -5,6 +5,8 @@ import * as path from 'node:path';
 const ROOT = process.cwd();
 
 async function packSingleHtml(): Promise<void> {
+  const pkg = JSON.parse(fs.readFileSync(path.join(ROOT, 'package.json'), 'utf-8')) as { version?: string };
+  const pkgVersion = pkg.version || '0.0.1';
   const assetsDir = path.join(ROOT, 'public/assets');
   const atlasPngPath = path.join(assetsDir, 'combat_atlas.png');
   const atlasJsonPath = path.join(assetsDir, 'combat_atlas.json');
@@ -70,7 +72,7 @@ async function packSingleHtml(): Promise<void> {
       name="viewport"
       content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover"
     />
-    <title>鼠鼠开炮 v1.0.0</title>
+    <title>鼠鼠开炮 v${pkgVersion}</title>
     <style>
       ${fontFaceCss}
       * {
@@ -192,7 +194,7 @@ async function packSingleHtml(): Promise<void> {
   const distHtml = path.join(outDir, 'index.html');
   fs.writeFileSync(distHtml, html, 'utf-8');
 
-  const releaseHtml = path.resolve(ROOT, '../鼠鼠开炮-v1.0.0.html');
+  const releaseHtml = path.resolve(ROOT, `../鼠鼠开炮-v${pkgVersion}.html`);
   fs.writeFileSync(releaseHtml, html, 'utf-8');
 
   const kb = (Buffer.byteLength(html, 'utf-8') / 1024).toFixed(1);
