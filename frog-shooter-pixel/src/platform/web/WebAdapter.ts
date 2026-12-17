@@ -292,4 +292,178 @@ export class WebAdapter implements IPlatformAdapter {
       }, 100);
     });
   }
+
+  public openSaveTransferDialog(
+    mode: 'export' | 'import',
+    initialCode: string,
+    onImport?: (code: string) => { ok: boolean; message: string }
+  ): void {
+    const existing = document.getElementById('shushu-save-transfer-modal');
+    if (existing) existing.remove();
+
+    const nativeBridge = (
+      window as unknown as {
+        NaiwaNative?: {
+          copyText?: (text: string) => boolean;
+          readClipboard?: () => string;
+        };
+      }
+    ).NaiwaNative;
+
+    const copyToClipboard = async (text: string): Promise<boolean> => {
+      try {
+        if (nativeBridge?.copyText && nativeBridge.copyText(text)) return true;
+      } catch {
+        // fallback below
+      }
+      try {
+        if (navigator.clipboard && navigator.clipboard.writeText) {
+          await navigator.clipboard.writeText(text);
+          return true;
+        }
+      } catch {
+        // fallback below
+      }
+      try {
+        textarea.focus();
+        textarea.select();
+        return document.execCommand('copy');
+      } catch {
+        return false;
+      }
+    };
+
+    const readFromClipboard = async (): Promise<string> => {
+      try {
+        if (nativeBridge?.readClipboard) {
+          const v = nativeBridge.readClipboard();
+          if (v) return v;
+        }
+      } catch {
+        // fallback below
+      }
+      try {
+        if (navigator.clipboard && navigator.clipboard.readText) {
+          return await navigator.clipboard.readText();
+        }
+      } catch {
+        // fallback below
+      }
+      return '';
+    };
+
+    const overlay = document.createElement('div');
+    overlay.id = 'shushu-save-transfer-modal';
+    overlay.style.cssText =
+      'position:fixed;inset:0;z-index:99999;background:rgba(8,10,20,0.86);display:flex;align-items:center;justify-content:center;padding:16px;box-sizing:border-box;font-family:system-ui,-apple-system,sans-serif;';
+
+    const card = document.createElement('div');
+    card.style.cssText =
+      'width:min(420px,100%);background:#1b2036;border:3px solid #facc15;border-radius:12px;padding:16px;box-sizing:border-box;color:#f8fafc;box-shadow:0 16px 40px rgba(0,0,0,0.65);';
+
+    const title = document.createElement('div');
+    title.textContent = mode === 'export' ? '离线导出存档码（免联网）' : '离线导入存档码（覆盖当前进度）';
+    title.style.cssText = 'font-size:17px;font-weight:800;color:#fde047;margin-bottom:8px;text-align:center;';
+
+    const hint = document.createElement('div');
+    hint.textContent =
+      mode === 'export'
+        ? '直接复制下方存档码发给微信/备忘录，换手机、换包名或跨 HTML/APK 都能离线恢复进度。'
+        : '粘贴之前导出的 SHUSHU1:... 存档码后点「确认导入」，将立即恢复全部关卡、金币与英雄！';
+    hint.style.cssText = 'font-size:13px;line-height:1.45;color:#cbd5e1;margin-bottom:10px;';
+
+    const textarea = document.createElement('textarea');
+    textarea.value = mode === 'export' ? initialCode : '';
+    textarea.readOnly = mode === 'export';
+    textarea.placeholder = mode === 'import' ? '长按粘贴 SHUSHU1:... 存档码' : '';
+    textarea.spellcheck = false;
+    textarea.style.cssText =
+      'width:100%;height:132px;background:#0f1324;color:#e2e8f0;border:2px solid #475569;border-radius:8px;padding:10px;box-sizing:border-box;font-family:ui-monospace,monospace;font-size:12px;resize:none;word-break:break-all;outline:none;';
+
+    const status = document.createElement('div');
+    status.style.cssText = 'min-height:20px;font-size:13px;font-weight:700;margin:8px 0 12px;text-align:center;color:#4ade80;';
+
+    const btnRow = document.createElement('div');
+    btnRow.style.cssText = 'display:flex;gap:10px;flex-wrap:wrap;';
+
+    const mkBtn = (label: string, bg: string, fg: string): HTMLButtonElement => {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.textContent = label;
+      btn.style.cssText = `flex:1;min-width:110px;height:44px;border:none;border-radius:8px;background:${bg};color:${fg};font-size:15px;font-weight:800;cursor:pointer;`;
+      return btn;
+    };
+
+    const close = () => {
+      window.removeEventListener('keydown', onKeyDown, true);
+      overlay.remove();
+    };
+    const onKeyDown = (ev: KeyboardEvent) => {
+      if (ev.key === 'Escape') {
+        ev.preventDefault();
+        ev.stopPropagation();
+        close();
+      }
+    };
+    window.addEventListener('keydown', onKeyDown, true);
+
+    const stopBubble = (ev: Event) => ev.stopPropagation();
+    overlay.addEventListener('pointerdown', stopBubble);
+    overlay.addEventListener('pointermove', stopBubble);
+    overlay.addEventListener('pointerup', stopBubble);
+    overlay.addEventListener('touchstart', stopBubble, { passive: true });
+    overlay.addEventListener('click', (ev) => {
+      ev.stopPropagation();
+      if (ev.target === overlay) close();
+    });
+
+    if (mode === 'export') {
+      const copyBtn = mkBtn('一键复制存档码', '#facc15', '#181425');
+      copyBtn.addEventListener('click', () => {
+        void copyToClipboard(initialCode).then((ok) => {
+          status.style.color = ok ? '#4ade80' : '#fbbf24';
+          status.textContent = ok
+            ? '已复制到剪贴板！可直接发给好友或粘贴迁移。'
+            : '请长按上方文本框全选并手动复制。';
+        });
+      });
+      const closeBtn = mkBtn('关闭', '#334155', '#f8fafc');
+      closeBtn.addEventListener('click', close);
+      btnRow.append(copyBtn, closeBtn);
+      void copyToClipboard(initialCode).then((ok) => {
+        if (ok) status.textContent = '已自动复制存档码到剪贴板！';
+      });
+    } else {
+      const pasteBtn = mkBtn('从剪贴板粘贴', '#38bdf8', '#0f172a');
+      pasteBtn.addEventListener('click', () => {
+        void readFromClipboard().then((txt) => {
+          if (txt) {
+            textarea.value = txt.trim();
+            status.style.color = '#38bdf8';
+            status.textContent = '已粘贴剪贴板内容，请点「确认导入」。';
+          } else {
+            status.style.color = '#fbbf24';
+            status.textContent = '剪贴板为空或无权限，请长按文本框手动粘贴。';
+          }
+        });
+      });
+      const importBtn = mkBtn('确认导入存档', '#22c55e', '#052e16');
+      importBtn.addEventListener('click', () => {
+        if (!onImport) return;
+        const res = onImport(textarea.value);
+        status.style.color = res.ok ? '#4ade80' : '#fb7185';
+        status.textContent = res.message;
+        if (res.ok) {
+          window.setTimeout(close, 550);
+        }
+      });
+      const cancelBtn = mkBtn('取消', '#334155', '#f8fafc');
+      cancelBtn.addEventListener('click', close);
+      btnRow.append(pasteBtn, importBtn, cancelBtn);
+    }
+
+    card.append(title, hint, textarea, status, btnRow);
+    overlay.append(card);
+    document.body.append(overlay);
+  }
 }

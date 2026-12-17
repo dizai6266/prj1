@@ -2355,3 +2355,168 @@ export function getNextHookBanner(save: Readonly<SaveSnapshot>): {
     accentHex: '#4ADE80'
   };
 }
+
+// =========================================================================
+// Offline Save Transfer Code (100% local, zero server required!)
+// Format: SHUSHU1:<8-hex-fnv1a>:<base64(utf8(json))>
+// =========================================================================
+const SAVE_TRANSFER_PREFIX = 'SHUSHU1:';
+const BASE64_CHARS = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/';
+
+function fnv1aHex(str: string): string {
+  let h = 0x811c9dc5;
+  for (let i = 0; i < str.length; i++) {
+    h ^= str.charCodeAt(i);
+    h = Math.imul(h, 0x01000193);
+  }
+  return (h >>> 0).toString(16).padStart(8, '0');
+}
+
+function utf8BytesEncode(str: string): Uint8Array {
+  const bytes: number[] = [];
+  for (let i = 0; i < str.length; i++) {
+    let cp = str.charCodeAt(i);
+    if (cp >= 0xd800 && cp <= 0xdbff && i + 1 < str.length) {
+      const next = str.charCodeAt(i + 1);
+      if (next >= 0xdc00 && next <= 0xdfff) {
+        cp = 0x10000 + ((cp - 0xd800) << 10) + (next - 0xdc00);
+        i++;
+      }
+    }
+    if (cp < 0x80) {
+      bytes.push(cp);
+    } else if (cp < 0x800) {
+      bytes.push(0xc0 | (cp >> 6), 0x80 | (cp & 0x3f));
+    } else if (cp < 0x10000) {
+      bytes.push(0xe0 | (cp >> 12), 0x80 | ((cp >> 6) & 0x3f), 0x80 | (cp & 0x3f));
+    } else {
+      bytes.push(
+        0xf0 | (cp >> 18),
+        0x80 | ((cp >> 12) & 0x3f),
+        0x80 | ((cp >> 6) & 0x3f),
+        0x80 | (cp & 0x3f)
+      );
+    }
+  }
+  return new Uint8Array(bytes);
+}
+
+function utf8BytesDecode(bytes: Uint8Array): string {
+  let out = '';
+  for (let i = 0; i < bytes.length; ) {
+    const b0 = bytes[i++];
+    if (b0 < 0x80) {
+      out += String.fromCharCode(b0);
+    } else if ((b0 & 0xe0) === 0xc0 && i < bytes.length) {
+      const b1 = bytes[i++];
+      out += String.fromCharCode(((b0 & 0x1f) << 6) | (b1 & 0x3f));
+    } else if ((b0 & 0xf0) === 0xe0 && i + 1 < bytes.length) {
+      const b1 = bytes[i++];
+      const b2 = bytes[i++];
+      out += String.fromCharCode(((b0 & 0x0f) << 12) | ((b1 & 0x3f) << 6) | (b2 & 0x3f));
+    } else if ((b0 & 0xf8) === 0xf0 && i + 2 < bytes.length) {
+      const b1 = bytes[i++];
+      const b2 = bytes[i++];
+      const b3 = bytes[i++];
+      const cp = ((b0 & 0x07) << 18) | ((b1 & 0x3f) << 12) | ((b2 & 0x3f) << 6) | (b3 & 0x3f);
+      const u = cp - 0x10000;
+      out += String.fromCharCode(0xd800 + (u >> 10), 0xdc00 + (u & 0x3ff));
+    }
+  }
+  return out;
+}
+
+function bytesToBase64(bytes: Uint8Array): string {
+  let out = '';
+  for (let i = 0; i < bytes.length; i += 3) {
+    const b0 = bytes[i];
+    const has1 = i + 1 < bytes.length;
+    const has2 = i + 2 < bytes.length;
+    const b1 = has1 ? bytes[i + 1] : 0;
+    const b2 = has2 ? bytes[i + 2] : 0;
+    out += BASE64_CHARS[b0 >> 2];
+    out += BASE64_CHARS[((b0 & 3) << 4) | (b1 >> 4)];
+    out += has1 ? BASE64_CHARS[((b1 & 15) << 2) | (b2 >> 6)] : '=';
+    out += has2 ? BASE64_CHARS[b2 & 63] : '=';
+  }
+  return out;
+}
+
+function base64ToBytes(b64: string): Uint8Array | null {
+  const clean = b64.replace(/\s+/g, '');
+  if (clean.length === 0 || clean.length % 4 !== 0) return null;
+  const out: number[] = [];
+  for (let i = 0; i < clean.length; i += 4) {
+    const c0 = BASE64_CHARS.indexOf(clean[i]);
+    const c1 = BASE64_CHARS.indexOf(clean[i + 1]);
+    const p2 = clean[i + 2] === '=';
+    const p3 = clean[i + 3] === '=';
+    const c2 = p2 ? 0 : BASE64_CHARS.indexOf(clean[i + 2]);
+    const c3 = p3 ? 0 : BASE64_CHARS.indexOf(clean[i + 3]);
+    if (c0 < 0 || c1 < 0 || (!p2 && c2 < 0) || (!p3 && c3 < 0)) return null;
+    out.push((c0 << 2) | (c1 >> 4));
+    if (!p2) out.push(((c1 & 15) << 4) | (c2 >> 2));
+    if (!p3) out.push(((c2 & 3) << 6) | c3);
+  }
+  return new Uint8Array(out);
+}
+
+export function encodeSaveTransferCode(save: SaveSnapshot): string {
+  const json = JSON.stringify(save);
+  const b64 = bytesToBase64(utf8BytesEncode(json));
+  return `${SAVE_TRANSFER_PREFIX}${fnv1aHex(b64)}:${b64}`;
+}
+
+export type SaveTransferDecodeResult =
+  | { ok: true; report: SaveMigrationReport }
+  | { ok: false; error: string };
+
+export function decodeSaveTransferCode(rawCode: string, nowMs = Date.now()): SaveTransferDecodeResult {
+  const trimmed = (rawCode ?? '').trim();
+  if (!trimmed) {
+    return { ok: false, error: '请先粘贴存档码' };
+  }
+
+  let jsonText = '';
+  if (trimmed.startsWith('{')) {
+    jsonText = trimmed;
+  } else {
+    const compact = trimmed.replace(/\s+/g, '');
+    if (!compact.startsWith(SAVE_TRANSFER_PREFIX)) {
+      return { ok: false, error: '存档码格式不对（应以 SHUSHU1: 开头）' };
+    }
+    const rest = compact.slice(SAVE_TRANSFER_PREFIX.length);
+    const colonIdx = rest.indexOf(':');
+    if (colonIdx !== 8) {
+      return { ok: false, error: '存档码不完整，请确认是否漏复制' };
+    }
+    const checksum = rest.slice(0, 8).toLowerCase();
+    const b64 = rest.slice(9);
+    if (fnv1aHex(b64) !== checksum) {
+      return { ok: false, error: '存档码校验失败（可能漏字或被截断）' };
+    }
+    const bytes = base64ToBytes(b64);
+    if (!bytes) {
+      return { ok: false, error: '存档码解码失败，请重新复制完整内容' };
+    }
+    jsonText = utf8BytesDecode(bytes);
+  }
+
+  try {
+    const parsed = JSON.parse(jsonText) as unknown;
+    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
+      return { ok: false, error: '存档内容格式无效' };
+    }
+    const rec = parsed as Record<string, unknown>;
+    if (
+      typeof rec.coins !== 'number' &&
+      typeof rec.unlockedStage !== 'number' &&
+      typeof rec.heroes !== 'object'
+    ) {
+      return { ok: false, error: '未识别到有效的游戏存档数据' };
+    }
+    return { ok: true, report: migrateSaveWithReport(parsed, nowMs) };
+  } catch {
+    return { ok: false, error: '存档 JSON 解析失败，请检查是否复制完整' };
+  }
+}

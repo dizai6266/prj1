@@ -10,7 +10,8 @@ android {
     namespace "com.naiwa.pixelassault"
     compileSdk rootProject.ext.compileSdkVersion
     defaultConfig {
-        applicationId "com.marmot.pixelassault"
+        // Keep legacy applicationId so installing v1.0.0 APK seamlessly upgrades old installs & inherits 100% of saves
+        applicationId "com.naiwa.pixelassault"
         minSdkVersion rootProject.ext.minSdkVersion
         targetSdkVersion rootProject.ext.targetSdkVersion
         versionCode 100

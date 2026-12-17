@@ -102,4 +102,9 @@ export interface IPlatformAdapter {
   setMuted(muted: boolean): void;
   vibrate(intensity: HapticIntensity): void;
   requestRewardedAd(placement: AdPlacement): Promise<boolean>;
+  openSaveTransferDialog?(
+    mode: 'export' | 'import',
+    initialCode: string,
+    onImport?: (code: string) => { ok: boolean; message: string }
+  ): void;
 }

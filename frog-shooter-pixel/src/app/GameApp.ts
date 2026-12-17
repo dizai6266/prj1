@@ -82,6 +82,8 @@ import {
   consumeDailyArmoryAd,
   consumeTrialEntry,
   DAILY_ARMORY_AD_LIMIT,
+  decodeSaveTransferCode,
+  encodeSaveTransferCode,
   evalBountyResult,
   evalUpgradeFormula,
   FLYER_GRAND_GOAL,
@@ -10372,7 +10374,7 @@ export class GameApp {
     b.drawRect(0, 0, this.viewW, this.viewH, 0.03, 0.05, 0.09, 0.86);
 
     const pw = 414;
-    const ph = 478;
+    const ph = 532;
     const px = Math.round((this.viewW - pw) * 0.5);
     const py = Math.round((this.viewH - ph) * 0.5);
 
@@ -10385,38 +10387,75 @@ export class GameApp {
     b.drawNineSlice('ui_btn_gold', 95, py - 18, 260, 38, 6, 2);
     this.drawIconLabel('ui_book', '游戏设置与核心指南', 225, py + 1, 18, '#181425');
 
-    // Toggle Buttons Row (Sound Mute & FPS Telemetry, 54px tall, 16px font)
-    const togY = py + 34;
+    // Toggle Buttons Row (Sound Mute & FPS Telemetry, 52px tall, 16px font)
+    const togY = py + 32;
     const togW = 186;
-    const pMute = this.registerButton('btn_set_mute', px + 16, togY, togW, 54, () => {
+    const pMute = this.registerButton('btn_set_mute', px + 16, togY, togW, 52, () => {
       this.save.muted = !this.save.muted;
       this.platform.setMuted(this.save.muted);
       this.persistSave();
     });
-    b.drawNineSlice('ui_panel_card', px + 16, togY + (pMute ? 2 : 0), togW, 54, 6, 2);
+    b.drawNineSlice('ui_panel_card', px + 16, togY + (pMute ? 2 : 0), togW, 52, 6, 2);
     this.drawIconLabel(
       this.save.muted ? 'ui_sound_off' : 'ui_sound_on',
       `音效: ${this.save.muted ? '静音' : '开启'}`,
       px + 16 + togW * 0.5,
-      togY + 27,
+      togY + 26,
       16,
       this.save.muted ? '#FF6B6B' : '#8FD18E'
     );
     this.drawKeyCapBadge('M', px + 16 + togW - 4, togY + 4 + (pMute ? 2 : 0), 'tr', false);
 
-    const pFps = this.registerButton('btn_set_fps', px + pw - 16 - togW, togY, togW, 54, () => {
+    const pFps = this.registerButton('btn_set_fps', px + pw - 16 - togW, togY, togW, 52, () => {
       this.showTelemetry = !this.showTelemetry;
     });
-    b.drawNineSlice('ui_panel_card', px + pw - 16 - togW, togY + (pFps ? 2 : 0), togW, 54, 6, 2);
+    b.drawNineSlice('ui_panel_card', px + pw - 16 - togW, togY + (pFps ? 2 : 0), togW, 52, 6, 2);
     this.drawIconLabel(
       'ui_bolt',
       `帧率: ${this.showTelemetry ? '显示' : '隐藏'}`,
       px + pw - 16 - togW * 0.5,
-      togY + 27,
+      togY + 26,
       16,
       this.showTelemetry ? '#67E8F9' : '#C0CBDC'
     );
     this.drawKeyCapBadge('F3', px + pw - 20, togY + 4 + (pFps ? 2 : 0), 'tr', false);
+
+    // Offline Save Transfer Row (Export / Import Save Code - 100% local, zero server!)
+    const saveY = py + 94;
+    const pExport = this.registerButton('btn_save_export', px + 16, saveY, togW, 52, () => {
+      const code = encodeSaveTransferCode(this.save);
+      if (this.platform.openSaveTransferDialog) {
+        this.platform.openSaveTransferDialog('export', code);
+      } else {
+        this.showToast('当前小游戏平台暂不支持文本弹窗导出', 3.0);
+      }
+    });
+    b.drawNineSlice('ui_btn_blue', px + 16, saveY + (pExport ? 2 : 0), togW, 52, 6, 2);
+    this.drawIconLabel('ui_chest', '导出存档码', px + 16 + togW * 0.5, saveY + 26, 16, '#FFF9DB');
+
+    const pImport = this.registerButton('btn_save_import', px + pw - 16 - togW, saveY, togW, 52, () => {
+      if (!this.platform.openSaveTransferDialog) {
+        this.showToast('当前小游戏平台暂不支持文本弹窗导入', 3.0);
+        return;
+      }
+      this.platform.openSaveTransferDialog('import', '', (rawCode) => {
+        const res = decodeSaveTransferCode(rawCode, Date.now());
+        if (!res.ok) {
+          return { ok: false, message: res.error };
+        }
+        this.save = res.report.save;
+        this.platform.setMuted(this.save.muted);
+        this.persistSave();
+        this.showSettingsModal = false;
+        this.platform.playSfx('upgrade');
+        const refundNote =
+          res.report.refundedCoins > 0 ? `（超限折返 ${formatCompactNum(res.report.refundedCoins)} 币）` : '';
+        this.showToast(`存档导入成功！已恢复至第 ${this.save.unlockedStage} 关${refundNote}`, 4.5);
+        return { ok: true, message: `导入成功！已恢复至第 ${this.save.unlockedStage} 关！` };
+      });
+    });
+    b.drawNineSlice('ui_btn_gold', px + pw - 16 - togW, saveY + (pImport ? 2 : 0), togW, 52, 6, 2);
+    this.drawIconLabel('ui_upgrade', '导入存档码', px + pw - 16 - togW * 0.5, saveY + 26, 16, '#181425');
 
     const tips = [
       ['1. 全屏自由 2D 走位 · 电脑键位', '触屏拖动或 WASD/方向键走位，按住Shift慢走躲弹，空格放大招！'],
@@ -10425,18 +10464,18 @@ export class GameApp {
       ['4. 兵工厂点选拆解 & 拖拽合神装', '点选格子可一键穿戴或拆解返币，同级拖拽合成18阶！']
     ];
     for (let i = 0; i < tips.length; i++) {
-      const ty = py + 102 + i * 72;
-      b.drawNineSlice('ui_panel_card', px + 16, ty, pw - 32, 64, 6, 1.5);
-      b.drawLabel(tips[i][0], px + 28, ty + 20, 15, '#FDE047', 'left', 1, 3, pw - 56);
-      b.drawLabel(tips[i][1], px + 28, ty + 45, 13, '#E2E8F0', 'left', 1, 3, pw - 56);
+      const ty = py + 158 + i * 70;
+      b.drawNineSlice('ui_panel_card', px + 16, ty, pw - 32, 62, 6, 1.5);
+      b.drawLabel(tips[i][0], px + 28, ty + 19, 15, '#FDE047', 'left', 1, 3, pw - 56);
+      b.drawLabel(tips[i][1], px + 28, ty + 43, 13, '#E2E8F0', 'left', 1, 3, pw - 56);
     }
 
-    const pClose = this.registerButton('btn_close_settings', 115, py + 404, 220, 56, () => {
+    const pClose = this.registerButton('btn_close_settings', 115, py + 452, 220, 56, () => {
       this.showSettingsModal = false;
     });
-    b.drawNineSlice('ui_btn_green', 115, py + 404 + (pClose ? 2 : 0), 220, 56, 6, 2);
-    this.drawIconLabel('ui_play', '返回游戏', 225, py + 432, 20, '#FFFFFF');
-    this.drawKeyCapBadge('Esc', 331, py + 456 + (pClose ? 2 : 0), 'br', false);
+    b.drawNineSlice('ui_btn_green', 115, py + 452 + (pClose ? 2 : 0), 220, 56, 6, 2);
+    this.drawIconLabel('ui_play', '返回游戏', 225, py + 480, 20, '#FFFFFF');
+    this.drawKeyCapBadge('Esc', 331, py + 504 + (pClose ? 2 : 0), 'br', false);
   }
 
   private renderNearMissReviveModal(): void {

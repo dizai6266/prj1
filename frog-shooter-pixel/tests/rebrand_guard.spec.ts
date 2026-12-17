@@ -4,6 +4,8 @@ import { describe, expect, it } from 'vitest';
 import {
   claimFlyer100GrandReward,
   createInitialSave,
+  decodeSaveTransferCode,
+  encodeSaveTransferCode,
   getUnlockedHeroLevelCap,
   grantBoundedHeroStarUp
 } from '../src/core/economy/MetaProgression';
@@ -67,7 +69,9 @@ describe('《鼠鼠开炮 v1.0.0》 Original IP & Copyright Compliance Guard', (
     );
     expect(stringsXml).toContain('<string name="app_name">鼠鼠开炮</string>');
     const gradle = fs.readFileSync(path.join(ROOT, 'platforms/android-apk/android/app/build.gradle'), 'utf-8');
-    expect(gradle).toContain('applicationId "com.marmot.pixelassault"');
+    // Keep legacy applicationId for seamless in-place APK upgrade & save inheritance from old installs
+    expect(gradle).toContain('applicationId "com.naiwa.pixelassault"');
+    expect(gradle).toContain('versionCode 100');
     expect(gradle).toContain('versionName "1.0.0"');
   });
 
@@ -111,5 +115,33 @@ describe('《鼠鼠开炮 v1.0.0》 Original IP & Copyright Compliance Guard', (
     const res30 = grantBoundedHeroStarUp(save, 'angel', 1);
     expect(res30.newLevel).toBe(21);
     expect(res30.appliedLevels).toBe(1);
+  });
+
+  it('round-trips offline save transfer codes with whitespace tolerance and checksum tamper detection', () => {
+    const save = createInitialSave();
+    save.coins = 88888;
+    save.unlockedStage = 57;
+    save.selectedStage = 56;
+    save.heroes.wukong = { unlocked: true, level: 15 };
+    save.clearedStages[56] = true;
+
+    const code = encodeSaveTransferCode(save);
+    expect(code.startsWith('SHUSHU1:')).toBe(true);
+
+    // Simulate WeChat wrapping lines & spaces around the code
+    const wrapped = `  ${code.slice(0, 24)}\n${code.slice(24, 90)}   \r\n${code.slice(90)}  `;
+    const decoded = decodeSaveTransferCode(wrapped);
+    expect(decoded.ok).toBe(true);
+    if (decoded.ok) {
+      expect(decoded.report.save.coins).toBe(88888);
+      expect(decoded.report.save.unlockedStage).toBe(57);
+      expect(decoded.report.save.heroes.wukong?.level).toBe(15);
+      expect(decoded.report.save.clearedStages[56]).toBe(true);
+    }
+
+    // Tampered code must fail checksum cleanly
+    const tampered = `${code.slice(0, -4)}AAAA`;
+    const bad = decodeSaveTransferCode(tampered);
+    expect(bad.ok).toBe(false);
   });
 });

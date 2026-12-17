@@ -1,5 +1,7 @@
 package com.naiwa.pixelassault;
 
+import android.content.ClipData;
+import android.content.ClipboardManager;
 import android.content.Context;
 import android.graphics.Color;
 import android.os.Build;
@@ -74,7 +76,7 @@ public class MainActivity extends BridgeActivity {
             }
             exitToast = Toast.makeText(
                 MainActivity.this,
-                "再滑一次退出《百变奶蛙突击》",
+                "再滑一次退出《鼠鼠开炮》",
                 Toast.LENGTH_SHORT
             );
             exitToast.show();
@@ -138,6 +140,32 @@ public class MainActivity extends BridgeActivity {
         @JavascriptInterface
         public void hapticHeavy() {
             host.triggerNativeHeavyBurst();
+        }
+
+        @JavascriptInterface
+        public boolean copyText(String text) {
+            try {
+                ClipboardManager cm = (ClipboardManager) host.getSystemService(Context.CLIPBOARD_SERVICE);
+                if (cm == null) return false;
+                cm.setPrimaryClip(ClipData.newPlainText("shushu_save", text != null ? text : ""));
+                return true;
+            } catch (Exception ignored) {
+                return false;
+            }
+        }
+
+        @JavascriptInterface
+        public String readClipboard() {
+            try {
+                ClipboardManager cm = (ClipboardManager) host.getSystemService(Context.CLIPBOARD_SERVICE);
+                if (cm == null || !cm.hasPrimaryClip()) return "";
+                ClipData clip = cm.getPrimaryClip();
+                if (clip == null || clip.getItemCount() <= 0) return "";
+                CharSequence cs = clip.getItemAt(0).coerceToText(host);
+                return cs != null ? cs.toString() : "";
+            } catch (Exception ignored) {
+                return "";
+            }
         }
     }
 }
